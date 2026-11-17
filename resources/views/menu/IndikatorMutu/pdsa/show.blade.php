@@ -92,16 +92,24 @@
 
                     <div class="card-body">
 
-                        @foreach (['plan', 'do', 'study', 'action'] as $f)
-                            <div class="row mb-3 align-items-start">
-                                <label class="col-md-3 col-form-label fw-semibold text-uppercase">
-                                    {{ $f }}
-                                </label>
-                                <div class="col-md-9">
-                                    <textarea class="form-control" rows="4" readonly>{{ $pdsa->$f }}</textarea>
-                                </div>
+                        @if ($pdsa->status_pdsa === 'assigned' && !$pdsa->plan && !$pdsa->do && !$pdsa->study && !$pdsa->action)
+                            <div class="alert alert-light border border-warning text-center py-4 my-2" style="border-radius: 12px; background-color: #fffdf5;">
+                                <i class="bi bi-hourglass-split fs-1 text-warning d-block mb-2"></i>
+                                <h5 class="fw-semibold text-dark">Formulir PDSA Belum Diisi oleh Unit</h5>
+                                <p class="text-muted mb-0">Tugas perbaikan mutu ini telah dikirim ke unit kerja. Unit terkait wajib mengisi tahapan <strong>Plan, Do, Study, dan Action</strong> sebelum formulir dapat diperiksa (di-approve) oleh Komite Mutu.</p>
                             </div>
-                        @endforeach
+                        @else
+                            @foreach (['plan', 'do', 'study', 'action'] as $f)
+                                <div class="row mb-3 align-items-start">
+                                    <label class="col-md-3 col-form-label fw-semibold text-uppercase">
+                                        {{ $f }}
+                                    </label>
+                                    <div class="col-md-9">
+                                        <textarea class="form-control" rows="4" readonly>{{ $pdsa->$f }}</textarea>
+                                    </div>
+                                </div>
+                            @endforeach
+                        @endif
 
                         @if($pdsa->catatan_mutu)
                             <div class="alert alert-warning mt-3">

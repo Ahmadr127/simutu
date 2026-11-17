@@ -22,3 +22,7 @@
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# Temporary scratch and sql dump
+/scratch
+/sql

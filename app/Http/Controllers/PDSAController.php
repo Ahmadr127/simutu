@@ -290,15 +290,18 @@ AND
             'action' => 'required',
         ]);
 
-        DB::table('tbl_pdsa')
-            ->where('assignment_id', $id)
-            ->update(array_merge($data, [
+        DB::table('tbl_pdsa')->updateOrInsert(
+            ['assignment_id' => $id],
+            array_merge($data, [
+                'created_by' => Auth::id(),
                 'updated_at' => now()
-            ]));
+            ])
+        );
 
+        $assignment = DB::table('tbl_pdsa_assignments')->where('id', $id)->first();
         $isMutu = in_array($user->unit_id, [1, 2]);
 
-        if (!$isMutu) {
+        if (!$isMutu || ($assignment && $assignment->status_pdsa === 'assigned')) {
             DB::table('tbl_pdsa_assignments')
                 ->where('id', $id)
                 ->update([
@@ -307,15 +310,15 @@ AND
                     'updated_at' => now(),
                 ]);
 
-            $assignment = DB::table('tbl_pdsa_assignments')->where('id', $id)->first();
-            $this->clearPdsaCache($assignment->unit_id ?? null);
-            
-            return redirect()
-                ->route('dashboard')
-                ->with('success', 'PDSA berhasil diperbarui dan dikirim kembali');
+            if (!$isMutu) {
+                $this->clearPdsaCache($assignment->unit_id ?? null);
+                
+                return redirect()
+                    ->route('dashboard')
+                    ->with('success', 'PDSA berhasil diperbarui dan dikirim kembali');
+            }
         }
 
-        $assignment = DB::table('tbl_pdsa_assignments')->where('id', $id)->first();
         $this->clearPdsaCache($assignment->unit_id ?? null);
 
         return redirect()

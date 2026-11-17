@@ -118,11 +118,39 @@
                                                     <input type="hidden" name="quarter" value="{{ $row->quarter }}">
 
                                                     <button type="submit" class="btn btn-primary btn-sm" title="Tugaskan PDSA">
-                                                        Tugaskan
+                                                        <i class="bi bi-send me-1"></i> Tugaskan
                                                     </button>
                                                 </form>
+                                            @elseif ($row->status_pdsa === 'assigned')
+                                                {{-- Menunggu Unit Mengisi Form --}}
+                                                <div class="d-inline-flex align-items-center gap-1">
+                                                    <span class="badge bg-light text-muted border py-2 px-2" title="Menunggu unit kerja mengisi form PDSA">
+                                                        <i class="bi bi-hourglass-split text-warning me-1"></i> Menunggu Unit
+                                                    </span>
+                                                    <a href="{{ route('pdsa.show', $row->pdsa_id) }}" class="btn btn-outline-secondary btn-sm"
+                                                        title="Lihat Detail Penugasan">
+                                                        <i class="bi bi-eye"></i>
+                                                    </a>
+                                                </div>
+                                            @elseif ($row->status_pdsa === 'submitted')
+                                                {{-- Unit Sudah Mengisi -> Siap di-review Mutu --}}
+                                                <a href="{{ route('pdsa.show', $row->pdsa_id) }}" class="btn btn-info btn-sm text-white shadow-sm"
+                                                    title="Periksa dan Review Form PDSA">
+                                                    <i class="bi bi-clipboard-check me-1"></i> Review
+                                                </a>
+                                            @elseif ($row->status_pdsa === 'approved')
+                                                {{-- Sudah Disetujui --}}
+                                                <a href="{{ route('pdsa.show', $row->pdsa_id) }}" class="btn btn-outline-success btn-sm"
+                                                    title="Lihat PDSA yang Disetujui">
+                                                    <i class="bi bi-check-circle me-1"></i> Lihat
+                                                </a>
+                                            @elseif ($row->status_pdsa === 'revised')
+                                                {{-- Status Revisi --}}
+                                                <a href="{{ route('pdsa.show', $row->pdsa_id) }}" class="btn btn-outline-danger btn-sm"
+                                                    title="Menunggu Revisi dari Unit">
+                                                    <i class="bi bi-arrow-repeat me-1"></i> Revisi
+                                                </a>
                                             @else
-                                                {{-- Lihat / Isi PDSA --}}
                                                 <a href="{{ route('pdsa.show', $row->pdsa_id) }}" class="btn btn-outline-primary btn-sm"
                                                     title="Lihat PDSA">
                                                     <i class="bi bi-eye"></i>
