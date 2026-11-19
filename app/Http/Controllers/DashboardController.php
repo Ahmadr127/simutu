@@ -28,12 +28,12 @@ class DashboardController extends Controller
         }
 
         return match ($type) {
-            'imprs'   => $this->allImprsChartData($tahun, $unitId),
-            'unit'    => $this->allUnitChartData($tahun, $unitId),
-            'kontrak' => $this->allKontrakChartData($tahun, $unitId),
-            'lokal'   => $this->allLokalChartData($tahun, $unitId),
-            'spm'     => $this->allSpmChartData($tahun, $unitId),
-            default   => $this->allImnChartData($tahun, $unitId),
+            'imprs'     => $this->allImprsChartData($tahun, $unitId),
+            'unit'      => $this->allUnitChartData($tahun, $unitId),
+            'kontrak'   => $this->allKontrakChartData($tahun, $unitId),
+            'mutu_unit' => $this->allMutuUnitChartData($tahun, $unitId),
+            'spm'       => $this->allSpmChartData($tahun, $unitId),
+            default     => $this->allImnChartData($tahun, $unitId),
         };
     }
 

@@ -79,7 +79,7 @@ class KamusIndikatorController extends Controller
         WHEN tbl_kamus_indikator.kategori_indikator ILIKE '%Prioritas RS%' THEN 2
         WHEN tbl_kamus_indikator.kategori_indikator ILIKE '%Prioritas Unit%' THEN 3
         WHEN tbl_kamus_indikator.kategori_indikator ILIKE '%Mutu Kontrak%' THEN 4
-        WHEN tbl_kamus_indikator.kategori_indikator ILIKE '%Mutu Lokal%' THEN 5
+        WHEN tbl_kamus_indikator.kategori_indikator ILIKE '%Mutu Unit%' THEN 5
         ELSE 6
     END
 ")
@@ -138,7 +138,7 @@ class KamusIndikatorController extends Controller
         $request->validate([
             'indikator_id' => 'required|exists:tbl_indikator,id',
             'kategori_indikator' => 'required|array|min:1',
-            'kategori_indikator.*' => 'in:Prioritas Unit,Prioritas RS,Nasional,Mutu Kontrak,Mutu Lokal',
+            'kategori_indikator.*' => 'in:Prioritas Unit,Prioritas RS,Nasional,Mutu Kontrak,Mutu Unit',
 
             'dimensi_mutu_id' => 'required|array|min:1',
             'dimensi_mutu_id.*' => 'exists:tbl_dimensi_mutu,id',
@@ -277,7 +277,7 @@ class KamusIndikatorController extends Controller
         $request->validate([
             'indikator_id' => 'required|exists:tbl_indikator,id',
             'kategori_indikator' => 'required|array|min:1',
-            'kategori_indikator.*' => 'in:Prioritas Unit,Prioritas RS,Nasional,Mutu Kontrak,Mutu Lokal',
+            'kategori_indikator.*' => 'in:Prioritas Unit,Prioritas RS,Nasional,Mutu Kontrak,Mutu Unit',
 
             'dimensi_mutu_id' => 'required|array|min:1',
             'dimensi_mutu_id.*' => 'exists:tbl_dimensi_mutu,id',

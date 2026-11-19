@@ -361,7 +361,7 @@ class LaporanAnalisController extends Controller
             str_contains($kategoriLower, 'prioritas unit') ||
             str_contains($kategoriLower, 'prioritas rs') ||
             str_contains($kategoriLower, 'mutu kontrak') ||
-            str_contains($kategoriLower, 'mutu lokal')
+            str_contains($kategoriLower, 'mutu unit')
         ) {
             $request->validate([
                 'unit_id' => 'required|exists:tbl_unit,id',
@@ -397,7 +397,7 @@ class LaporanAnalisController extends Controller
                 str_contains($kategoriLower, 'prioritas unit') ||
                 str_contains($kategoriLower, 'prioritas rs') ||
                 str_contains($kategoriLower, 'mutu kontrak') ||
-                str_contains($kategoriLower, 'mutu lokal'),
+                str_contains($kategoriLower, 'mutu unit'),
                 fn($q) => $q->where('unit_id', $request->unit_id)
             )
             ->exists();

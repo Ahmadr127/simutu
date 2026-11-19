@@ -55,9 +55,9 @@
                                     {{ ($kategoriIndikator ?? '') == 'mutu kontrak' ? 'selected' : '' }}>
                                     Mutu Kontrak
                                 </option>
-                                <option value="mutu lokal"
-                                    {{ ($kategoriIndikator ?? '') == 'mutu lokal' ? 'selected' : '' }}>
-                                    Mutu Lokal
+                                <option value="mutu unit"
+                                    {{ ($kategoriIndikator ?? '') == 'mutu unit' ? 'selected' : '' }}>
+                                    Mutu Unit
                                 </option>
                             </select>
                         </div>
@@ -147,7 +147,7 @@
                                                         $colColor = 'table-light';
                                                     } elseif ($filterKategori === 'mutu kontrak') {
                                                         $colColor = 'table-info';
-                                                    } elseif ($filterKategori === 'mutu lokal') {
+                                                    } elseif ($filterKategori === 'mutu unit') {
                                                         $colColor = 'table-primary';
                                                     }
                                                 } else {
@@ -159,7 +159,7 @@
                                                         $colColor = 'table-light';
                                                     } elseif (str_contains($jenisDb, 'mutu kontrak')) {
                                                         $colColor = 'table-info';
-                                                    } elseif (str_contains($jenisDb, 'mutu lokal')) {
+                                                    } elseif (str_contains($jenisDb, 'mutu unit')) {
                                                         $colColor = 'table-primary';
                                                     }
                                                 }

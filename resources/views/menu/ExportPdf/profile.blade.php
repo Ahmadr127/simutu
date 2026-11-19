@@ -150,7 +150,7 @@
             background: #0dcaf0;
         }
 
-        .lokal {
+        .mutu-unit {
             background: #0d6efd;
         }
 
@@ -176,8 +176,8 @@
             $kategoriClass = 'rs';
         } elseif (str_contains($data->kategori_indikator, 'Mutu Kontrak')) {
             $kategoriClass = 'kontrak';
-        } elseif (str_contains($data->kategori_indikator, 'Mutu Lokal')) {
-            $kategoriClass = 'lokal';
+        } elseif (str_contains($data->kategori_indikator, 'Mutu Unit')) {
+            $kategoriClass = 'mutu-unit';
         } else {
             $kategoriClass = 'unit';
         }

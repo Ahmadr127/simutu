@@ -363,9 +363,9 @@ trait DashboardChartTrait
         return response()->json(['type' => 'kontrak', 'indikators' => $result, 'tahun' => $tahun]);
     }
 
-    public function allLokalChartData(int $tahun, $unitId = null): \Illuminate\Http\JsonResponse
+    public function allMutuUnitChartData(int $tahun, $unitId = null): \Illuminate\Http\JsonResponse
     {
-        $query = $this->baseIndikatorQuery('%Mutu Lokal%')
+        $query = $this->baseIndikatorQuery('%Mutu Unit%')
             ->join('tbl_unit as u', 'u.id', '=', 'i.unit_id');
 
         if ($unitId) {
@@ -378,7 +378,7 @@ trait DashboardChartTrait
             ->get();
 
         if ($indikators->isEmpty()) {
-            return response()->json(['type' => 'lokal', 'indikators' => [], 'tahun' => $tahun]);
+            return response()->json(['type' => 'mutu_unit', 'indikators' => [], 'tahun' => $tahun]);
         }
 
         $indIds  = $indikators->pluck('id')->toArray();
@@ -425,6 +425,6 @@ trait DashboardChartTrait
             ];
         })->values();
 
-        return response()->json(['type' => 'lokal', 'indikators' => $result, 'tahun' => $tahun]);
+        return response()->json(['type' => 'mutu_unit', 'indikators' => $result, 'tahun' => $tahun]);
     }
 }

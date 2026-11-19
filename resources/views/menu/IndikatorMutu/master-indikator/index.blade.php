@@ -101,7 +101,7 @@
                                                 $colColor = 'table-secondary';
                                             } elseif (str_contains($kategori, 'Mutu Kontrak')) {
                                                 $colColor = 'table-info';
-                                            } elseif (str_contains($kategori, 'Mutu Lokal')) {
+                                            } elseif (str_contains($kategori, 'Mutu Unit')) {
                                                 $colColor = 'table-primary';
                                             }
                                         @endphp

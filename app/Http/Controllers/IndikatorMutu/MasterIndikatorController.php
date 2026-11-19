@@ -85,7 +85,7 @@ class MasterIndikatorController extends Controller
         WHEN tbl_kamus_indikator.kategori_indikator ILIKE '%Prioritas RS%' THEN 2
         WHEN tbl_kamus_indikator.kategori_indikator ILIKE '%Prioritas Unit%' THEN 3
         WHEN tbl_kamus_indikator.kategori_indikator ILIKE '%Mutu Kontrak%' THEN 4
-        WHEN tbl_kamus_indikator.kategori_indikator ILIKE '%Mutu Lokal%' THEN 5
+        WHEN tbl_kamus_indikator.kategori_indikator ILIKE '%Mutu Unit%' THEN 5
         ELSE 6
     END
 ")

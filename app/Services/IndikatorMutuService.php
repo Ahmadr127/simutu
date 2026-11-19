@@ -66,7 +66,7 @@ class IndikatorMutuService
                     WHEN k.kategori_indikator ILIKE '%Prioritas RS%' THEN 2
                     WHEN k.kategori_indikator ILIKE '%Prioritas Unit%' THEN 3
                     WHEN k.kategori_indikator ILIKE '%Mutu Kontrak%' THEN 4
-                    WHEN k.kategori_indikator ILIKE '%Mutu Lokal%' THEN 5
+                    WHEN k.kategori_indikator ILIKE '%Mutu Unit%' THEN 5
                     ELSE 6
                 END
             ")

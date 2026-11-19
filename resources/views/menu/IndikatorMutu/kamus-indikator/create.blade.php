@@ -87,7 +87,7 @@
                                                         </label>
                                                     </div>
                                                     <div class="col-12 col-md-9 ps-md-4 d-flex flex-wrap gap-2">
-                                                        @foreach (['Prioritas Unit', 'Nasional', 'Prioritas RS', 'Mutu Kontrak', 'Mutu Lokal'] as $kategori)
+                                                        @foreach (['Prioritas Unit', 'Nasional', 'Prioritas RS', 'Mutu Kontrak', 'Mutu Unit'] as $kategori)
                                                             @php($id = 'kategori_' . strtolower(str_replace(' ', '_', $kategori)))
                                                             <input type="checkbox"
                                                                 class="btn-check kategori-indikator right-input"name="kategori_indikator[]"

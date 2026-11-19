@@ -51,8 +51,8 @@
                                 <option value="Mutu Kontrak"
                                     {{ $kategoriDipilih == 'Mutu Kontrak' ? 'selected' : '' }}>Mutu Kontrak
                                 </option>
-                                <option value="Mutu Lokal"
-                                    {{ $kategoriDipilih == 'Mutu Lokal' ? 'selected' : '' }}>Mutu Lokal
+                                <option value="Mutu Unit"
+                                    {{ $kategoriDipilih == 'Mutu Unit' ? 'selected' : '' }}>Mutu Unit
                                 </option>
                             </select>
                         </div>
@@ -122,7 +122,7 @@
                                                         $colColor = 'table-light';
                                                     } elseif ($filterKategori === 'mutu kontrak') {
                                                         $colColor = 'table-info';
-                                                    } elseif ($filterKategori === 'mutu lokal') {
+                                                    } elseif ($filterKategori === 'mutu unit') {
                                                         $colColor = 'table-primary';
                                                     }
                                                 } else {
@@ -134,7 +134,7 @@
                                                         $colColor = 'table-light';
                                                     } elseif (str_contains($jenisDb, 'mutu kontrak')) {
                                                         $colColor = 'table-info';
-                                                    } elseif (str_contains($jenisDb, 'mutu lokal')) {
+                                                    } elseif (str_contains($jenisDb, 'mutu unit')) {
                                                         $colColor = 'table-primary';
                                                     }
                                                 }
