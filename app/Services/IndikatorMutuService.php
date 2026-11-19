@@ -65,7 +65,9 @@ class IndikatorMutuService
                     WHEN k.kategori_indikator ILIKE '%Nasional%' THEN 1
                     WHEN k.kategori_indikator ILIKE '%Prioritas RS%' THEN 2
                     WHEN k.kategori_indikator ILIKE '%Prioritas Unit%' THEN 3
-                    ELSE 4
+                    WHEN k.kategori_indikator ILIKE '%Mutu Kontrak%' THEN 4
+                    WHEN k.kategori_indikator ILIKE '%Mutu Lokal%' THEN 5
+                    ELSE 6
                 END
             ")
             ->orderBy('i.id')

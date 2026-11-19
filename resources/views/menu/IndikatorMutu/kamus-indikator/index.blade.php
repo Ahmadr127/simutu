@@ -79,13 +79,17 @@
                                     $colColor = '';
                                     $kategori = $m->kategori_indikator ?? '';
 
-                                    // Hierarki Warna: Nasional (Red) > Prioritas RS (Green) > Prioritas Unit (Grey)
+                                    // Hierarki Warna: Nasional (Red) > Prioritas RS (Green) > Prioritas Unit (Grey) > Mutu Kontrak (Cyan) > Mutu Lokal (Blue)
                                     if (str_contains($kategori, 'Nasional')) {
                                         $colColor = 'table-danger';
                                     } elseif (str_contains($kategori, 'Prioritas RS')) {
                                         $colColor = 'table-success';
                                     } elseif (str_contains($kategori, 'Prioritas Unit')) {
                                         $colColor = 'table-secondary';
+                                    } elseif (str_contains($kategori, 'Mutu Kontrak')) {
+                                        $colColor = 'table-info';
+                                    } elseif (str_contains($kategori, 'Mutu Lokal')) {
+                                        $colColor = 'table-primary';
                                     }
                                 @endphp
                                 <tr>

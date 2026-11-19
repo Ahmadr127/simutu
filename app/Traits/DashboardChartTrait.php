@@ -297,4 +297,134 @@ trait DashboardChartTrait
 
         return response()->json(['type' => 'spm', 'indikators' => $result, 'tahun' => $tahun]);
     }
+
+    public function allKontrakChartData(int $tahun, $unitId = null): \Illuminate\Http\JsonResponse
+    {
+        $query = $this->baseIndikatorQuery('%Mutu Kontrak%')
+            ->join('tbl_unit as u', 'u.id', '=', 'i.unit_id');
+
+        if ($unitId) {
+            $query->where('i.unit_id', $unitId);
+        }
+
+        $indikators = $query->select('i.id', 'i.nama_indikator', 'i.target_indikator', 'i.arah_target', 'i.unit_id', 'u.nama_unit')
+            ->orderBy('u.nama_unit')
+            ->orderBy('i.id')
+            ->get();
+
+        if ($indikators->isEmpty()) {
+            return response()->json(['type' => 'kontrak', 'indikators' => [], 'tahun' => $tahun]);
+        }
+
+        $indIds  = $indikators->pluck('id')->toArray();
+        $laporan = $this->getLaporanBatch($indIds, $tahun, $unitId);
+
+        $result = $indikators->map(function ($ind) use ($laporan) {
+            $target = array_fill(0, 12, (float) $ind->target_indikator);
+            $hasil  = array_fill(0, 12, null);
+
+            $rows = $laporan->get($ind->id, collect())
+                            ->where('unit_id', $ind->unit_id);
+
+            $monthlyNum = array_fill(0, 12, 0);
+            $monthlyDen = array_fill(0, 12, 0);
+            $hasData = array_fill(0, 12, false);
+
+            foreach ($rows as $row) {
+                $b = (int)$row->bulan - 1;
+                $monthlyNum[$b] += (float) $row->total_numerator;
+                $monthlyDen[$b] += (float) $row->total_denominator;
+                $hasData[$b] = true;
+            }
+
+            foreach (range(0, 11) as $b) {
+                if ($hasData[$b]) {
+                    if ($monthlyNum[$b] == 0 && $monthlyDen[$b] == 0) {
+                        $hasil[$b] = null;
+                    } else {
+                        $hasil[$b] = $monthlyDen[$b] > 0 
+                            ? round(($monthlyNum[$b] / $monthlyDen[$b]) * 100, 2)
+                            : 0;
+                    }
+                }
+            }
+
+            return [
+                'id'           => $ind->id,
+                'nama'         => $ind->nama_indikator,
+                'unit'         => $ind->nama_unit,
+                'target'       => $target,
+                'hasil'        => $hasil,
+                'target_value' => (float) $ind->target_indikator,
+                'arah_target'  => $ind->arah_target,
+            ];
+        })->values();
+
+        return response()->json(['type' => 'kontrak', 'indikators' => $result, 'tahun' => $tahun]);
+    }
+
+    public function allLokalChartData(int $tahun, $unitId = null): \Illuminate\Http\JsonResponse
+    {
+        $query = $this->baseIndikatorQuery('%Mutu Lokal%')
+            ->join('tbl_unit as u', 'u.id', '=', 'i.unit_id');
+
+        if ($unitId) {
+            $query->where('i.unit_id', $unitId);
+        }
+
+        $indikators = $query->select('i.id', 'i.nama_indikator', 'i.target_indikator', 'i.arah_target', 'i.unit_id', 'u.nama_unit')
+            ->orderBy('u.nama_unit')
+            ->orderBy('i.id')
+            ->get();
+
+        if ($indikators->isEmpty()) {
+            return response()->json(['type' => 'lokal', 'indikators' => [], 'tahun' => $tahun]);
+        }
+
+        $indIds  = $indikators->pluck('id')->toArray();
+        $laporan = $this->getLaporanBatch($indIds, $tahun, $unitId);
+
+        $result = $indikators->map(function ($ind) use ($laporan) {
+            $target = array_fill(0, 12, (float) $ind->target_indikator);
+            $hasil  = array_fill(0, 12, null);
+
+            $rows = $laporan->get($ind->id, collect())
+                            ->where('unit_id', $ind->unit_id);
+
+            $monthlyNum = array_fill(0, 12, 0);
+            $monthlyDen = array_fill(0, 12, 0);
+            $hasData = array_fill(0, 12, false);
+
+            foreach ($rows as $row) {
+                $b = (int)$row->bulan - 1;
+                $monthlyNum[$b] += (float) $row->total_numerator;
+                $monthlyDen[$b] += (float) $row->total_denominator;
+                $hasData[$b] = true;
+            }
+
+            foreach (range(0, 11) as $b) {
+                if ($hasData[$b]) {
+                    if ($monthlyNum[$b] == 0 && $monthlyDen[$b] == 0) {
+                        $hasil[$b] = null;
+                    } else {
+                        $hasil[$b] = $monthlyDen[$b] > 0 
+                            ? round(($monthlyNum[$b] / $monthlyDen[$b]) * 100, 2)
+                            : 0;
+                    }
+                }
+            }
+
+            return [
+                'id'           => $ind->id,
+                'nama'         => $ind->nama_indikator,
+                'unit'         => $ind->nama_unit,
+                'target'       => $target,
+                'hasil'        => $hasil,
+                'target_value' => (float) $ind->target_indikator,
+                'arah_target'  => $ind->arah_target,
+            ];
+        })->values();
+
+        return response()->json(['type' => 'lokal', 'indikators' => $result, 'tahun' => $tahun]);
+    }
 }

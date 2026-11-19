@@ -53,6 +53,14 @@
                                     {{ ($kategoriIndikator ?? '') == 'prioritas rs' ? 'selected' : '' }}>
                                     Prioritas RS
                                 </option>
+                                <option value="mutu kontrak"
+                                    {{ ($kategoriIndikator ?? '') == 'mutu kontrak' ? 'selected' : '' }}>
+                                    Mutu Kontrak
+                                </option>
+                                <option value="mutu lokal"
+                                    {{ ($kategoriIndikator ?? '') == 'mutu lokal' ? 'selected' : '' }}>
+                                    Mutu Lokal
+                                </option>
                             </select>
                         </div>
 
@@ -127,6 +135,10 @@
                                                         $colColor = 'table-success';
                                                     } elseif ($filterKategori === 'prioritas unit') {
                                                         $colColor = 'table-light';
+                                                    } elseif ($filterKategori === 'mutu kontrak') {
+                                                        $colColor = 'table-info';
+                                                    } elseif ($filterKategori === 'mutu lokal') {
+                                                        $colColor = 'table-primary';
                                                     }
                                                 } else {
                                                     if (str_contains($jenisDb, 'nasional')) {
@@ -135,6 +147,10 @@
                                                         $colColor = 'table-success';
                                                     } elseif (str_contains($jenisDb, 'prioritas unit')) {
                                                         $colColor = 'table-light';
+                                                    } elseif (str_contains($jenisDb, 'mutu kontrak')) {
+                                                        $colColor = 'table-info';
+                                                    } elseif (str_contains($jenisDb, 'mutu lokal')) {
+                                                        $colColor = 'table-primary';
                                                     }
                                                 }
                                             @endphp

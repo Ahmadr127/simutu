@@ -99,6 +99,10 @@
                                                 $colColor = 'table-success';
                                             } elseif (str_contains($kategori, 'Prioritas Unit')) {
                                                 $colColor = 'table-secondary';
+                                            } elseif (str_contains($kategori, 'Mutu Kontrak')) {
+                                                $colColor = 'table-info';
+                                            } elseif (str_contains($kategori, 'Mutu Lokal')) {
+                                                $colColor = 'table-primary';
                                             }
                                         @endphp
                                         <tr>

@@ -40,6 +40,8 @@
                         <option value="imn" selected>Nasional (IMN)</option>
                         <option value="imprs">Prioritas RS</option>
                         <option value="unit">Prioritas Unit</option>
+                        <option value="kontrak">Mutu Kontrak</option>
+                        <option value="lokal">Mutu Lokal</option>
                         <option value="spm">SPM</option>
                     </select>
 

@@ -146,6 +146,14 @@
             background: #6c757d;
         }
 
+        .kontrak {
+            background: #0dcaf0;
+        }
+
+        .lokal {
+            background: #0d6efd;
+        }
+
         /* Footer */
         .footer {
             margin-top: 28px;
@@ -166,6 +174,10 @@
             $kategoriClass = 'nasional';
         } elseif (str_contains($data->kategori_indikator, 'Prioritas RS')) {
             $kategoriClass = 'rs';
+        } elseif (str_contains($data->kategori_indikator, 'Mutu Kontrak')) {
+            $kategoriClass = 'kontrak';
+        } elseif (str_contains($data->kategori_indikator, 'Mutu Lokal')) {
+            $kategoriClass = 'lokal';
         } else {
             $kategoriClass = 'unit';
         }
