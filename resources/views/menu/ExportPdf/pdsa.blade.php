@@ -243,6 +243,24 @@
                     <td>{{ $row->study }}</td>
                     <td>{{ $row->action }}</td>
                 </tr>
+                @if (!empty($row->dampak_primer) || !empty($row->dampak_sekunder) || !empty($row->rencana_tindak_lanjut))
+                    <tr style="background-color: #f8fafc;">
+                        <td colspan="4" style="border-top: none; font-size: 8px; color: #1a3c6e; font-weight: bold; vertical-align: middle; text-align: right; padding-right: 12px;">
+                            Analisa Dampak &amp; Rencana Tindak Lanjut:
+                        </td>
+                        <td colspan="4" style="border-top: none; padding: 5px 8px;">
+                            <div style="font-size: 8px; margin-bottom: 3px;">
+                                <strong>Dampak Primer:</strong> {{ $row->dampak_primer ?: '-' }}
+                            </div>
+                            <div style="font-size: 8px; margin-bottom: 3px;">
+                                <strong>Dampak Sekunder:</strong> {{ $row->dampak_sekunder ?: '-' }}
+                            </div>
+                            <div style="font-size: 8px;">
+                                <strong>Rencana Tindak Lanjut:</strong> {{ $row->rencana_tindak_lanjut ?: '-' }}
+                            </div>
+                        </td>
+                    </tr>
+                @endif
             @empty
                 <tr class="empty">
                     <td colspan="8">Tidak ada data yang tersedia.</td>

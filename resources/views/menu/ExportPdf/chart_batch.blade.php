@@ -223,7 +223,7 @@
             </div>
 
             {{-- ── PDSA (always shown) ── --}}
-            @if (isset($pdsaData))
+            @if (!empty($pdsaData))
                 <div style="margin-top: 30px; page-break-inside: avoid;">
                     <div
                         style="font-weight: bold; color: #1a3c6e; margin-bottom: 5px; font-size: 10px; border-bottom: 1px solid #1a3c6e; padding-bottom: 3px;">
@@ -263,6 +263,44 @@
                                         <td>-</td>
                                         <td>-</td>
                                         <td>-</td>
+                                    </tr>
+                                @endif
+                            @endforeach
+                        </tbody>
+                    </table>
+
+                    {{-- ── Analisa Dampak & Rencana Tindak Lanjut ── --}}
+                    <div
+                        style="font-weight: bold; color: #1a3c6e; margin-top: 15px; margin-bottom: 5px; font-size: 10px; border-bottom: 1px solid #1a3c6e; padding-bottom: 3px;">
+                        Analisa Dampak &amp; Rencana Tindak Lanjut
+                    </div>
+                    <table class="data-table" style="margin-top: 8px; font-size: 9px;">
+                        <thead>
+                            <tr>
+                                <th style="width: 8%;">Quarter</th>
+                                <th style="width: 30%;">Dampak Primer</th>
+                                <th style="width: 30%;">Dampak Sekunder</th>
+                                <th style="width: 32%;">Rencana Tindak Lanjut</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($pdsaData as $tw => $pdsa)
+                                @if ($pdsa && (!empty($pdsa['dampak_primer']) || !empty($pdsa['dampak_sekunder']) || !empty($pdsa['rencana_tindak_lanjut'])))
+                                    <tr>
+                                        <td style="font-weight: bold;">{{ $tw }}</td>
+                                        <td style="text-align: left; vertical-align: top;">{{ $pdsa['dampak_primer'] ?: '-' }}</td>
+                                        <td style="text-align: left; vertical-align: top;">{{ $pdsa['dampak_sekunder'] ?: '-' }}</td>
+                                        <td style="text-align: left; vertical-align: top;">{{ $pdsa['rencana_tindak_lanjut'] ?: '-' }}</td>
+                                    </tr>
+                                @elseif ($pdsa)
+                                    <tr style="color: #888;">
+                                        <td style="font-weight: bold; color: #555;">{{ $tw }}</td>
+                                        <td style="text-align: center; color: #999;" colspan="3">Belum ada analisa dampak</td>
+                                    </tr>
+                                @else
+                                    <tr style="color: #aaa; font-style: italic;">
+                                        <td style="font-weight: bold; color: #999;">{{ $tw }}</td>
+                                        <td style="text-align: center; color: #aaa;" colspan="3">Belum ada PDSA</td>
                                     </tr>
                                 @endif
                             @endforeach

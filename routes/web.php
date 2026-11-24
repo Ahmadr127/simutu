@@ -144,6 +144,8 @@ Route::middleware('auth')->group(function () {
     Route::put('/pdsa/{id}', [PDSAController::class, 'update'])->name('pdsa.update');
     Route::post('/pdsa/{id}/revisi', [PDSAController::class, 'revise'])
         ->name('pdsa.revise');
+    Route::post('/pdsa/{id}/update-catatan', [PDSAController::class, 'updateCatatan'])
+        ->name('pdsa.update.catatan');
     Route::post('/pdsa/{id}/approve', [PDSAController::class, 'approve'])
         ->name('pdsa.approve')
         ->middleware('check.role:pdsa');

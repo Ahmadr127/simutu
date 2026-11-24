@@ -5,7 +5,7 @@
 --}}
 
 @push('css')
-    <link rel="stylesheet" href="{{ asset('style/dashboard/css/combined-chart.css') }}">
+    <link rel="stylesheet" href="{{ asset('style/dashboard/css/combined-chart.css') }}?v={{ filemtime(public_path('style/dashboard/css/combined-chart.css')) }}">
 @endpush
 
 <div class="row mt-4">
@@ -64,7 +64,7 @@
                 </div>
 
                 {{-- Right: Actions Group --}}
-                <div class="d-flex align-items-center gap-2">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
                     {{-- Filter Quarter --}}
                     <div class="btn-group btn-group-sm p-1 rounded border shadow-sm" role="group" aria-label="Filter Kuartal">
                         <button class="btn btn-sm btn-primary active btn-quarter" data-q="Tahun" aria-pressed="true">All</button>
@@ -74,6 +74,37 @@
                         <button class="btn btn-sm btn-light btn-quarter" data-q="Q2" aria-pressed="false">Q2</button>
                         <button class="btn btn-sm btn-light btn-quarter" data-q="Q3" aria-pressed="false">Q3</button>
                         <button class="btn btn-sm btn-light btn-quarter" data-q="Q4" aria-pressed="false">Q4</button>
+                    </div>
+
+                    {{-- Filter Custom Bulan (Model A) --}}
+                    <div class="dropdown" id="dropdownBulanWrapper">
+                        <button class="btn btn-sm btn-light border shadow-sm dropdown-toggle d-flex align-items-center gap-1 px-2" type="button" id="dropdownCustomBulan" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Pilih Bulan Tertentu">
+                            <i class="bi bi-calendar3 text-primary"></i>
+                            <span id="labelCustomBulan" class="fw-semibold">Custom</span>
+                        </button>
+                        <div class="dropdown-menu dropdown-menu-end p-3 shadow-lg border-0" aria-labelledby="dropdownCustomBulan" style="min-width: 270px; font-size: 0.85rem; border-radius: 10px; z-index: 1050;">
+                            <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
+                                <span class="fw-bold text-dark"><i class="bi bi-calendar-check me-1 text-primary"></i>Pilih Bulan</span>
+                                <div class="d-flex gap-2 align-items-center">
+                                    <button type="button" class="btn btn-xs btn-link p-0 text-decoration-none text-primary fw-semibold" id="btnSelectAllMonths">Semua</button>
+                                    <span class="text-muted" style="font-size: 0.75rem;">|</span>
+                                    <button type="button" class="btn btn-xs btn-link p-0 text-decoration-none text-danger fw-semibold" id="btnResetMonths">Reset</button>
+                                </div>
+                            </div>
+                            <div class="row g-2 pt-1" id="monthCheckboxContainer">
+                                @php
+                                    $daftarBulanSingkat = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+                                @endphp
+                                @foreach($daftarBulanSingkat as $idx => $mName)
+                                    <div class="col-4">
+                                        <div class="form-check m-0 d-flex align-items-center">
+                                            <input class="form-check-input month-checkbox mt-0 me-1" type="checkbox" id="mCheck_{{ $idx }}" value="{{ $idx }}" style="cursor: pointer;">
+                                            <label class="form-check-label user-select-none small fw-medium text-dark" for="mCheck_{{ $idx }}" style="cursor: pointer;">{{ $mName }}</label>
+                                        </div>
+                                    </div>
+                                @endforeach
+                            </div>
+                        </div>
                     </div>
 
                     {{-- Tipe Chart --}}
@@ -116,6 +147,7 @@
     <input type="hidden" name="is_batch">
     <input type="hidden" name="batch">
     <input type="hidden" name="include_pdsa" id="inputIncludePdsa">
+    <input type="hidden" name="selected_months" id="inputSelectedMonths">
 </form>
 
 {{-- Progress Overlay for Batch Export --}}
@@ -138,5 +170,5 @@
     </script>
 
     {{-- Dashboard Logic --}}
-    <script src="{{ asset('style/dashboard/js/combined-chart.js') }}"></script>
+    <script src="{{ asset('style/dashboard/js/combined-chart.js') }}?v={{ filemtime(public_path('style/dashboard/js/combined-chart.js')) }}"></script>
 @endpush

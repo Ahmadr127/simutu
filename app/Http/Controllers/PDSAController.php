@@ -29,7 +29,27 @@ class PDSAController extends Controller
 
             $filterUnit = request('unit_id');
             $filterTahun = request('tahun');
+            $filterStatusCapaian = request('status_capaian');
 
+            $havingConditions = ['COUNT(DISTINCT EXTRACT(MONTH FROM l.tanggal_laporan)) >= 1'];
+
+            if ($filterStatusCapaian === 'tercapai') {
+                $havingConditions[] = "(
+                    (i.arah_target = 'lebih_besar' AND AVG(l.nilai) >= i.target_indikator)
+                    OR
+                    (i.arah_target = 'lebih_kecil' AND AVG(l.nilai) <= i.target_indikator)
+                    OR
+                    (i.arah_target = 'range' AND (AVG(l.nilai) >= i.target_min AND AVG(l.nilai) <= i.target_max))
+                )";
+            } elseif ($filterStatusCapaian === 'tidak_tercapai') {
+                $havingConditions[] = "(
+                    (i.arah_target = 'lebih_besar' AND AVG(l.nilai) < i.target_indikator)
+                    OR
+                    (i.arah_target = 'lebih_kecil' AND AVG(l.nilai) > i.target_indikator)
+                    OR
+                    (i.arah_target = 'range' AND (AVG(l.nilai) < i.target_min OR AVG(l.nilai) > i.target_max))
+                )";
+            }
 
             $data = DB::table('tbl_laporan_dan_analis as l')
                 ->leftJoin('tbl_indikator as i', 'l.indikator_id', '=', 'i.id')
@@ -73,7 +93,10 @@ class PDSAController extends Controller
                 "),
                     DB::raw('ROUND(AVG(l.nilai), 2) as nilai_quarter'),
                     'p.id as pdsa_id',
-                    'p.status_pdsa'
+                    'p.status_pdsa',
+                    'p.deadline',
+                    'p.catatan_mutu',
+                    'p.catatan_revisi'
                 )
                 ->groupBy(
                     'l.indikator_id',
@@ -94,21 +117,12 @@ class PDSAController extends Controller
                     END
                 "),
                     'p.id',
-                    'p.status_pdsa'
+                    'p.status_pdsa',
+                    'p.deadline',
+                    'p.catatan_mutu',
+                    'p.catatan_revisi'
                 )
-                ->havingRaw("
-COUNT(DISTINCT EXTRACT(MONTH FROM l.tanggal_laporan)) = 3
-AND
-(
-    (i.arah_target = 'lebih_besar' AND AVG(l.nilai) < i.target_indikator)
-    OR
-    (i.arah_target = 'lebih_kecil' AND AVG(l.nilai) > i.target_indikator)
-    OR
-    (i.arah_target = 'range' AND 
-        (AVG(l.nilai) < i.target_min OR AVG(l.nilai) > i.target_max)
-    )
-)
-")
+                ->havingRaw(implode(' AND ', $havingConditions))
                 ->orderBy('tahun')
                 ->orderBy('quarter', 'desc')
                 ->get();
@@ -119,6 +133,7 @@ AND
                 'pdsaTotal' => 0,
                 'tahunList' => $tahunList,
                 'filterUnit' => $filterUnit,
+                'filterStatusCapaian' => $filterStatusCapaian,
                 'units' => $units,
             ]);
         }
@@ -131,13 +146,16 @@ AND
                 'a.status_pdsa',
                 'a.quarter',
                 'a.tahun',
+                'a.deadline',
+                'a.catatan_mutu',
+                'a.catatan_revisi',
                 'i.nama_indikator'
             )
             ->where('a.unit_id', $user->unit_id)
             ->when($filterTahun, function($query) use ($filterTahun) {
                 $query->where('a.tahun', $filterTahun);
             })
-            ->whereIn('a.status_pdsa', ['assigned', 'revised', 'submitted', 'approved'])
+            ->whereIn('a.status_pdsa', ['assigned', 'proses', 'revised', 'submitted', 'approved'])
             ->orderBy('a.tahun', 'desc')
             ->get();
 
@@ -154,29 +172,39 @@ AND
      */
     public function assign(Request $request)
     {
-        $data = $request->validate([
+        $validated = $request->validate([
             'indikator_id' => 'required|integer',
             'unit_id' => 'required|integer',
             'tahun' => 'required|integer',
             'quarter' => 'required|in:Q1,Q2,Q3,Q4',
+            'deadline' => 'nullable|date',
+            'catatan_mutu' => 'nullable|string',
         ]);
 
-        $assignment = DB::table('tbl_pdsa_assignments')
-            ->where($data)
-            ->first();
+        $exists = DB::table('tbl_pdsa_assignments')
+            ->where('indikator_id', $validated['indikator_id'])
+            ->where('unit_id', $validated['unit_id'])
+            ->where('tahun', $validated['tahun'])
+            ->where('quarter', $validated['quarter'])
+            ->exists();
 
-        if ($assignment) {
-            return back()->with('success', 'PDSA untuk periode ini sudah ditugaskan');
+        if ($exists) {
+            return back()->with('error', 'PDSA untuk periode ini sudah ditugaskan');
         }
 
         DB::table('tbl_pdsa_assignments')->insert([
-            ...$data,
+            'indikator_id' => $validated['indikator_id'],
+            'unit_id' => $validated['unit_id'],
+            'tahun' => $validated['tahun'],
+            'quarter' => $validated['quarter'],
+            'deadline' => $validated['deadline'] ?? null,
+            'catatan_mutu' => $validated['catatan_mutu'] ?? null,
             'status_pdsa' => 'assigned',
             'created_at' => now(),
             'updated_at' => now(),
         ]);
 
-        $this->clearPdsaCache($data['unit_id']);
+        $this->clearPdsaCache($validated['unit_id']);
 
         return back()->with('success', 'PDSA berhasil ditugaskan');
     }
@@ -190,7 +218,20 @@ AND
     {
         $pdsa = DB::table('tbl_pdsa_assignments as a')
             ->leftJoin('tbl_pdsa as p', 'a.id', '=', 'p.assignment_id')
-            ->select('a.*', 'p.plan', 'p.do', 'p.study', 'p.action')
+            ->leftJoin('tbl_indikator as i', 'a.indikator_id', '=', 'i.id')
+            ->leftJoin('tbl_unit as u', 'a.unit_id', '=', 'u.id')
+            ->select(
+                'a.*',
+                'i.nama_indikator',
+                'u.nama_unit',
+                'p.plan',
+                'p.do',
+                'p.study',
+                'p.action',
+                'p.dampak_primer',
+                'p.dampak_sekunder',
+                'p.rencana_tindak_lanjut'
+            )
             ->where('a.id', $id)
             ->first();
 
@@ -204,12 +245,27 @@ AND
     {
         $user = Auth::user();
 
-        $assignment = DB::table('tbl_pdsa_assignments')->where('id', $id)->first();
+        $assignment = DB::table('tbl_pdsa_assignments as a')
+            ->leftJoin('tbl_indikator as i', 'a.indikator_id', '=', 'i.id')
+            ->leftJoin('tbl_pdsa as p', 'a.id', '=', 'p.assignment_id')
+            ->select(
+                'a.*',
+                'i.nama_indikator',
+                'p.plan',
+                'p.do',
+                'p.study',
+                'p.action',
+                'p.dampak_primer',
+                'p.dampak_sekunder',
+                'p.rencana_tindak_lanjut'
+            )
+            ->where('a.id', $id)
+            ->first();
 
         if (
             !$assignment ||
             $assignment->unit_id != $user->unit_id ||
-            $assignment->status_pdsa !== 'assigned'
+            !in_array($assignment->status_pdsa, ['assigned', 'proses'])
         ) {
             abort(403);
         }
@@ -222,12 +278,21 @@ AND
      */
     public function submit(Request $request, $id)
     {
-        $data = $request->validate([
-            'plan' => 'required',
-            'do' => 'required',
-            'study' => 'required',
-            'action' => 'required',
-        ]);
+        $user = Auth::user();
+        $isDraft = $request->input('action_type') === 'draft';
+
+        $rules = [
+            'plan' => $isDraft ? 'nullable|string' : 'required|string',
+            'do' => $isDraft ? 'nullable|string' : 'required|string',
+            'study' => $isDraft ? 'nullable|string' : 'required|string',
+            'action' => $isDraft ? 'nullable|string' : 'required|string',
+            'dampak_primer' => 'nullable|string',
+            'dampak_sekunder' => 'nullable|string',
+            'rencana_tindak_lanjut' => 'nullable|string',
+        ];
+
+        $data = $request->validate($rules);
+        unset($data['action_type']);
 
         DB::table('tbl_pdsa')->updateOrInsert(
             ['assignment_id' => $id],
@@ -237,18 +302,39 @@ AND
             ])
         );
 
+        $assignment = DB::table('tbl_pdsa_assignments')->where('id', $id)->first();
+        if (!$assignment) {
+            abort(404);
+        }
+
+        if ($isDraft) {
+            $newStatus = ($assignment->status_pdsa === 'revised') ? 'revised' : 'proses';
+        } else {
+            $newStatus = 'submitted';
+        }
+
+        $updateData = [
+            'status_pdsa' => $newStatus,
+            'updated_at' => now()
+        ];
+        if (!$isDraft) {
+            $updateData['catatan_revisi'] = null;
+        }
+
         DB::table('tbl_pdsa_assignments')
             ->where('id', $id)
-            ->update([
-                'status_pdsa' => 'submitted',
-                'catatan_mutu' => null,
-                'updated_at' => now()
-            ]);
+            ->update($updateData);
 
-        $assignment = DB::table('tbl_pdsa_assignments')->where('id', $id)->first();
         $this->clearPdsaCache($assignment->unit_id ?? null);
 
-        return redirect()->route('dashboard')->with('success', 'PDSA berhasil disubmit');
+        if ($isDraft) {
+            $pesan = ($assignment->status_pdsa === 'revised')
+                ? 'Draf perbaikan revisi berhasil disimpan. Anda dapat melanjutkannya kembali nanti.'
+                : 'Draf PDSA berhasil disimpan. Anda dapat melanjutkannya kapan saja.';
+            return back()->with('success', $pesan);
+        }
+
+        return redirect()->route('pdsa.index')->with('success', 'PDSA berhasil dikirim ke Tim Mutu.');
     }
 
     /**
@@ -260,7 +346,16 @@ AND
 
         $pdsa = DB::table('tbl_pdsa_assignments as a')
             ->leftJoin('tbl_pdsa as p', 'a.id', '=', 'p.assignment_id')
-            ->select('a.*', 'p.plan', 'p.do', 'p.study', 'p.action')
+            ->select(
+                'a.*',
+                'p.plan',
+                'p.do',
+                'p.study',
+                'p.action',
+                'p.dampak_primer',
+                'p.dampak_sekunder',
+                'p.rencana_tindak_lanjut'
+            )
             ->where('a.id', $id)
             ->first();
 
@@ -282,13 +377,21 @@ AND
     public function update(Request $request, $id)
     {
         $user = Auth::user();
+        $isMutu = in_array($user->unit_id, [1, 2]);
+        $isDraft = !$isMutu && $request->input('action_type') === 'draft';
 
-        $data = $request->validate([
-            'plan' => 'required',
-            'do' => 'required',
-            'study' => 'required',
-            'action' => 'required',
-        ]);
+        $rules = [
+            'plan' => $isDraft ? 'nullable|string' : 'required|string',
+            'do' => $isDraft ? 'nullable|string' : 'required|string',
+            'study' => $isDraft ? 'nullable|string' : 'required|string',
+            'action' => $isDraft ? 'nullable|string' : 'required|string',
+            'dampak_primer' => 'nullable|string',
+            'dampak_sekunder' => 'nullable|string',
+            'rencana_tindak_lanjut' => 'nullable|string',
+        ];
+
+        $data = $request->validate($rules);
+        unset($data['action_type']);
 
         DB::table('tbl_pdsa')->updateOrInsert(
             ['assignment_id' => $id],
@@ -299,31 +402,48 @@ AND
         );
 
         $assignment = DB::table('tbl_pdsa_assignments')->where('id', $id)->first();
-        $isMutu = in_array($user->unit_id, [1, 2]);
+        if (!$assignment) {
+            abort(404);
+        }
 
-        if (!$isMutu || ($assignment && $assignment->status_pdsa === 'assigned')) {
+        if (!$isMutu) {
+            if ($isDraft) {
+                $newStatus = ($assignment->status_pdsa === 'revised') ? 'revised' : 'proses';
+            } else {
+                $newStatus = 'submitted';
+            }
+
+            $updateData = [
+                'status_pdsa' => $newStatus,
+                'updated_at' => now(),
+            ];
+            if (!$isDraft) {
+                $updateData['catatan_revisi'] = null;
+            }
+
             DB::table('tbl_pdsa_assignments')
                 ->where('id', $id)
-                ->update([
-                    'status_pdsa' => 'submitted',
-                    'catatan_mutu' => null,
-                    'updated_at' => now(),
-                ]);
+                ->update($updateData);
 
-            if (!$isMutu) {
-                $this->clearPdsaCache($assignment->unit_id ?? null);
-                
-                return redirect()
-                    ->route('dashboard')
-                    ->with('success', 'PDSA berhasil diperbarui dan dikirim kembali');
+            $this->clearPdsaCache($assignment->unit_id ?? null);
+
+            if ($isDraft) {
+                $pesan = ($assignment->status_pdsa === 'revised')
+                    ? 'Draf perbaikan revisi berhasil disimpan. Anda dapat melanjutkannya kembali nanti.'
+                    : 'Draf PDSA berhasil disimpan.';
+                return back()->with('success', $pesan);
             }
+
+            return redirect()
+                ->route('pdsa.index')
+                ->with('success', 'PDSA berhasil dikirim ke Tim Mutu.');
         }
 
         $this->clearPdsaCache($assignment->unit_id ?? null);
 
         return redirect()
             ->route('pdsa.show', $id)
-            ->with('success', 'PDSA berhasil diperbarui');
+            ->with('success', 'PDSA berhasil diperbarui.');
     }
 
     public function approve($id)
@@ -347,6 +467,7 @@ AND
             ->where('id', $id)
             ->update([
                 'status_pdsa' => 'approved',
+                'catatan_revisi' => null,
                 'updated_at' => now(),
             ]);
 
@@ -366,8 +487,15 @@ AND
         }
 
         $request->validate([
-            'catatan_mutu' => 'required|string'
+            'catatan_revisi' => 'nullable|string',
+            'catatan_mutu' => 'nullable|string'
         ]);
+
+        $catatanRevisi = $request->input('catatan_revisi') ?: $request->input('catatan_mutu');
+
+        if (empty($catatanRevisi)) {
+            return back()->with('error', 'Catatan revisi wajib diisi');
+        }
 
         $assignment = DB::table('tbl_pdsa_assignments')
             ->where('id', $id)
@@ -381,7 +509,7 @@ AND
             ->where('id', $id)
             ->update([
                 'status_pdsa' => 'revised',
-                'catatan_mutu' => $request->catatan_mutu,
+                'catatan_revisi' => $catatanRevisi,
                 'updated_at' => now(),
             ]);
 
@@ -390,6 +518,50 @@ AND
         return redirect()
             ->route('pdsa.show', $id)
             ->with('success', 'PDSA dikembalikan untuk revisi');
+    }
+
+    /**
+     * UPDATE CATATAN MUTU & DEADLINE (MUTU)
+     */
+    public function updateCatatan(Request $request, $id)
+    {
+        $user = Auth::user();
+
+        if (!in_array($user->unit_id, [1, 2])) {
+            abort(403, 'Anda tidak berhak mengubah catatan penugasan');
+        }
+
+        $validated = $request->validate([
+            'catatan_mutu' => 'nullable|string',
+            'catatan_revisi' => 'nullable|string',
+            'deadline' => 'nullable|date',
+        ]);
+
+        $assignment = DB::table('tbl_pdsa_assignments')
+            ->where('id', $id)
+            ->first();
+
+        if (!$assignment) {
+            abort(404);
+        }
+
+        $updateData = [
+            'catatan_mutu' => $validated['catatan_mutu'] ?? null,
+            'deadline' => $validated['deadline'] ?? null,
+            'updated_at' => now(),
+        ];
+
+        if ($request->has('catatan_revisi')) {
+            $updateData['catatan_revisi'] = $validated['catatan_revisi'] ?? null;
+        }
+
+        DB::table('tbl_pdsa_assignments')
+            ->where('id', $id)
+            ->update($updateData);
+
+        $this->clearPdsaCache($assignment->unit_id);
+
+        return back()->with('success', 'Penugasan dan catatan berhasil diperbarui');
     }
 
     private function clearPdsaCache($unitId = null)

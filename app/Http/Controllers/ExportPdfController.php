@@ -46,17 +46,29 @@ class ExportPdfController extends Controller
                 ->get()
                 ->groupBy('indikator_id');
 
-            // Batch Fetch PDSA
-            $pdsaAssignments = DB::table('tbl_pdsa_assignments as a')
-                ->leftJoin('tbl_pdsa as p', 'a.id', '=', 'p.assignment_id')
-                ->whereIn('a.indikator_id', $indicatorIds)
-                ->where('a.tahun', $tahun)
-                ->select('a.indikator_id', 'a.quarter', 'a.status_pdsa', 'p.plan', 'p.do', 'p.study', 'p.action')
-                ->get()
-                ->groupBy('indikator_id');
+            // Batch Fetch PDSA only if requested
+            $includePdsa = !in_array($request->include_pdsa, ['0', 0, false, 'false'], true);
+            $pdsaAssignments = collect();
+            if ($includePdsa) {
+                $pdsaAssignments = DB::table('tbl_pdsa_assignments as a')
+                    ->leftJoin('tbl_pdsa as p', 'a.id', '=', 'p.assignment_id')
+                    ->whereIn('a.indikator_id', $indicatorIds)
+                    ->where('a.tahun', $tahun)
+                    ->select('a.indikator_id', 'a.quarter', 'a.status_pdsa', 'p.plan', 'p.do', 'p.study', 'p.action', 'p.dampak_primer', 'p.dampak_sekunder', 'p.rencana_tindak_lanjut')
+                    ->get()
+                    ->groupBy('indikator_id');
+            }
 
             $finalIndicators = [];
             $months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+
+            $selectedMonths = $request->selected_months ? json_decode($request->selected_months, true) : null;
+            if (!is_array($selectedMonths) || empty($selectedMonths)) {
+                $selectedMonths = range(0, 11);
+            } else {
+                $selectedMonths = array_values(array_unique(array_map('intval', $selectedMonths)));
+                sort($selectedMonths);
+            }
 
             foreach ($indicatorIds as $id) {
                 $ind = $indicatorsData->get($id);
@@ -65,10 +77,11 @@ class ExportPdfController extends Controller
                 $indReports = $allReports->get($id, collect())->keyBy('bulan');
                 $monthlyData = [];
                 
-                foreach (range(1, 12) as $m) {
+                foreach ($selectedMonths as $mIdx) {
+                    $m = $mIdx + 1;
                     $rep = $indReports->get($m);
                     $monthlyData[] = [
-                        'bulan' => $months[$m - 1],
+                        'bulan' => $months[$mIdx],
                         'numerator' => $rep ? $rep->total_numerator : 0,
                         'denominator' => $rep ? $rep->total_denominator : 0,
                         'pencapaian' => $rep ? round($rep->rata_nilai, 2) : 0,
@@ -76,28 +89,34 @@ class ExportPdfController extends Controller
                     ];
                 }
 
-                // Map PDSA data for this indicator
-                $indPdsaRaw = $pdsaAssignments->get($id, collect())->keyBy('quarter');
-                $pdsaData = [];
-                $statusMap = [
-                    'assigned'  => 'Perlu Diisi',
-                    'submitted' => 'Menunggu Review',
-                    'revised'   => 'Perlu Revisi',
-                    'approved'  => 'Disetujui'
-                ];
-                foreach (['Q1', 'Q2', 'Q3', 'Q4'] as $idx => $q) {
-                    $assignment = $indPdsaRaw->get($q);
-                    $twName = 'TW' . ($idx + 1);
-                    if (!$assignment) {
-                        $pdsaData[$twName] = null;
-                    } else {
-                        $pdsaData[$twName] = [
-                            'status' => $statusMap[$assignment->status_pdsa] ?? 'Unknown',
-                            'plan'   => $assignment->plan,
-                            'do'     => $assignment->do,
-                            'study'  => $assignment->study,
-                            'action' => $assignment->action
-                        ];
+                // Map PDSA data for this indicator if requested
+                $pdsaData = null;
+                if ($includePdsa) {
+                    $indPdsaRaw = $pdsaAssignments->get($id, collect())->keyBy('quarter');
+                    $pdsaData = [];
+                    $statusMap = [
+                        'assigned'  => 'Perlu Diisi',
+                        'submitted' => 'Menunggu Review',
+                        'revised'   => 'Perlu Revisi',
+                        'approved'  => 'Disetujui'
+                    ];
+                    $allQuarters = ['Q1' => 'TW1', 'Q2' => 'TW2', 'Q3' => 'TW3', 'Q4' => 'TW4'];
+                    foreach ($allQuarters as $q => $twName) {
+                        $assignment = $indPdsaRaw->get($q);
+                        if (!$assignment) {
+                            $pdsaData[$twName] = null;
+                        } else {
+                            $pdsaData[$twName] = [
+                                'status' => $statusMap[$assignment->status_pdsa] ?? 'Unknown',
+                                'plan'   => $assignment->plan,
+                                'do'     => $assignment->do,
+                                'study'  => $assignment->study,
+                                'action' => $assignment->action,
+                                'dampak_primer' => $assignment->dampak_primer,
+                                'dampak_sekunder' => $assignment->dampak_sekunder,
+                                'rencana_tindak_lanjut' => $assignment->rencana_tindak_lanjut
+                            ];
+                        }
                     }
                 }
 
@@ -157,13 +176,22 @@ class ExportPdfController extends Controller
             ->get()
             ->keyBy('bulan');
 
+        $selectedMonths = $request->selected_months ? json_decode($request->selected_months, true) : null;
+        if (!is_array($selectedMonths) || empty($selectedMonths)) {
+            $selectedMonths = range(0, 11);
+        } else {
+            $selectedMonths = array_values(array_unique(array_map('intval', $selectedMonths)));
+            sort($selectedMonths);
+        }
+
         $monthlyData = [];
         $months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
         
-        foreach (range(1, 12) as $m) {
+        foreach ($selectedMonths as $mIdx) {
+            $m = $mIdx + 1;
             $rep = $reports->get($m);
             $monthlyData[] = [
-                'bulan' => $months[$m - 1],
+                'bulan' => $months[$mIdx],
                 'numerator' => $rep ? $rep->total_numerator : 0,
                 'denominator' => $rep ? $rep->total_denominator : 0,
                 'pencapaian' => $rep ? round($rep->rata_nilai, 2) : 0,
@@ -171,19 +199,20 @@ class ExportPdfController extends Controller
             ];
         }
 
-        $pdsaData = [];
+        $pdsaData = null;
         if ($request->include_pdsa == '1') {
             $pdsaAssignments = DB::table('tbl_pdsa_assignments as a')
                 ->leftJoin('tbl_pdsa as p', 'a.id', '=', 'p.assignment_id')
                 ->where('a.indikator_id', $indicatorId)
                 ->where('a.tahun', $tahun)
-                ->select('a.quarter', 'a.status_pdsa', 'p.plan', 'p.do', 'p.study', 'p.action')
+                ->select('a.quarter', 'a.status_pdsa', 'p.plan', 'p.do', 'p.study', 'p.action', 'p.dampak_primer', 'p.dampak_sekunder', 'p.rencana_tindak_lanjut')
                 ->get()
                 ->keyBy('quarter');
 
-            foreach (['Q1', 'Q2', 'Q3', 'Q4'] as $idx => $q) {
+            $allQuarters = ['Q1' => 'TW1', 'Q2' => 'TW2', 'Q3' => 'TW3', 'Q4' => 'TW4'];
+            $pdsaData = [];
+            foreach ($allQuarters as $q => $twName) {
                 $assignment = $pdsaAssignments->get($q);
-                $twName = 'TW' . ($idx + 1);
                 
                 if (!$assignment) {
                     $pdsaData[$twName] = null;
@@ -200,7 +229,10 @@ class ExportPdfController extends Controller
                         'plan'   => $assignment->plan,
                         'do'     => $assignment->do,
                         'study'  => $assignment->study,
-                        'action' => $assignment->action
+                        'action' => $assignment->action,
+                        'dampak_primer' => $assignment->dampak_primer,
+                        'dampak_sekunder' => $assignment->dampak_sekunder,
+                        'rencana_tindak_lanjut' => $assignment->rencana_tindak_lanjut
                     ];
                 }
             }
@@ -244,7 +276,10 @@ class ExportPdfController extends Controller
                 'p.plan',
                 'p.do',
                 'p.study',
-                'p.action'
+                'p.action',
+                'p.dampak_primer',
+                'p.dampak_sekunder',
+                'p.rencana_tindak_lanjut'
             )
             ->orderBy('a.tahun', 'desc')
             ->get();

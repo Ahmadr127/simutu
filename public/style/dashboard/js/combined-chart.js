@@ -11,9 +11,30 @@
     // CONFIG & STATE
     // ─────────────────────────────────────────────────────────
     const config = window.DashboardChartConfig || {};
-    const CHART_URL   = config.chartUrl;
-    const MONTHS_ALL  = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
-    const QUARTER_MAP = { Tahun:[0,12], Q1:[0,3], Q2:[3,6], Q3:[6,9], Q4:[9,12], S1:[0,6], S2:[6,12] };
+    const CHART_URL = config.chartUrl;
+    const MONTHS_ALL = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    const QUARTER_MAP = { Tahun: [0, 12], Q1: [0, 3], Q2: [3, 6], Q3: [6, 9], Q4: [9, 12], S1: [0, 6], S2: [6, 12] };
+    const PRESET_MONTHS = {
+        'Tahun': [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+        'S1': [0, 1, 2, 3, 4, 5],
+        'S2': [6, 7, 8, 9, 10, 11],
+        'Q1': [0, 1, 2],
+        'Q2': [3, 4, 5],
+        'Q3': [6, 7, 8],
+        'Q4': [9, 10, 11]
+    };
+
+    let selectedMonths = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+    let customSelectedMonths = [];
+
+    function getActiveMonthIndices() {
+        if (currentQuarter === 'custom') {
+            return (customSelectedMonths && customSelectedMonths.length > 0)
+                ? customSelectedMonths
+                : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+        }
+        return PRESET_MONTHS[currentQuarter] || [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+    }
 
     // ─────────────────────────────────────────────────────────
     // HELPERS
@@ -26,8 +47,12 @@
             chartColor = '#6c757d'; // Gray
         } else if (type === 'spm') {
             chartColor = '#fd7e14'; // Orange for SPM
+        } else if (type === 'kontrak') {
+            chartColor = '#0dcaf0'; // Cyan/Info for Mutu Kontrak
+        } else if (type === 'mutu_unit') {
+            chartColor = '#0d6efd'; // Blue/Primary for Mutu Unit
         }
-        
+
         const bgColor = chartType === 'bar' ? `${chartColor}cc` : `${chartColor}11`;
         return { chartColor, bgColor };
     }
@@ -39,38 +64,38 @@
         return [];
     }
 
-    let currentType    = 'imn';
-    let currentUnit    = '';
+    let currentType = 'imn';
+    let currentUnit = '';
     let currentQuarter = 'Tahun';
     let currentChartType = 'line';
-    let currentSearch   = '';
-    let dataCache       = {};
-    let chartInstances  = {};
-    let observer        = null;
-    let searchTimeout   = null;
+    let currentSearch = '';
+    let dataCache = {};
+    let chartInstances = {};
+    let observer = null;
+    let searchTimeout = null;
 
     // ─────────────────────────────────────────────────────────
     // INTERSECTION OBSERVER
     // ─────────────────────────────────────────────────────────
     function initObserver() {
         if (observer) observer.disconnect();
-        
+
         observer = new IntersectionObserver((entries) => {
             entries.forEach(entry => {
                 if (entry.isIntersecting) {
                     const card = entry.target;
                     const indId = card.dataset.indicatorId;
                     const json = card.dataset.jsonData ? JSON.parse(card.dataset.jsonData) : null;
-                    
+
                     // Add visible class for animation
                     card.classList.add('visible');
-                    
+
                     if (indId && json && !card.classList.contains('loaded')) {
                         // Render chart
                         renderMiniChart(json);
                         card.classList.add('loaded');
                     }
-                    
+
                     // We can keep observing for visibility class if we want, 
                     // but for "loaded" we only need it once.
                     // However, to keep standard behavior, we unobserve once fully loaded.
@@ -92,48 +117,53 @@
         id: 'pencapaianLabel',
         afterDraw(chart) {
             const { ctx, scales: { x } } = chart;
+            if (!x) return;
             const dataset = chart.data.datasets[0]; // Pencapaian
             if (!dataset || !dataset.data) return;
 
-            // Scale font and dot based on chart height (for PDF resolution)
-            const isHighRes = chart.width > 800;
+            const pluginOpts = chart.options.plugins?.pencapaianLabel || {};
+            // High-res only when explicitly requested for PDF export, or when ticks font size is >= 18 (PDF export canvas)
+            const isHighRes = pluginOpts.isHighRes !== undefined
+                ? !!pluginOpts.isHighRes
+                : ((x.options.ticks?.font?.size || 10) >= 18);
+
+            const tickFontSize = x.options.ticks?.font?.size || (isHighRes ? 20 : 10);
+            const tickPadding = x.options.ticks?.padding || (isHighRes ? 10 : 5);
+
             const fontSize = isHighRes ? 16 : 10;
-            const dotRadius = isHighRes ? 4 : 2.5;
-            const spacing = isHighRes ? 8 : 4;
-            const offsetY = isHighRes ? 35 : 22; // Distance from X-axis bottom
-            const textOffsetY = isHighRes ? 28 : 18; // Vertical alignment for text
+            const dotRadius = isHighRes ? 4.5 : 2.5;
+            const spacing = isHighRes ? 6 : 4;
+            const textOffsetY = tickPadding + tickFontSize + (isHighRes ? 8 : 4);
+            const dotOffsetY = textOffsetY + (fontSize / 2);
 
             ctx.save();
-            ctx.font = `600 ${fontSize}px sans-serif`;
+            ctx.font = isHighRes ? `700 ${fontSize}px sans-serif` : `600 ${fontSize}px sans-serif`;
             ctx.textBaseline = 'top';
 
-            // Draw Dot Indicator at the far left if not enough space?
-            // Actually, we'll draw a dot + value for EACH point below the month name.
-            
             dataset.data.forEach((value, i) => {
                 const xPos = x.getPixelForValue(i);
                 if (isNaN(xPos)) return;
-                
+
                 const labelValue = (value !== null && value !== undefined) ? parseFloat(value) : null;
-                const label = (labelValue !== null) 
-                    ? (Number.isInteger(labelValue) ? labelValue : labelValue.toFixed(2)) + '%' 
+                const label = (labelValue !== null)
+                    ? (Number.isInteger(labelValue) ? labelValue : labelValue.toFixed(2)) + '%'
                     : '-';
                 const textWidth = ctx.measureText(label).width;
                 const totalWidth = (dotRadius * 2) + spacing + textWidth;
-                
+
                 // Calculate start X to center the dot + text combo under the tick
                 const startX = xPos - (totalWidth / 2);
-                
+
                 // Draw Dot (use dataset colors)
                 ctx.beginPath();
-                ctx.arc(startX + dotRadius, x.bottom + offsetY, dotRadius, 0, Math.PI * 2);
-                
+                ctx.arc(startX + dotRadius, x.bottom + dotOffsetY, dotRadius, 0, Math.PI * 2);
+
                 const { chartColor } = getIndicatorColors(currentType);
                 ctx.fillStyle = dataset.pointBackgroundColor || dataset.borderColor || chartColor;
                 ctx.fill();
-                
+
                 // Draw Text
-                ctx.fillStyle = '#4a5568'; // Muted dark color
+                ctx.fillStyle = isHighRes ? '#1a2b4b' : '#4a5568';
                 ctx.textAlign = 'left';
                 ctx.fillText(label, startX + (dotRadius * 2) + spacing, x.bottom + textOffsetY);
             });
@@ -156,7 +186,7 @@
     // ─────────────────────────────────────────────────────────
     document.addEventListener('DOMContentLoaded', () => {
         const jenisFilter = document.getElementById('jenisFilter');
-        const unitFilter  = document.getElementById('unitFilter');
+        const unitFilter = document.getElementById('unitFilter');
         const tahunFilter = document.getElementById('tahunFilter');
         const searchInput = document.getElementById('indicatorSearch');
         const quarterBtns = document.querySelectorAll('.btn-quarter');
@@ -179,7 +209,7 @@
         if (tahunFilter) {
             tahunFilter.addEventListener('change', () => {
                 dataCache = {};
-                if (searchInput) searchInput.value = ''; 
+                if (searchInput) searchInput.value = '';
                 currentSearch = '';
                 loadAndRender(currentType, currentTahunFilter(), currentUnitFilter());
             });
@@ -208,17 +238,100 @@
                 btn.classList.add('active', 'btn-primary');
                 btn.classList.remove('btn-light');
                 btn.setAttribute('aria-pressed', 'true');
+
+                // Reset Custom button styling back to normal
+                const customBtn = document.getElementById('dropdownCustomBulan');
+                if (customBtn) {
+                    customBtn.classList.remove('btn-primary', 'active', 'text-white');
+                    customBtn.classList.add('btn-light');
+                }
+
                 currentQuarter = btn.dataset.q;
+                if (PRESET_MONTHS[currentQuarter]) {
+                    selectedMonths = [...PRESET_MONTHS[currentQuarter]];
+                    rebuildAllCharts();
+                }
+            });
+        });
+
+        // Custom Dropdown Open Handler (Preserve user's custom selection, never turn off choices already made)
+        const dropdownCustomBulan = document.getElementById('dropdownCustomBulan');
+        if (dropdownCustomBulan) {
+            dropdownCustomBulan.addEventListener('show.bs.dropdown', () => {
+                // Ensure checkboxes retain the user's custom selection
+                document.querySelectorAll('.month-checkbox').forEach(cb => {
+                    cb.checked = customSelectedMonths.includes(parseInt(cb.value, 10));
+                });
+
+                // Deactivate timeline buttons without affecting them
+                quarterBtns.forEach(b => {
+                    b.classList.remove('active', 'btn-primary');
+                    b.classList.add('btn-light');
+                    b.setAttribute('aria-pressed', 'false');
+                });
+
+                // Highlight Custom button
+                dropdownCustomBulan.classList.remove('btn-light');
+                dropdownCustomBulan.classList.add('btn-primary', 'active', 'text-white');
+                currentQuarter = 'custom';
+                selectedMonths = (customSelectedMonths && customSelectedMonths.length > 0)
+                    ? [...customSelectedMonths]
+                    : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+
+                if (customSelectedMonths.length > 0) {
+                    rebuildAllCharts();
+                }
+            });
+        }
+
+        // Custom Month Checkboxes (Model A)
+        const monthCheckboxes = document.querySelectorAll('.month-checkbox');
+        monthCheckboxes.forEach(cb => {
+            cb.addEventListener('change', () => {
+                const checked = Array.from(document.querySelectorAll('.month-checkbox:checked'))
+                    .map(el => parseInt(el.value, 10))
+                    .sort((a, b) => a - b);
+
+                customSelectedMonths = checked;
+                selectedMonths = checked;
                 rebuildAllCharts();
             });
         });
 
-        window.gantiTipeChart = function(type) {
+        // "Semua" button in dropdown
+        const btnSelectAll = document.getElementById('btnSelectAllMonths');
+        if (btnSelectAll) {
+            btnSelectAll.addEventListener('click', (e) => {
+                e.preventDefault();
+                document.querySelectorAll('.month-checkbox').forEach(cb => {
+                    cb.checked = true;
+                });
+                customSelectedMonths = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+                selectedMonths = [...customSelectedMonths];
+                rebuildAllCharts();
+            });
+        }
+
+        // "Reset" button in dropdown
+        const btnReset = document.getElementById('btnResetMonths');
+        if (btnReset) {
+            btnReset.addEventListener('click', (e) => {
+                e.preventDefault();
+                document.querySelectorAll('.month-checkbox').forEach(cb => {
+                    cb.checked = false;
+                });
+                customSelectedMonths = [];
+                selectedMonths = [];
+                rebuildAllCharts();
+            });
+        }
+
+        window.gantiTipeChart = function (type) {
             currentChartType = type;
-            const btnBar  = document.getElementById('btnBar');
+            const btnBar = document.getElementById('btnBar');
             const btnLine = document.getElementById('btnLine');
             if (btnBar && btnLine) {
-                if(type === 'bar') {
+                if (type === 'bar') {
                     btnBar.classList.replace('btn-light', 'btn-brand-standar');
                     btnBar.classList.add('active');
                     btnBar.setAttribute('aria-pressed', 'true');
@@ -261,7 +374,7 @@
     function updateHeaderTitle() {
         const titleEl = document.getElementById('multiChartTitle');
         const filterEl = document.getElementById('jenisFilter');
-        
+
         if (titleEl && filterEl) {
             // Simply update text content since icon and badge are now siblings
             titleEl.textContent = `${filterEl.options[filterEl.selectedIndex].text} — Tahun ${currentTahunFilter()}`;
@@ -287,7 +400,7 @@
             params.append('tahun', tahun);
             if (unitId) params.append('unit_id', unitId);
 
-            const res  = await fetch(`${CHART_URL}?${params.toString()}`);
+            const res = await fetch(`${CHART_URL}?${params.toString()}`);
             const json = await res.json();
             if (!res.ok) throw new Error(json.message ?? 'Server error');
 
@@ -297,14 +410,14 @@
         } catch (err) {
             console.error('Fetch error:', err);
             const grid = document.getElementById('chartGrid');
-            if(grid) grid.innerHTML = `<div class="chart-grid-loader text-danger">Gagal memuat data: ${err.message}</div>`;
+            if (grid) grid.innerHTML = `<div class="chart-grid-loader text-danger">Gagal memuat data: ${err.message}</div>`;
         }
     }
 
     function buildGrid(type, json) {
         destroyAll();
         initObserver(); // Initialize a new observer for this batch
-        
+
         const grid = document.getElementById('chartGrid');
         if (!grid) return;
         grid.innerHTML = '';
@@ -313,7 +426,7 @@
 
         // Apply Search Filter Client-side
         if (currentSearch) {
-            indikators = indikators.filter(ind => 
+            indikators = indikators.filter(ind =>
                 (ind.nama || '').toLowerCase().includes(currentSearch) ||
                 (ind.unit || '').toLowerCase().includes(currentSearch) ||
                 (ind.kategori || '').toLowerCase().includes(currentSearch)
@@ -335,7 +448,7 @@
         // Use requestAnimationFrame to chunk the grid building and avoid long tasks (TBT Optimization)
         let chunkIndex = 0;
         const chunkSize = 4;
-        
+
         function renderNextChunk() {
             const end = Math.min(chunkIndex + chunkSize, indikators.length);
             for (let i = chunkIndex; i < end; i++) {
@@ -350,7 +463,7 @@
                 requestAnimationFrame(renderNextChunk);
             }
         }
-        
+
         requestAnimationFrame(renderNextChunk);
     }
 
@@ -358,14 +471,14 @@
         const wrapper = document.createElement('div');
         wrapper.className = 'chart-card';
         wrapper.id = `card-${ind.uniqueKey}`;
-        
+
         // Store data for lazy loading
         wrapper.dataset.indicatorId = ind.id;
         wrapper.dataset.jsonData = JSON.stringify(ind);
-        
+
         // Add click listener to open modal, but ignore clicks on the download dropdown
         wrapper.style.cursor = 'pointer';
-        wrapper.onclick = function(e) {
+        wrapper.onclick = function (e) {
             if (e.target.closest('.dropdown, .dropstart')) return; // Ignore dropdown clicks
             openDetailModal(ind.id);
         };
@@ -373,8 +486,8 @@
         let parts = [];
         if (ind.unit) parts.push(`<span class="me-2"><i class="bi bi-hospital me-1"></i>${escHtml(ind.unit)}</span>`);
         if (ind.kategori) parts.push(`<span><i class="bi bi-tags me-1"></i>${escHtml(ind.kategori)}</span>`);
-        
-        const subtitleHTML = parts.length > 0 
+
+        const subtitleHTML = parts.length > 0
             ? `<div class="chart-ind-subtitle d-flex align-items-center flex-wrap pt-1">${parts.join('')}</div>`
             : '';
 
@@ -418,7 +531,7 @@
             const xAxis = chart.scales.x;
             const yAxis = chart.scales.y;
             if (!xAxis || !yAxis) return;
-            
+
             const ctx = chart.ctx;
             ctx.save();
             ctx.strokeStyle = 'rgba(0, 0, 0, 0.15)'; // Subtle divider color
@@ -427,12 +540,16 @@
 
             xAxis.ticks.forEach((tick, index) => {
                 const label = tick.label || xAxis.getLabelForValue(tick.value);
-                if (label === 'Mar' || label === 'Jun' || label === 'Sep') {
-                    if (index < xAxis.ticks.length - 1) {
+                if (index < xAxis.ticks.length - 1) {
+                    const nextTick = xAxis.ticks[index + 1];
+                    const nextLabel = nextTick.label || xAxis.getLabelForValue(nextTick.value);
+                    if ((label === 'Mar' && nextLabel === 'Apr') ||
+                        (label === 'Jun' && nextLabel === 'Jul') ||
+                        (label === 'Sep' && nextLabel === 'Okt')) {
                         const x1 = xAxis.getPixelForTick(index);
                         const x2 = xAxis.getPixelForTick(index + 1);
                         const x = (x1 + x2) / 2;
-                        
+
                         ctx.beginPath();
                         ctx.moveTo(x, yAxis.top);
                         ctx.lineTo(x, yAxis.bottom);
@@ -448,10 +565,12 @@
         const ctx = document.getElementById(`canvas-${ind.uniqueKey}`);
         if (!ctx) return;
 
-        const [start, end] = QUARTER_MAP[currentQuarter] || [0, 12];
-        const labels = MONTHS_ALL.slice(start, end);
-        const hasil  = toArray(ind.hasil).slice(start, end);
-        const target = toArray(ind.target).slice(start, end);
+        const activeIndices = getActiveMonthIndices();
+        const labels = activeIndices.map(i => MONTHS_ALL[i]);
+        const allHasil = toArray(ind.hasil);
+        const allTarget = toArray(ind.target);
+        const hasil = activeIndices.map(i => allHasil[i] !== undefined ? allHasil[i] : null);
+        const target = activeIndices.map(i => allTarget[i] !== undefined ? allTarget[i] : null);
 
         if (chartInstances[ind.uniqueKey]) chartInstances[ind.uniqueKey].destroy();
 
@@ -516,12 +635,12 @@
                             color: '#edf2f9',
                             drawBorder: false
                         },
-                        ticks: { 
-                            font: { size: 9, weight: '500' }, 
+                        ticks: {
+                            font: { size: 9, weight: '500' },
                             color: '#718af0',
                             stepSize: 20,
                             padding: 8,
-                            callback: function(v) {
+                            callback: function (v) {
                                 if (v === parseFloat(ind.target_value)) {
                                     const formattedTarget = Number.isInteger(v) ? v : v.toFixed(2);
                                     return (ind.arah_target === 'lebih_kecil' ? '≤' : '≥') + formattedTarget + '%';
@@ -534,7 +653,7 @@
                             if (!isNaN(targetVal)) {
                                 // Remove any ticks too close to the target to avoid overlap
                                 axis.ticks = axis.ticks.filter(t => Math.abs(t.value - targetVal) > 5);
-                                
+
                                 if (!axis.ticks.some(t => t.value === targetVal)) {
                                     axis.ticks.push({ value: targetVal });
                                     axis.ticks.sort((a, b) => a.value - b.value);
@@ -544,7 +663,7 @@
                     },
                     x: {
                         grid: { display: false },
-                        ticks: { 
+                        ticks: {
                             font: { size: 10 },
                             color: '#748194',
                             padding: 5
@@ -560,7 +679,7 @@
         const cacheKey = getCacheKey();
         const json = dataCache[cacheKey];
         if (!json) return;
-        
+
         (json.indikators ?? []).forEach(ind => {
             const card = document.getElementById(`card-${ind.uniqueKey}`);
             // Only rebuild if it was already lazily loaded
@@ -586,13 +705,13 @@
         }
     }
 
-    window.downloadSatuPDF = function(e, indId, nama, includePdsa) {
+    window.downloadSatuPDF = function (e, indId, nama, includePdsa) {
         if (e) { e.preventDefault(); e.stopPropagation(); }
         document.getElementById('inputIncludePdsa').value = includePdsa ? '1' : '0';
         submitPdfExport(null, nama, indId);
     };
 
-    window.downloadSemuaPDF = async function(e) {
+    window.downloadSemuaPDF = async function (e) {
         e.preventDefault();
         const cacheKey = getCacheKey();
         const json = dataCache[cacheKey];
@@ -601,13 +720,13 @@
         const indicators = json.indikators;
         const total = indicators.length;
         const batch = [];
-        
+
         const overlay = document.getElementById('batchExportOverlay');
         const progress = document.getElementById('batchExportProgress');
         const form = document.getElementById('exportPdfForm');
-        
+
         if (overlay) overlay.style.display = 'flex';
-        
+
         try {
             // Re-use a single hidden canvas for all batch generation
             // Slightly reduced for batch to avoid massive payload/timeout, while still sharp for A4
@@ -620,14 +739,14 @@
             for (let i = 0; i < total; i++) {
                 const ind = indicators[i];
                 if (progress) progress.textContent = `Memproses indikator ${i + 1} / ${total}: ${ind.nama}`;
-                
+
                 const highResImage = await generateHighResImage(tempCanvas, ind, true);
                 batch.push({
                     indicator_id: ind.id,
                     judul: ind.nama,
                     chart_image: highResImage
                 });
-                
+
                 // Yield to main thread every item for better responsiveness in large batches
                 await new Promise(r => requestAnimationFrame(r));
             }
@@ -640,8 +759,10 @@
                 form.querySelector('input[name="batch"]').value = JSON.stringify(batch);
                 form.querySelector('input[name="tahun"]').value = currentTahunFilter();
                 form.querySelector('input[name="judul"]').value = jenisText;
+                const inputMonths = form.querySelector('input[name="selected_months"]');
+                if (inputMonths) inputMonths.value = JSON.stringify(getActiveMonthIndices());
                 form.submit();
-                
+
                 // Reset batch fields after short delay so subsequent single downloads work
                 setTimeout(() => {
                     form.querySelector('input[name="is_batch"]').value = "";
@@ -657,10 +778,12 @@
     };
 
     async function generateHighResImage(canvas, ind, isBatch = false) {
-        const [start, end] = QUARTER_MAP[currentQuarter] || [0, 12];
-        const labels = MONTHS_ALL.slice(start, end);
-        const hasil  = toArray(ind.hasil).slice(start, end);
-        const target = toArray(ind.target).slice(start, end);
+        const activeIndices = getActiveMonthIndices();
+        const labels = activeIndices.map(i => MONTHS_ALL[i]);
+        const allHasil = toArray(ind.hasil);
+        const allTarget = toArray(ind.target);
+        const hasil = activeIndices.map(i => allHasil[i] !== undefined ? allHasil[i] : null);
+        const target = activeIndices.map(i => allTarget[i] !== undefined ? allTarget[i] : null);
 
         // Reduced for better "non-zoomed" look on A4
         const fontSize = isBatch ? 14 : 16;
@@ -699,20 +822,21 @@
                 animation: false,
                 devicePixelRatio: 2,
                 responsive: false, // Important for fixed canvas size
-                plugins: { 
+                layout: { padding: { bottom: 75, left: 15, right: 15 } },
+                plugins: {
                     legend: { display: false },
-                    pencapaianLabel: { enabled: true } 
+                    pencapaianLabel: { enabled: true, isHighRes: true }
                 },
                 scales: {
-                    y: { 
-                        beginAtZero: true, 
+                    y: {
+                        beginAtZero: true,
                         grid: { color: '#edf2f9', lineWidth: 2 },
-                        ticks: { 
+                        ticks: {
                             font: { size: fontSize, weight: '700' },
                             color: '#1a2b4b',
                             stepSize: 20,
                             padding: isBatch ? 5 : 8,
-                            callback: function(v) {
+                            callback: function (v) {
                                 if (v === parseFloat(ind.target_value)) {
                                     const formattedTarget = Number.isInteger(v) ? v : v.toFixed(2);
                                     return (ind.arah_target === 'lebih_kecil' ? '≤' : '≥') + formattedTarget + '%';
@@ -731,9 +855,9 @@
                             }
                         }
                     },
-                    x: { 
+                    x: {
                         grid: { display: false },
-                        ticks: { font: { size: fontSize, weight: '700' }, color: '#1a2b4b', padding: isBatch ? 5 : 8 } 
+                        ticks: { font: { size: fontSize, weight: '700' }, color: '#1a2b4b', padding: isBatch ? 5 : 8 }
                     }
                 }
             },
@@ -755,7 +879,7 @@
         // Create hidden canvas for rendering high-quality image
         const tempCanvas = document.createElement('canvas');
         tempCanvas.width = 1200;  // Sharp enough for A4
-        tempCanvas.height = 600;  
+        tempCanvas.height = 600;
         tempCanvas.style.display = 'none';
         document.body.appendChild(tempCanvas);
 
@@ -763,16 +887,18 @@
         const cacheKey = getCacheKey();
         const json = dataCache[cacheKey];
         const ind = (json.indikators ?? []).find(i => i.id === indicatorId);
-        
+
         if (!ind) {
             document.body.removeChild(tempCanvas);
             return alert('Data tidak ditemukan');
         }
 
-        const [start, end] = QUARTER_MAP[currentQuarter] || [0, 12];
-        const labels = MONTHS_ALL.slice(start, end);
-        const hasil  = toArray(ind.hasil).slice(start, end);
-        const target = toArray(ind.target).slice(start, end);
+        const activeIndices = getActiveMonthIndices();
+        const labels = activeIndices.map(i => MONTHS_ALL[i]);
+        const allHasil = toArray(ind.hasil);
+        const allTarget = toArray(ind.target);
+        const hasil = activeIndices.map(i => allHasil[i] !== undefined ? allHasil[i] : null);
+        const target = activeIndices.map(i => allTarget[i] !== undefined ? allTarget[i] : null);
 
         // Render to hidden canvas at high resolution
         const tempChart = new Chart(tempCanvas, {
@@ -808,21 +934,22 @@
             options: {
                 animation: false,
                 devicePixelRatio: 2, // High DPI
-                layout: { padding: { bottom: 60 } },
-                plugins: { 
+                responsive: false, // Important for fixed canvas size
+                layout: { padding: { bottom: 75, left: 15, right: 15 } },
+                plugins: {
                     legend: { display: false },
                     pencapaianLabel: { enabled: true } // Ensure plugin runs
                 },
                 scales: {
-                    y: { 
-                        beginAtZero: true, 
+                    y: {
+                        beginAtZero: true,
                         grid: { color: '#edf2f9', lineWidth: 2 },
-                        ticks: { 
+                        ticks: {
                             font: { size: 22, weight: '700' }, // Much larger for PDF
                             color: '#1a2b4b',
                             stepSize: 20,
                             padding: 15,
-                            callback: function(v) {
+                            callback: function (v) {
                                 if (v === parseFloat(ind.target_value)) {
                                     const formattedTarget = Number.isInteger(v) ? v : v.toFixed(2);
                                     return (ind.arah_target === 'lebih_kecil' ? '≤' : '≥') + formattedTarget + '%';
@@ -841,9 +968,9 @@
                             }
                         }
                     },
-                    x: { 
+                    x: {
                         grid: { display: false },
-                        ticks: { font: { size: 22, weight: '700' }, color: '#1a2b4b', padding: 10 } 
+                        ticks: { font: { size: 22, weight: '700' }, color: '#1a2b4b', padding: 10 }
                     }
                 }
             },
@@ -854,7 +981,7 @@
         await new Promise(r => setTimeout(r, 100));
 
         const highResImage = tempCanvas.toDataURL('image/jpeg', 0.8);
-        
+
         // Cleanup
         tempChart.destroy();
         document.body.removeChild(tempCanvas);
@@ -863,6 +990,8 @@
         form.querySelector('input[name="judul"]').value = judul;
         form.querySelector('input[name="indicator_id"]').value = indicatorId;
         form.querySelector('input[name="tahun"]').value = currentTahunFilter();
+        const inputMonths = form.querySelector('input[name="selected_months"]');
+        if (inputMonths) inputMonths.value = JSON.stringify(activeIndices);
         form.submit();
     }
 
@@ -874,7 +1003,7 @@
     // Attach Event Listeners to Modal Quarter Buttons
     document.addEventListener('DOMContentLoaded', () => {
         document.querySelectorAll('#mdQuarterGroup .md-btn-quarter').forEach(btn => {
-            btn.addEventListener('click', function() {
+            btn.addEventListener('click', function () {
                 currentModalQuarter = this.dataset.q;
                 updateModalQuarterButtons();
                 if (cachedModalData) renderModalContent();
@@ -894,12 +1023,12 @@
         });
     }
 
-    window.openDetailModal = async function(indId) {
+    window.openDetailModal = async function (indId) {
         try {
             // Check if modal instance exists or create it
             const modalEl = document.getElementById('modalDetailChart');
             if (!modalEl) return;
-            
+
             // Bootstrap might be loaded via import or globally
             const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
             modal.show();
@@ -913,7 +1042,7 @@
                 <span class="ms-3 fw-semibold text-secondary">Sedang memuat rincian data...</span>
             `;
             document.getElementById('mdContent').classList.add('d-none');
-            
+
             currentModalQuarter = currentQuarter; // Inherit dashboard context
             updateModalQuarterButtons();
 
@@ -944,11 +1073,21 @@
             document.getElementById('mdIndikatorStandar').innerHTML = `<i class="bi bi-bullseye me-1"></i> Standar: ${data.meta.arah_target === 'lebih_kecil' ? '≤' : '≥'}${parseFloat(data.meta.target_indikator)}%`;
             
             // Slice Monthly Table and Chart Data based on currentModalQuarter
-            const [startMonth, endMonth] = QUARTER_MAP[currentModalQuarter] || [0, 12];
-            const activeMonths = MONTHS_ALL.slice(startMonth, endMonth);
-            const activeMonthlyData = toArray(data.monthly).slice(startMonth, endMonth);
-            const activeHasilData = toArray(data.hasil).slice(startMonth, endMonth);
-            const activeTargetArray = arrayFill(0, endMonth - startMonth, parseFloat(data.meta.target_indikator));
+            let activeIndices = [];
+            if (currentModalQuarter === 'custom') {
+                activeIndices = getActiveMonthIndices();
+            } else if (PRESET_MONTHS[currentModalQuarter]) {
+                activeIndices = PRESET_MONTHS[currentModalQuarter];
+            } else {
+                activeIndices = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+            }
+
+            const activeMonths = activeIndices.map(i => MONTHS_ALL[i]);
+            const allMonthly = toArray(data.monthly);
+            const activeMonthlyData = activeIndices.map(i => allMonthly[i] || { numerator: 0, denominator: 0, pencapaian: null });
+            const allHasil = toArray(data.hasil);
+            const activeHasilData = activeIndices.map(i => allHasil[i] !== undefined ? allHasil[i] : null);
+            const activeTargetArray = arrayFill(0, activeIndices.length, parseFloat(data.meta.target_indikator));
             
             // Populate Monthly Table
             const tbodyBulanan = document.getElementById('mdTbodyBulanan');
@@ -968,7 +1107,7 @@
                     achieved = m.pencapaian >= target && m.pencapaian !== null;
                 }
                 const colorClass = achieved ? 'text-success' : 'text-danger';
-                
+
                 // Format pencapaian to remove trailing .00
                 const pencapaianVal = m.pencapaian !== null ? Number(m.pencapaian).toLocaleString('id-ID', { maximumFractionDigits: 2 }) + '%' : '-';
 
@@ -989,7 +1128,7 @@
                 }
             });
 
-            // Add Summary Row for filter (Quarter/Semester)
+            // Add Summary Row for filter (Quarter/Semester/Custom)
             if (currentModalQuarter !== 'Tahun') {
                 const avgPencapaian = totalDen > 0 ? (totalNum / totalDen * 100) : 0;
                 const target = parseFloat(data.meta.target_indikator);
@@ -1004,11 +1143,13 @@
                 const avgLabel = avgAchieved ? 'Tercapai' : 'Tidak Tercapai';
                 const avgPencapaianVal = Number(avgPencapaian).toLocaleString('id-ID', { maximumFractionDigits: 2 }) + '%';
                 
-                const periodLabel = currentModalQuarter.startsWith('S') ? 'Semester' : 'Kuartal';
+                let periodLabel = 'Kuartal';
+                if (currentModalQuarter.startsWith('S')) periodLabel = 'Semester';
+                else if (currentModalQuarter === 'custom') periodLabel = 'Periode Pilihan';
 
                 tbodyBulanan.innerHTML += `
                     <tr class="table-secondary">
-                        <td colspan="3" class="fw-bold text-center py-2">Rekap ${periodLabel} ${currentModalQuarter} (${avgLabel}):</td>
+                        <td colspan="3" class="fw-bold text-center py-2">Rekap ${periodLabel} ${currentModalQuarter === 'custom' ? '' : currentModalQuarter} (${avgLabel}):</td>
                         <td class="fw-bold py-2 text-center border-start border-light ${avgColorClass}">${avgPencapaianVal}</td>
                     </tr>
                 `;
@@ -1021,7 +1162,20 @@
             
             let pdsaKeys = Object.keys(data.pdsa);
             if (currentModalQuarter !== 'Tahun') {
-                pdsaKeys = pdsaKeys.filter(q => q === currentModalQuarter);
+                if (currentModalQuarter === 'custom') {
+                    const includedQuarters = new Set();
+                    activeIndices.forEach(m => {
+                        const qIndex = Math.floor(m / 3) + 1;
+                        includedQuarters.add(`Q${qIndex}`);
+                    });
+                    pdsaKeys = pdsaKeys.filter(q => includedQuarters.has(q));
+                } else if (currentModalQuarter.startsWith('Q')) {
+                    pdsaKeys = pdsaKeys.filter(q => q === currentModalQuarter);
+                } else if (currentModalQuarter === 'S1') {
+                    pdsaKeys = pdsaKeys.filter(q => q === 'Q1' || q === 'Q2');
+                } else if (currentModalQuarter === 'S2') {
+                    pdsaKeys = pdsaKeys.filter(q => q === 'Q3' || q === 'Q4');
+                }
             }
 
             pdsaKeys.forEach(qName => {
@@ -1046,74 +1200,79 @@
                 tbodyPdsa.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-3">${emptyMessage}</td></tr>`;
             }
 
-            // Configure Chart
-            const ctx = document.getElementById('mdChartCanvas');
-            if (mdChartInstance) mdChartInstance.destroy();
-            
-            const { chartColor, bgColor } = getIndicatorColors(currentType, currentChartType);
+        // Configure Chart
+        const ctx = document.getElementById('mdChartCanvas');
+        if (mdChartInstance) mdChartInstance.destroy();
 
-            // Update Legend Dot Color in Modal
-            const mdLegendDot = document.querySelector('#modalDetailChart .legend-dot.pencapaian');
-            if (mdLegendDot) {
-                mdLegendDot.style.backgroundColor = chartColor;
-            }
+        const { chartColor, bgColor } = getIndicatorColors(currentType, currentChartType);
 
-            mdChartInstance = new Chart(ctx, {
-                type: currentChartType,
-                data: {
-                    labels: activeMonths,
-                    datasets: [
-                        {
-                            label: 'Pencapaian',
-                            data: activeHasilData,
-                            borderColor: chartColor,
-                            backgroundColor: bgColor,
-                            borderWidth: 2.5,
-                            tension: 0.35,
-                            fill: currentChartType === 'line',
-                            pointRadius: 4,
-                            pointBackgroundColor: chartColor,
-                            pointBorderColor: '#fff',
-                            pointBorderWidth: 1.5,
-                            order: 0
-                        },
-                        {
-                            label: 'Standar',
-                            data: activeTargetArray,
-                            borderColor: '#2c7be5',
-                            backgroundColor: currentChartType === 'bar' ? '#2c7be588' : 'transparent',
-                            borderWidth: 2,
-                            tension: 0.35,
-                            pointRadius: 0,
-                            borderDash: currentChartType === 'line' ? [6, 4] : [],
-                            order: 1
-                        }
-                    ]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: { 
-                        legend: { display: false },
-                        pencapaianLabel: { enabled: true }
+        // Update Legend Dot Color in Modal
+        const mdLegendDot = document.querySelector('#modalDetailChart .legend-dot.pencapaian');
+        if (mdLegendDot) {
+            mdLegendDot.style.backgroundColor = chartColor;
+        }
+
+        mdChartInstance = new Chart(ctx, {
+            type: currentChartType,
+            data: {
+                labels: activeMonths,
+                datasets: [
+                    {
+                        label: 'Pencapaian',
+                        data: activeHasilData,
+                        borderColor: chartColor,
+                        backgroundColor: bgColor,
+                        borderWidth: 2.5,
+                        tension: 0.35,
+                        fill: currentChartType === 'line',
+                        pointRadius: 4,
+                        pointBackgroundColor: chartColor,
+                        pointBorderColor: '#fff',
+                        pointBorderWidth: 1.5,
+                        order: 0
                     },
-                    layout: { padding: { bottom: 35 } },
-                    scales: {
-                        y: { 
-                            beginAtZero: true, 
-                            grid: { borderDash: [4, 4] }
-                        },
-                        x: { 
-                            grid: { display: false } 
+                    {
+                        label: 'Standar',
+                        data: activeTargetArray,
+                        borderColor: '#2c7be5',
+                        backgroundColor: currentChartType === 'bar' ? '#2c7be588' : 'transparent',
+                        borderWidth: 2,
+                        tension: 0.35,
+                        pointRadius: 0,
+                        borderDash: currentChartType === 'line' ? [6, 4] : [],
+                        order: 1
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    pencapaianLabel: { enabled: true, isHighRes: false }
+                },
+                layout: { padding: { bottom: 45 } },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        grid: { borderDash: [4, 4] }
+                    },
+                    x: {
+                        grid: { display: false },
+                        ticks: {
+                            font: { size: 10 },
+                            color: '#748194',
+                            padding: 5
                         }
                     }
-                },
-                plugins: [pencapaianLabelPlugin, quarterDividerPlugin]
-            });
+                }
+            },
+            plugins: [pencapaianLabelPlugin, quarterDividerPlugin]
+        });
 
-            // Show Content
-            document.getElementById('mdLoader').classList.add('d-none');
-            document.getElementById('mdContent').classList.remove('d-none');
+        // Show Content
+        document.getElementById('mdLoader').classList.add('d-none');
+        document.getElementById('mdContent').classList.remove('d-none');
 
     }
 

@@ -46,27 +46,107 @@
 
             {{-- INFO --}}
             <div class="col-12">
-                <div class="card mb-3">
-                    <div class="card-body">
+                <div class="card mb-4 shadow-sm">
+                    <div class="card-header border-bottom py-3 d-flex justify-content-between align-items-center">
+                        <h4 class="card-title mb-0">Informasi Penugasan</h4>
+                        @if (in_array(Auth::user()->unit_id, [1, 2]))
+                            <button type="button" class="btn btn-outline-primary btn-sm"
+                                data-bs-toggle="modal" data-bs-target="#modalEditCatatanMutu"
+                                title="Ubah Penugasan & Catatan">
+                                <i class="bi bi-pencil-square me-1"></i> Ubah Penugasan
+                            </button>
+                        @endif
+                    </div>
+                    <div class="card-body pt-3">
+                        @if (!empty($pdsa->nama_indikator))
+                            <div class="row mb-2">
+                                <div class="col-md-3 fw-semibold text-secondary">Indikator</div>
+                                <div class="col-md-9 fw-bold text-dark">
+                                    : {{ $pdsa->nama_indikator }}
+                                </div>
+                            </div>
+                        @endif
+
+                        @if (!empty($pdsa->nama_unit))
+                            <div class="row mb-2">
+                                <div class="col-md-3 fw-semibold text-secondary">Unit Kerja</div>
+                                <div class="col-md-9 text-dark">
+                                    : {{ $pdsa->nama_unit }}
+                                </div>
+                            </div>
+                        @endif
 
                         <div class="row mb-2">
-                            <div class="col-md-4 fw-semibold">Periode</div>
-                            <div class="col-md-8">
-                                : {{ $pdsa->quarter }} {{ $pdsa->tahun }}
+                            <div class="col-md-3 fw-semibold text-secondary">Periode</div>
+                            <div class="col-md-9">
+                                : <span class="badge bg-light text-dark border">{{ $pdsa->quarter }} {{ $pdsa->tahun }}</span>
                             </div>
                         </div>
 
                         <div class="row mb-2">
-                            <div class="col-md-4 fw-semibold">Status</div>
-                            <div class="col-md-8"> :
+                            <div class="col-md-3 fw-semibold text-secondary">Batas Waktu</div>
+                            <div class="col-md-9">
+                                : 
+                                @if ($pdsa->deadline)
+                                    @php
+                                        $deadline = \Carbon\Carbon::parse($pdsa->deadline);
+                                        $isOverdue = now()->startOfDay()->gt($deadline->startOfDay());
+                                        $diffDays = now()->startOfDay()->diffInDays($deadline->startOfDay(), false);
+                                    @endphp
+                                    <span class="fw-semibold text-dark">{{ $deadline->format('d F Y') }}</span>
+                                    @if (in_array($pdsa->status_pdsa, ['assigned', 'proses', 'revised']))
+                                        @if ($isOverdue)
+                                            <span class="badge bg-danger ms-2">Terlambat {{ abs($diffDays) }} hari</span>
+                                        @elseif ($diffDays === 0)
+                                            <span class="badge bg-warning text-dark ms-2">Hari ini terakhir</span>
+                                        @else
+                                            <span class="badge bg-info text-white ms-2">Sisa {{ $diffDays }} hari</span>
+                                        @endif
+                                    @endif
+                                @else
+                                    <span class="text-muted">Tidak ditentukan (fleksibel)</span>
+                                @endif
+                            </div>
+                        </div>
+
+                        @if (!empty($pdsa->catatan_mutu))
+                            <div class="row mb-3 align-items-start">
+                                <div class="col-md-3 fw-semibold text-secondary pt-1">Catatan / Arahan Mutu</div>
+                                <div class="col-md-9">
+                                    <div class="p-2 px-3 rounded border text-dark" style="background-color: #fffdf5; border-color: #ffe0b2; line-height: 1.6; word-break: break-word;">
+                                        {!! nl2br(e(trim($pdsa->catatan_mutu))) !!}
+                                    </div>
+                                </div>
+                            </div>
+                        @endif
+
+                        @if (!empty($pdsa->catatan_revisi))
+                            <div class="row mb-3 align-items-start">
+                                <div class="col-md-3 fw-semibold text-danger pt-1">Catatan Revisi</div>
+                                <div class="col-md-9">
+                                    <div class="p-2 px-3 rounded border border-danger text-danger" style="background-color: #fff8f8;">
+                                        <div class="fw-semibold" style="line-height: 1.6; word-break: break-word;">
+                                            {!! nl2br(e(trim($pdsa->catatan_revisi))) !!}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        @endif
+
+                        <div class="row mb-2">
+                            <div class="col-md-3 fw-semibold text-secondary">Status</div>
+                            <div class="col-md-9"> :
                                 <span class="badge
-                                                            @if($pdsa->status_pdsa == 'assigned') bg-warning
-                                                            @elseif($pdsa->status_pdsa == 'submitted') bg-info
-                                                            @elseif($pdsa->status_pdsa == 'revised') bg-danger
-                                                            @elseif($pdsa->status_pdsa == 'approved') bg-success
-                                                            @endif">
+                                    @if($pdsa->status_pdsa == 'assigned') bg-warning
+                                    @elseif($pdsa->status_pdsa == 'proses') bg-info text-white
+                                    @elseif($pdsa->status_pdsa == 'submitted') bg-primary
+                                    @elseif($pdsa->status_pdsa == 'revised') bg-danger
+                                    @elseif($pdsa->status_pdsa == 'approved') bg-success
+                                    @endif">
                                     @if($pdsa->status_pdsa == 'assigned')
                                         Ditugaskan
+                                    @elseif($pdsa->status_pdsa == 'proses')
+                                        Proses
                                     @elseif($pdsa->status_pdsa == 'submitted')
                                         Sudah Isi
                                     @elseif($pdsa->status_pdsa == 'revised')
@@ -75,7 +155,6 @@
                                         Disetujui
                                     @endif
                                 </span>
-
                             </div>
                         </div>
 
@@ -85,73 +164,116 @@
 
             {{-- DETAIL PDSA --}}
             <div class="col-12">
-                <div class="card">
-                    <div class="card-header">
-                        <h4>Form PDSA</h4>
-                    </div>
 
-                    <div class="card-body">
-
-                        @if ($pdsa->status_pdsa === 'assigned' && !$pdsa->plan && !$pdsa->do && !$pdsa->study && !$pdsa->action)
-                            <div class="alert alert-light border border-warning text-center py-4 my-2" style="border-radius: 12px; background-color: #fffdf5;">
-                                <i class="bi bi-hourglass-split fs-1 text-warning d-block mb-2"></i>
-                                <h5 class="fw-semibold text-dark">Formulir PDSA Belum Diisi oleh Unit</h5>
+                @if (in_array($pdsa->status_pdsa, ['assigned', 'proses']) && !$pdsa->plan && !$pdsa->do && !$pdsa->study && !$pdsa->action)
+                    <div class="card shadow-sm mb-4">
+                        <div class="card-header border-bottom py-3">
+                            <h4 class="card-title mb-0">Tahapan PDSA</h4>
+                        </div>
+                        <div class="card-body">
+                            <div class="alert alert-light border border-info text-center py-4 my-2" style="border-radius: 12px; background-color: #f7fcfe;">
+                                <i class="bi bi-hourglass-split fs-1 text-info d-block mb-2"></i>
+                                <h5 class="fw-semibold text-dark">
+                                    @if ($pdsa->status_pdsa === 'proses')
+                                        Formulir PDSA Sedang Diproses / Draf oleh Unit
+                                    @else
+                                        Formulir PDSA Belum Diisi oleh Unit
+                                    @endif
+                                </h5>
                                 <p class="text-muted mb-0">Tugas perbaikan mutu ini telah dikirim ke unit kerja. Unit terkait wajib mengisi tahapan <strong>Plan, Do, Study, dan Action</strong> sebelum formulir dapat diperiksa (di-approve) oleh Komite Mutu.</p>
                             </div>
-                        @else
-                            @foreach (['plan', 'do', 'study', 'action'] as $f)
-                                <div class="row mb-3 align-items-start">
-                                    <label class="col-md-3 col-form-label fw-semibold text-uppercase">
-                                        {{ $f }}
+                        </div>
+                        <div class="card-footer d-flex justify-content-end align-items-center gap-2">
+                            <a href="{{ route('pdsa.index') }}" class="btn btn-light-secondary">
+                                <i class="bi bi-arrow-left"></i> Kembali
+                            </a>
+                            <a href="{{ route('pdsa.edit', $pdsa->id) }}" title="Edit" class="btn btn-warning">
+                                <i class="bi bi-pencil"></i> Edit
+                            </a>
+                        </div>
+                    </div>
+                @else
+                    {{-- CONTAINER 1: TAHAPAN PDSA --}}
+                    <div class="card shadow-sm mb-4">
+                        <div class="card-header border-bottom py-3">
+                            <h4 class="card-title mb-0">Tahapan PDSA</h4>
+                        </div>
+
+                        <div class="card-body p-4">
+                            @php
+                                $pdsaStages = [
+                                    'plan' => 'Plan (Perencanaan)',
+                                    'do' => 'Do (Pelaksanaan)',
+                                    'study' => 'Study (Evaluasi)',
+                                    'action' => 'Action (Tindak Lanjut)',
+                                ];
+                            @endphp
+
+                            @foreach ($pdsaStages as $f => $label)
+                                <div class="mb-4">
+                                    <label class="form-label fw-bold text-dark mb-2" style="font-size: 0.95rem;">
+                                        {{ $label }}
                                     </label>
-                                    <div class="col-md-9">
-                                        <textarea class="form-control" rows="4" readonly>{{ $pdsa->$f }}</textarea>
-                                    </div>
+                                    <div class="p-3 rounded border text-dark" style="background-color: #f8fafc; border-color: #e2e8f0 !important; word-break: break-word; line-height: 1.7; font-size: 0.95rem;">{!! !empty($pdsa->$f) ? nl2br(e(trim($pdsa->$f))) : '<span class="text-muted fst-italic">Belum diisi oleh unit.</span>' !!}</div>
                                 </div>
                             @endforeach
-                        @endif
-
-                        @if($pdsa->catatan_mutu)
-                            <div class="alert alert-warning mt-3">
-                                <strong>Catatan Revisi dari Mutu:</strong><br>
-                                {{ $pdsa->catatan_mutu }}
-                            </div>
-                        @endif
-
+                        </div>
                     </div>
 
-                    <div class="card-footer d-flex justify-content-end align-items-center gap-2">
+                    {{-- CONTAINER 2: ANALISA DAMPAK & RENCANA TINDAK LANJUT --}}
+                    <div class="card shadow-sm mb-4">
+                        <div class="card-header border-bottom py-3">
+                            <h4 class="card-title mb-0">Analisa Dampak & Rencana Tindak Lanjut</h4>
+                        </div>
 
-                        <a href="{{ route('pdsa.index') }}" class="btn btn-light-secondary">
-                            <i class="bi bi-arrow-left"></i>
-                        </a>
+                        <div class="card-body p-4">
+                            @php
+                                $dampakStages = [
+                                    'dampak_primer' => 'Dampak Primer',
+                                    'dampak_sekunder' => 'Dampak Sekunder',
+                                    'rencana_tindak_lanjut' => 'Rencana Tindak Lanjut',
+                                ];
+                            @endphp
 
-                        <a href="{{ route('pdsa.edit', $pdsa->id) }}" title="Edit" class="btn btn-warning">
-                            <i class="bi bi-pencil"></i> Edit
-                        </a>
+                            @foreach ($dampakStages as $f => $label)
+                                <div class="mb-4">
+                                    <label class="form-label fw-bold text-dark mb-2" style="font-size: 0.95rem;">
+                                        {{ $label }}
+                                    </label>
+                                    <div class="p-3 rounded border text-dark" style="background-color: #f8fafc; border-color: #e2e8f0 !important; word-break: break-word; line-height: 1.7; font-size: 0.95rem;">{!! !empty($pdsa->$f) ? nl2br(e(trim($pdsa->$f))) : '<span class="text-muted fst-italic">Belum diisi oleh unit.</span>' !!}</div>
+                                </div>
+                            @endforeach
 
-                        @if ($pdsa->status_pdsa === 'submitted')
 
-                            <div class="d-flex gap-2">
+                        </div>
 
-                                <button type="button" title="Revisi" class="btn btn-danger" data-bs-toggle="modal"
-                                    data-bs-target="#modalRevisi">
-                                    <i class="bi bi-x-circle"></i> Revisi
-                                </button>
+                        <div class="card-footer d-flex justify-content-end align-items-center gap-2 bg-transparent border-top">
+                            <a href="{{ route('pdsa.index') }}" class="btn btn-light-secondary">
+                                <i class="bi bi-arrow-left"></i> Kembali
+                            </a>
 
-                                <form action="{{ route('pdsa.approve', $pdsa->id) }}" method="POST" class="m-0">
-                                    @csrf
-                                    <button type="submit" title="Approve" class="btn btn-primary">
-                                        <i class="bi bi-check-circle"></i> Approve
+                            <a href="{{ route('pdsa.edit', $pdsa->id) }}" title="Edit" class="btn btn-warning">
+                                <i class="bi bi-pencil"></i> Edit
+                            </a>
+
+                            @if ($pdsa->status_pdsa === 'submitted')
+                                <div class="d-flex gap-2">
+                                    <button type="button" title="Revisi" class="btn btn-danger" data-bs-toggle="modal"
+                                        data-bs-target="#modalRevisi">
+                                        <i class="bi bi-x-circle"></i> Revisi
                                     </button>
-                                </form>
 
-                            </div>
-
-
-                        @endif
-
+                                    <form action="{{ route('pdsa.approve', $pdsa->id) }}" method="POST" class="m-0">
+                                        @csrf
+                                        <button type="submit" title="Approve" class="btn btn-primary">
+                                            <i class="bi bi-check-circle"></i> Approve
+                                        </button>
+                                    </form>
+                                </div>
+                            @endif
+                        </div>
                     </div>
+                @endif
 
                     @if ($pdsa->status_pdsa === 'submitted')
 
@@ -162,14 +284,16 @@
                                 <div class="modal-dialog modal-lg">
                                     <div class="modal-content">
 
-                                        <div class="modal-header">
-                                            <h5 class="modal-title">Catatan Revisi</h5>
-                                            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                        <div class="modal-header bg-danger text-white">
+                                            <h5 class="modal-title text-white" style="color: #ffffff !important;">
+                                                <i class="bi bi-arrow-repeat me-2 text-white"></i><span class="text-white" style="color: #ffffff !important;">Catatan Revisi PDSA</span>
+                                            </h5>
+                                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close" style="filter: brightness(0) invert(1);"></button>
                                         </div>
 
                                         <div class="modal-body">
-                                            <label>Catatan Revisi</label>
-                                            <textarea name="catatan_mutu" class="form-control" rows="5" required></textarea>
+                                            <label class="form-label fw-semibold">Catatan Revisi untuk Unit</label>
+                                            <textarea name="catatan_revisi" class="form-control" rows="5" placeholder="Tuliskan catatan perbaikan atau revisi untuk unit..." required></textarea>
                                         </div>
 
                                         <div class="modal-footer">
@@ -185,6 +309,87 @@
 
                     @endif
 
+                    {{-- Modal Ubah Catatan & Batas Waktu PDSA (Tim Mutu) --}}
+                    @if (in_array(Auth::user()->unit_id, [1, 2]))
+                        <div class="modal fade" id="modalEditCatatanMutu" tabindex="-1" aria-labelledby="modalEditCatatanMutuLabel" aria-hidden="true">
+                            <div class="modal-dialog modal-dialog-centered">
+                                <div class="modal-content border-0 shadow">
+                                    <div class="modal-header py-3" style="background-color: #00796b !important;">
+                                        <h5 class="modal-title text-white" id="modalEditCatatanMutuLabel" style="color: #ffffff !important;">
+                                            <i class="bi bi-pencil-square me-2 text-white" style="color: #ffffff !important;"></i><span class="text-white" style="color: #ffffff !important;">Ubah Penugasan & Catatan</span>
+                                        </h5>
+                                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close" style="filter: brightness(0) invert(1);"></button>
+                                    </div>
+                                    <form method="POST" action="{{ route('pdsa.update.catatan', $pdsa->id) }}">
+                                        @csrf
+                                        <div class="modal-body">
+                                            <div class="alert alert-light border mb-3">
+                                                <div class="mb-2">
+                                                    <span class="text-muted small d-block">Indikator:</span>
+                                                    <span class="fw-bold text-dark">{{ $pdsa->nama_indikator ?? '-' }}</span>
+                                                </div>
+                                                <div class="row">
+                                                    <div class="col-6">
+                                                        <span class="text-muted small d-block">Unit Kerja:</span>
+                                                        <span class="fw-semibold text-dark">{{ $pdsa->nama_unit ?? '-' }}</span>
+                                                    </div>
+                                                    <div class="col-6">
+                                                        <span class="text-muted small d-block">Periode:</span>
+                                                        <span class="fw-semibold text-dark">{{ $pdsa->quarter }} {{ $pdsa->tahun }}</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            {{-- Batas Waktu (Deadline) --}}
+                                            <div class="card bg-light border-0 mb-3">
+                                                <div class="card-body p-3">
+                                                    <div class="form-check form-switch mb-0">
+                                                        <input class="form-check-input" type="checkbox" id="toggleShowDeadline" role="switch" {{ $pdsa->deadline ? 'checked' : '' }}>
+                                                        <label class="form-check-label fw-semibold" for="toggleShowDeadline">
+                                                            Tentukan Batas Waktu Pengisian (Deadline)
+                                                        </label>
+                                                    </div>
+
+                                                    <div id="showDeadlineContainer" class="mt-3 {{ $pdsa->deadline ? '' : 'd-none' }}">
+                                                        <label class="form-label small fw-semibold text-secondary">Tanggal Batas Waktu:</label>
+                                                        <input type="date" name="deadline" id="showDeadlineInput" class="form-control" min="{{ date('Y-m-d') }}" value="{{ $pdsa->deadline }}" {{ $pdsa->deadline ? '' : 'disabled' }}>
+                                                        <small class="text-muted mt-1 d-block" style="font-size: 0.8rem;">
+                                                            Unit kerja akan melihat tanggal batas waktu ini pada daftar tugas mereka.
+                                                        </small>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            {{-- Catatan Arahan Mutu --}}
+                                            <div class="mb-3">
+                                                <label class="form-label fw-semibold">
+                                                    Catatan / Arahan Mutu <span class="text-muted fw-normal">(Opsional)</span>
+                                                </label>
+                                                <textarea name="catatan_mutu" class="form-control" rows="3" placeholder="Tulis catatan atau instruksi perbaikan untuk unit...">{{ old('catatan_mutu', $pdsa->catatan_mutu) }}</textarea>
+                                            </div>
+
+                                            {{-- Catatan Revisi (Jika status revisi atau ada catatan revisi) --}}
+                                            @if ($pdsa->status_pdsa === 'revised' || !empty($pdsa->catatan_revisi))
+                                                <div class="mb-2">
+                                                    <label class="form-label fw-semibold text-danger">
+                                                        Catatan Revisi <span class="text-muted fw-normal">(Ubah arahan perbaikan untuk unit)</span>
+                                                    </label>
+                                                    <textarea name="catatan_revisi" class="form-control border-danger" rows="3" placeholder="Tuliskan catatan revisi untuk unit...">{{ old('catatan_revisi', $pdsa->catatan_revisi) }}</textarea>
+                                                </div>
+                                            @endif
+                                        </div>
+
+                                        <div class="modal-footer bg-light">
+                                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                                            <button type="submit" class="btn btn-primary">
+                                                <i class="bi bi-save me-1"></i> Simpan Perubahan
+                                            </button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                    @endif
 
                 </div>
             </div>
@@ -192,3 +397,34 @@
         </div>
     </section>
 @endsection
+
+@push('js')
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const toggleShow = document.getElementById('toggleShowDeadline');
+        const showDeadlineContainer = document.getElementById('showDeadlineContainer');
+        const showDeadlineInput = document.getElementById('showDeadlineInput');
+
+        if (toggleShow && showDeadlineContainer && showDeadlineInput) {
+            toggleShow.addEventListener('change', function () {
+                if (this.checked) {
+                    showDeadlineContainer.classList.remove('d-none');
+                    showDeadlineInput.disabled = false;
+                    if (!showDeadlineInput.value) {
+                        const target = new Date();
+                        target.setDate(target.getDate() + 7);
+                        const y = target.getFullYear();
+                        const m = String(target.getMonth() + 1).padStart(2, '0');
+                        const d = String(target.getDate()).padStart(2, '0');
+                        showDeadlineInput.value = `${y}-${m}-${d}`;
+                    }
+                } else {
+                    showDeadlineContainer.classList.add('d-none');
+                    showDeadlineInput.disabled = true;
+                    showDeadlineInput.value = '';
+                }
+            });
+        }
+    });
+</script>
+@endpush
