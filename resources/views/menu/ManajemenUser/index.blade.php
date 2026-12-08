@@ -145,19 +145,28 @@
 
                                         <div class="col-12">
                                             <div class="form-group">
-                                                <label for="unit" class="small fw-bold">Unit / Organisasi <span
-                                                        class="text-danger">*</span></label>
-                                                <div class="position-relative">
-                                                    <fieldset class="form-group">
-                                                        <select class="form-select" id="unit_id" name="unit_id" required>
-                                                            <option value="" disabled selected>Pilih Unit / Organisasi</option>
-                                                            @foreach ($units as $u)
-                                                                <option value="{{ $u->id }}">{{ $u->nama_unit }}
-                                                                </option>
-                                                            @endforeach
-                                                        </select>
-                                                    </fieldset>
+                                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                                    <label class="small fw-bold mb-0">Unit / Organisasi (Multi-Unit) <span
+                                                            class="text-danger">*</span></label>
+                                                    <span class="badge bg-light text-primary border" id="createUnitCount">0 dipilih</span>
                                                 </div>
+                                                <input type="text" class="form-control form-control-sm mb-2"
+                                                    id="searchCreateUnit" placeholder="Cari nama unit...">
+                                                <div class="border rounded p-2 bg-white"
+                                                    style="max-height: 170px; overflow-y: auto;" id="createUnitList">
+                                                    @foreach ($units as $u)
+                                                        <div class="form-check create-unit-item"
+                                                            data-name="{{ strtolower($u->nama_unit) }}">
+                                                            <input class="form-check-input create-unit-cb"
+                                                                type="checkbox" name="unit_ids[]"
+                                                                value="{{ $u->id }}" id="cu_{{ $u->id }}">
+                                                            <label class="form-check-label small" for="cu_{{ $u->id }}">
+                                                                {{ $u->nama_unit }}
+                                                            </label>
+                                                        </div>
+                                                    @endforeach
+                                                </div>
+                                                <small class="text-muted">Bisa pilih lebih dari 1 unit. Unit pertama menjadi unit utama.</small>
                                             </div>
                                         </div>
                                         <div class="col-12">
@@ -280,8 +289,16 @@
                                             <td>
                                                 <div class="d-flex align-items-start">
                                                     <div>
-                                                        <strong class="text-dark">{{ $u->nama_role }}</strong><br>
-                                                        <small class="text-muted">{{ $u->nama_unit ?? '-' }}</small>
+                                                        <strong class="text-dark">{{ $u->nama_role }}</strong>
+                                                        <div class="d-flex flex-wrap gap-1 mt-1">
+                                                            @forelse ($u->unit_names as $uName)
+                                                                <span class="badge bg-light text-dark border fw-normal" style="font-size: 11px;">
+                                                                    {{ $uName }}
+                                                                </span>
+                                                            @empty
+                                                                <small class="text-muted">-</small>
+                                                            @endforelse
+                                                        </div>
                                                     </div>
                                                 </div>
                                             </td>
@@ -391,14 +408,27 @@
                                 </div>
 
                                 <div class="mb-3">
-                                    <label class="form-label">Unit</label>
-                                    <select name="unit_id" id="eUnit" class="form-control" required>
-                                        <option value="" disabled selected>Pilih Unit</option>
-                                        <option value="">Tidak Ada</option>
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <label class="form-label mb-0">Unit / Organisasi (Multi-Unit) <span class="text-danger">*</span></label>
+                                        <span class="badge bg-light text-primary border" id="editUnitCount">0 dipilih</span>
+                                    </div>
+                                    <input type="text" class="form-control form-control-sm mb-2"
+                                        id="searchEditUnit" placeholder="Cari nama unit...">
+                                    <div class="border rounded p-2 bg-white"
+                                        style="max-height: 170px; overflow-y: auto;" id="editUnitList">
                                         @foreach ($units as $u)
-                                            <option value="{{ $u->id }}">{{ $u->nama_unit }}</option>
+                                            <div class="form-check edit-unit-item"
+                                                data-name="{{ strtolower($u->nama_unit) }}">
+                                                <input class="form-check-input edit-unit-cb"
+                                                    type="checkbox" name="unit_ids[]"
+                                                    value="{{ $u->id }}" id="eu_{{ $u->id }}">
+                                                <label class="form-check-label small" for="eu_{{ $u->id }}">
+                                                    {{ $u->nama_unit }}
+                                                </label>
+                                            </div>
                                         @endforeach
-                                    </select>
+                                    </div>
+                                    <small class="text-muted">Pilih 1 atau lebih unit. Unit pertama menjadi unit utama.</small>
                                 </div>
 
                                 <div class="mb-3">
@@ -435,6 +465,12 @@
 
 @push('js')
     <script>
+        function updateUnitCounter(cbSelector, countId) {
+            const count = document.querySelectorAll(cbSelector + ':checked').length;
+            const el = document.getElementById(countId);
+            if (el) el.textContent = count + ' dipilih';
+        }
+
         // ============== OPEN EDIT MODAL DAN ISI DATA ==============
         function openEditModal(user) {
 
@@ -442,11 +478,24 @@
             document.getElementById('eUsername').value = user.username;
             document.getElementById('eEmail').value = user.email;
             document.getElementById('eRole').value = user.role_id;
-            document.getElementById('eUnit').value = user.unit_id ?? "";
             document.getElementById('eNip').value = user.nip ?? "";
             document.getElementById('eProfesi').value = user.profesi ?? "";
             document.getElementById('eAtasan').value = user.atasan_langsung ?? "";
             document.getElementById('eStatus').value = user.status_user;
+
+            const assignedIds = Array.isArray(user.unit_ids) && user.unit_ids.length
+                ? user.unit_ids.map(Number)
+                : (user.unit_id ? [Number(user.unit_id)] : []);
+
+            document.querySelectorAll('.edit-unit-cb').forEach(function (cb) {
+                cb.checked = assignedIds.includes(Number(cb.value));
+            });
+            const searchEdit = document.getElementById('searchEditUnit');
+            if (searchEdit) {
+                searchEdit.value = '';
+                document.querySelectorAll('.edit-unit-item').forEach(el => el.style.display = '');
+            }
+            updateUnitCounter('.edit-unit-cb', 'editUnitCount');
 
             // Set action form
             document.getElementById('formEditUser').action = "/manajemen-user/" + user.id;
@@ -455,8 +504,40 @@
             new bootstrap.Modal(document.getElementById('modalEditUser')).show();
         }
 
-        // Move search bar to header
+        // Filter & counter untuk multi-unit checkbox (Create & Edit)
         document.addEventListener('DOMContentLoaded', function() {
+            function wireUnitPicker(searchId, itemSelector, cbSelector, countId) {
+                const input = document.getElementById(searchId);
+                if (input) {
+                    input.addEventListener('input', function () {
+                        const q = input.value.trim().toLowerCase();
+                        document.querySelectorAll(itemSelector).forEach(function (el) {
+                            el.style.display = (!q || (el.dataset.name || '').includes(q)) ? '' : 'none';
+                        });
+                    });
+                }
+                document.querySelectorAll(cbSelector).forEach(function (cb) {
+                    cb.addEventListener('change', function () {
+                        updateUnitCounter(cbSelector, countId);
+                    });
+                });
+                updateUnitCounter(cbSelector, countId);
+            }
+
+            wireUnitPicker('searchCreateUnit', '.create-unit-item', '.create-unit-cb', 'createUnitCount');
+            wireUnitPicker('searchEditUnit', '.edit-unit-item', '.edit-unit-cb', 'editUnitCount');
+
+            // Validasi minimal 1 unit dipilih pada form tambah & edit
+            document.querySelectorAll('form[action="{{ route('manajemen-user.store') }}"], #formEditUser').forEach(function (form) {
+                form.addEventListener('submit', function (e) {
+                    const cbClass = form.id === 'formEditUser' ? '.edit-unit-cb' : '.create-unit-cb';
+                    if (form.querySelectorAll(cbClass + ':checked').length === 0) {
+                        e.preventDefault();
+                        alert('Pilih minimal 1 Unit / Organisasi.');
+                    }
+                });
+            });
+
             setTimeout(() => {
                 const searchContainer = document.querySelector('.dt-search-container');
                 const headerPlaceholder = document.getElementById('table-search-header');

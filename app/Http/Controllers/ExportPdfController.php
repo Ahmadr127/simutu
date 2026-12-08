@@ -344,4 +344,26 @@ class ExportPdfController extends Controller
             'Profile_Indikator_' . str_replace(' ', '_', $data->nama_indikator) . '.pdf'
         );
     }
+
+    public function exportCapaianTable(Request $request)
+    {
+        $title = $request->input('title', 'CAPAIAN INDIKATOR MUTU');
+        $tahun = $request->input('tahun', date('Y'));
+        $unitName = $request->input('unit_name', '');
+        $months = json_decode($request->input('months', '[]'), true) ?: [];
+        $rows = json_decode($request->input('rows', '[]'), true) ?: [];
+
+        $orientation = count($months) > 5 ? 'landscape' : 'portrait';
+
+        $pdf = Pdf::loadView('menu.ExportPdf.capaian_table', [
+            'title' => $title,
+            'tahun' => $tahun,
+            'unitName' => $unitName,
+            'months' => $months,
+            'rows' => $rows,
+        ])->setPaper('A4', $orientation);
+
+        $safeFile = preg_replace('/[^A-Za-z0-9_\-]/', '_', $title);
+        return $pdf->stream($safeFile . '.pdf');
+    }
 }

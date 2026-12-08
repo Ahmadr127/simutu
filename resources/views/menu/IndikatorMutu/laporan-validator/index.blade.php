@@ -53,9 +53,13 @@
                                     {{ ($kategoriIndikator ?? '') == 'prioritas rs' ? 'selected' : '' }}>
                                     Prioritas RS
                                 </option>
-                                <option value="mutu kontrak"
-                                    {{ ($kategoriIndikator ?? '') == 'mutu kontrak' ? 'selected' : '' }}>
-                                    Mutu Kontrak
+                                <option value="mutu kontrak klinis"
+                                    {{ ($kategoriIndikator ?? '') == 'mutu kontrak klinis' ? 'selected' : '' }}>
+                                    Mutu Kontrak Klinis
+                                </option>
+                                <option value="mutu kontrak manajemen"
+                                    {{ ($kategoriIndikator ?? '') == 'mutu kontrak manajemen' ? 'selected' : '' }}>
+                                    Mutu Kontrak Manajemen
                                 </option>
                                 <option value="mutu unit"
                                     {{ ($kategoriIndikator ?? '') == 'mutu unit' ? 'selected' : '' }}>
@@ -135,8 +139,10 @@
                                                         $colColor = 'table-success';
                                                     } elseif ($filterKategori === 'prioritas unit') {
                                                         $colColor = 'table-light';
-                                                    } elseif ($filterKategori === 'mutu kontrak') {
+                                                    } elseif ($filterKategori === 'mutu kontrak klinis') {
                                                         $colColor = 'table-info';
+                                                    } elseif ($filterKategori === 'mutu kontrak manajemen') {
+                                                        $colColor = 'table-warning';
                                                     } elseif ($filterKategori === 'mutu unit') {
                                                         $colColor = 'table-primary';
                                                     }
@@ -147,8 +153,10 @@
                                                         $colColor = 'table-success';
                                                     } elseif (str_contains($jenisDb, 'prioritas unit')) {
                                                         $colColor = 'table-light';
-                                                    } elseif (str_contains($jenisDb, 'mutu kontrak')) {
+                                                    } elseif (str_contains($jenisDb, 'mutu kontrak klinis')) {
                                                         $colColor = 'table-info';
+                                                    } elseif (str_contains($jenisDb, 'mutu kontrak manajemen')) {
+                                                        $colColor = 'table-warning';
                                                     } elseif (str_contains($jenisDb, 'mutu unit')) {
                                                         $colColor = 'table-primary';
                                                     }

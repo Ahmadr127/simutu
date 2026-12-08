@@ -1,0 +1,402 @@
+@extends('layouts.app')
+
+@section('title', 'Kelola Indikator & SPM Periode ' . $periode->tahun)
+@section('subtitle', 'Atur indikator mutu dan SPM yang aktif untuk periode ' . $periode->nama_periode . ' tanpa mengubah histori tahun sebelumnya.')
+
+@section('content')
+    <section class="section">
+        {{-- Top Action & Summary Bar --}}
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <a href="{{ route('periode-mutu.index') }}" class="btn btn-link text-decoration-none px-0 text-muted fw-medium">
+                <i class="bi bi-arrow-left me-1"></i> Kembali ke Manajemen Periode
+            </a>
+
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <span class="badge {{ $periode->status === 'aktif' ? 'bg-success' : 'bg-secondary' }} px-3 py-2">
+                    Periode {{ $periode->tahun }}: {{ $periode->status === 'aktif' ? 'Aktif' : 'Non Aktif' }}
+                </span>
+                <span class="badge bg-primary px-3 py-2">
+                    {{ $indikatorAktifCount }} / {{ $indikators->count() }} Indikator Aktif
+                </span>
+                <span class="badge bg-info text-dark px-3 py-2">
+                    {{ $spmAktifCount }} / {{ $spms->count() }} SPM Aktif
+                </span>
+            </div>
+        </div>
+
+        {{-- Bulk Carry-Over Card --}}
+        @if ($otherPeriodes->isNotEmpty())
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-body">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                        <div>
+                            <h6 class="fw-bold mb-1">Salin dari Periode Sebelumnya (Bulk Carry-Over)</h6>
+                            <p class="text-muted small mb-0">
+                                Salin daftar Indikator Mutu dan/atau SPM aktif dari tahun sebelumnya ke periode
+                                <strong>{{ $periode->nama_periode }} ({{ $periode->tahun }})</strong>.
+                                Data dan histori periode sumber tidak akan berubah.
+                            </p>
+                        </div>
+
+                        <form action="{{ route('periode-mutu.copy-indikator', $periode->id) }}" method="POST"
+                            class="d-flex flex-wrap align-items-center gap-3"
+                            onsubmit="return confirm('Salin indikator/SPM aktif dari periode sumber ke {{ $periode->nama_periode }} ({{ $periode->tahun }})?')">
+                            @csrf
+                            <input type="hidden" name="target_periode_id" value="{{ $periode->id }}">
+
+                            <div>
+                                <select name="source_periode_id" class="form-select form-select-sm" style="min-width: 220px;" required>
+                                    @foreach ($otherPeriodes as $src)
+                                        <option value="{{ $src->id }}">
+                                            {{ $src->nama_periode }} ({{ $src->tahun }})
+                                        </option>
+                                    @endforeach
+                                </select>
+                            </div>
+
+                            <div class="form-check mb-0">
+                                <input class="form-check-input" type="checkbox" name="include_indikator" value="1" id="copyIndikator" checked>
+                                <label class="form-check-label small fw-medium" for="copyIndikator">Indikator Mutu</label>
+                            </div>
+
+                            <div class="form-check mb-0">
+                                <input class="form-check-input" type="checkbox" name="include_spm" value="1" id="copySpm" checked>
+                                <label class="form-check-label small fw-medium" for="copySpm">SPM</label>
+                            </div>
+
+                            <button type="submit" class="btn btn-primary btn-sm px-3">
+                                <i class="bi bi-copy me-1"></i> Salin Sekarang
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        @endif
+
+        {{-- Tabs Card: Indikator Mutu & SPM --}}
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white border-bottom pb-0">
+                <ul class="nav nav-tabs card-header-tabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <a class="nav-link {{ $activeTab === 'indikator' ? 'active fw-semibold' : '' }}"
+                            href="{{ route('periode-mutu.kelola-indikator', ['id' => $periode->id, 'tab' => 'indikator']) }}">
+                            Indikator Mutu
+                            <span class="badge bg-light text-dark border ms-1">{{ $indikatorAktifCount }}/{{ $indikators->count() }}</span>
+                        </a>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <a class="nav-link {{ $activeTab === 'spm' ? 'active fw-semibold' : '' }}"
+                            href="{{ route('periode-mutu.kelola-indikator', ['id' => $periode->id, 'tab' => 'spm']) }}">
+                            SPM
+                            <span class="badge bg-light text-dark border ms-1">{{ $spmAktifCount }}/{{ $spms->count() }}</span>
+                        </a>
+                    </li>
+                </ul>
+            </div>
+
+            <div class="card-body">
+                @if ($activeTab === 'indikator')
+                    {{-- Filter Controls Indikator Mutu --}}
+                    <div class="row g-2 align-items-end mb-3">
+                        <div class="col-md-3">
+                            <label class="form-label small text-muted mb-1">Filter Unit</label>
+                            <select id="filterUnitInd" class="form-select form-select-sm">
+                                <option value="">-- Semua Unit --</option>
+                                @foreach ($units as $u)
+                                    <option value="{{ $u->id }}">{{ $u->nama_unit }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small text-muted mb-1">Filter Kategori</label>
+                            <select id="filterKategoriInd" class="form-select form-select-sm">
+                                <option value="">-- Semua Kategori --</option>
+                                @foreach ($kategoriList as $kat)
+                                    <option value="{{ strtolower($kat) }}">{{ $kat }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small text-muted mb-1">Cari Nama Indikator</label>
+                            <input type="text" id="filterSearchInd" class="form-control form-control-sm" placeholder="Ketik kata kunci...">
+                        </div>
+                        <div class="col-md-3 d-flex gap-1 justify-content-md-end">
+                            <button type="button" class="btn btn-outline-primary btn-sm" id="btnCheckVisibleInd">
+                                Centang Terfilter
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" id="btnUncheckVisibleInd">
+                                Lepas Terfilter
+                            </button>
+                        </div>
+                    </div>
+
+                    <form action="{{ route('periode-mutu.sync-indikator', $periode->id) }}" method="POST" id="formSyncInd">
+                        @csrf
+                        <input type="hidden" name="target_type" value="indikator">
+
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="small text-muted">
+                                Total dipilih untuk periode {{ $periode->tahun }}:
+                                <strong id="selectedCountInd">{{ $indikatorAktifCount }}</strong> dari {{ $indikators->count() }} indikator
+                            </span>
+                            <button type="submit" class="btn btn-success btn-sm px-3">
+                                <i class="bi bi-save me-1"></i> Simpan Aktivasi Indikator Mutu
+                            </button>
+                        </div>
+
+                        <div class="table-responsive" style="max-height: 540px; overflow-y: auto;">
+                            <table class="table table-sm table-hover align-middle mb-0" id="tblKelolaInd">
+                                <thead class="table-light sticky-top">
+                                    <tr>
+                                        <th class="text-center" style="width: 44px;">
+                                            <input type="checkbox" class="form-check-input" id="masterCheckInd" title="Pilih semua yang tampil">
+                                        </th>
+                                        <th style="min-width: 320px;">NAMA INDIKATOR</th>
+                                        <th>UNIT</th>
+                                        <th>KATEGORI</th>
+                                        <th class="text-center">TARGET</th>
+                                        <th class="text-center">STATUS DI {{ $periode->tahun }}</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @forelse ($indikators as $ind)
+                                        @php
+                                            $isChecked = $ind->status_di_periode === 'aktif';
+                                            $targetText = $ind->arah_target === 'range'
+                                                ? rtrim(rtrim((string) $ind->target_min, '0'), '.') . ' - ' . rtrim(rtrim((string) $ind->target_max, '0'), '.') . '%'
+                                                : (($ind->arah_target === 'lebih_kecil' ? '≤ ' : '≥ ') . rtrim(rtrim((string) $ind->target_indikator, '0'), '.') . '%');
+                                        @endphp
+                                        <tr class="row-item-ind"
+                                            data-unit="{{ $ind->unit_id }}"
+                                            data-kategori="{{ strtolower($ind->kategori_indikator ?? '') }}"
+                                            data-search="{{ strtolower($ind->nama_indikator . ' ' . ($ind->nama_unit ?? '')) }}">
+                                            <td class="text-center">
+                                                <input type="checkbox"
+                                                    class="form-check-input item-check-ind"
+                                                    name="selected_ids[]"
+                                                    value="{{ $ind->id }}"
+                                                    {{ $isChecked ? 'checked' : '' }}>
+                                            </td>
+                                            <td>
+                                                <div class="fw-medium">{{ $ind->nama_indikator }}</div>
+                                                <div class="text-muted" style="font-size: 0.75rem;">
+                                                    ID #{{ $ind->id }}
+                                                    @if ($ind->root_indikator_id)
+                                                        &middot; <span class="text-primary">Versi baru dari ID #{{ $ind->root_indikator_id }}</span>
+                                                    @endif
+                                                </div>
+                                            </td>
+                                            <td class="small">{{ $ind->nama_unit ?? '-' }}</td>
+                                            <td class="small">{{ $ind->kategori_indikator ?? '-' }}</td>
+                                            <td class="text-center small fw-semibold">{{ $targetText }}</td>
+                                            <td class="text-center">
+                                                @if ($ind->status_di_periode === 'aktif')
+                                                    <span class="badge bg-success">Aktif</span>
+                                                @elseif ($ind->status_di_periode === 'non-aktif')
+                                                    <span class="badge bg-danger">Non-Aktif</span>
+                                                @else
+                                                    <span class="badge bg-light text-muted border">Belum Terdaftar</span>
+                                                @endif
+                                            </td>
+                                        </tr>
+                                    @empty
+                                        <tr>
+                                            <td colspan="6" class="text-center text-muted py-4">Belum ada data master indikator.</td>
+                                        </tr>
+                                    @endforelse
+                                </tbody>
+                            </table>
+                        </div>
+                    </form>
+                @else
+                    {{-- Filter Controls SPM --}}
+                    <div class="row g-2 align-items-end mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label small text-muted mb-1">Filter Unit</label>
+                            <select id="filterUnitSpm" class="form-select form-select-sm">
+                                <option value="">-- Semua Unit --</option>
+                                @foreach ($units as $u)
+                                    <option value="{{ $u->id }}">{{ $u->nama_unit }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small text-muted mb-1">Cari Nama SPM</label>
+                            <input type="text" id="filterSearchSpm" class="form-control form-control-sm" placeholder="Ketik kata kunci...">
+                        </div>
+                        <div class="col-md-4 d-flex gap-1 justify-content-md-end">
+                            <button type="button" class="btn btn-outline-primary btn-sm" id="btnCheckVisibleSpm">
+                                Centang Terfilter
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" id="btnUncheckVisibleSpm">
+                                Lepas Terfilter
+                            </button>
+                        </div>
+                    </div>
+
+                    <form action="{{ route('periode-mutu.sync-indikator', $periode->id) }}" method="POST" id="formSyncSpm">
+                        @csrf
+                        <input type="hidden" name="target_type" value="spm">
+
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="small text-muted">
+                                Total dipilih untuk periode {{ $periode->tahun }}:
+                                <strong id="selectedCountSpm">{{ $spmAktifCount }}</strong> dari {{ $spms->count() }} SPM
+                            </span>
+                            <button type="submit" class="btn btn-success btn-sm px-3">
+                                <i class="bi bi-save me-1"></i> Simpan Aktivasi SPM
+                            </button>
+                        </div>
+
+                        <div class="table-responsive" style="max-height: 540px; overflow-y: auto;">
+                            <table class="table table-sm table-hover align-middle mb-0" id="tblKelolaSpm">
+                                <thead class="table-light sticky-top">
+                                    <tr>
+                                        <th class="text-center" style="width: 44px;">
+                                            <input type="checkbox" class="form-check-input" id="masterCheckSpm" title="Pilih semua yang tampil">
+                                        </th>
+                                        <th style="min-width: 340px;">NAMA SPM</th>
+                                        <th>UNIT</th>
+                                        <th class="text-center">TARGET</th>
+                                        <th class="text-center">STATUS DI {{ $periode->tahun }}</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @forelse ($spms as $spm)
+                                        @php
+                                            $isChecked = $spm->status_di_periode === 'aktif';
+                                            $targetText = $spm->arah_target === 'range'
+                                                ? rtrim(rtrim((string) $spm->target_min, '0'), '.') . ' - ' . rtrim(rtrim((string) $spm->target_max, '0'), '.') . '%'
+                                                : (($spm->arah_target === 'lebih_kecil' ? '≤ ' : '≥ ') . rtrim(rtrim((string) $spm->target_spm, '0'), '.') . '%');
+                                        @endphp
+                                        <tr class="row-item-spm"
+                                            data-unit="{{ $spm->unit_id }}"
+                                            data-search="{{ strtolower($spm->nama_spm . ' ' . ($spm->nama_unit ?? '')) }}">
+                                            <td class="text-center">
+                                                <input type="checkbox"
+                                                    class="form-check-input item-check-spm"
+                                                    name="selected_ids[]"
+                                                    value="{{ $spm->id }}"
+                                                    {{ $isChecked ? 'checked' : '' }}>
+                                            </td>
+                                            <td>
+                                                <div class="fw-medium">{{ $spm->nama_spm }}</div>
+                                                <div class="text-muted" style="font-size: 0.75rem;">
+                                                    ID #{{ $spm->id }}
+                                                    @if ($spm->root_spm_id)
+                                                        &middot; <span class="text-primary">Versi baru dari ID #{{ $spm->root_spm_id }}</span>
+                                                    @endif
+                                                </div>
+                                            </td>
+                                            <td class="small">{{ $spm->nama_unit ?? '-' }}</td>
+                                            <td class="text-center small fw-semibold">{{ $targetText }}</td>
+                                            <td class="text-center">
+                                                @if ($spm->status_di_periode === 'aktif')
+                                                    <span class="badge bg-success">Aktif</span>
+                                                @elseif ($spm->status_di_periode === 'non-aktif')
+                                                    <span class="badge bg-danger">Non-Aktif</span>
+                                                @else
+                                                    <span class="badge bg-light text-muted border">Belum Terdaftar</span>
+                                                @endif
+                                            </td>
+                                        </tr>
+                                    @empty
+                                        <tr>
+                                            <td colspan="5" class="text-center text-muted py-4">Belum ada data master SPM.</td>
+                                        </tr>
+                                    @endforelse
+                                </tbody>
+                            </table>
+                        </div>
+                    </form>
+                @endif
+            </div>
+        </div>
+    </section>
+@endsection
+
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    function initChecklist(config) {
+        const rows = Array.from(document.querySelectorAll(config.rowSelector));
+        if (!rows.length) return;
+
+        const unitEl = document.getElementById(config.unitId);
+        const katEl = config.katId ? document.getElementById(config.katId) : null;
+        const searchEl = document.getElementById(config.searchId);
+        const masterCheck = document.getElementById(config.masterCheckId);
+        const countEl = document.getElementById(config.countId);
+        const btnCheck = document.getElementById(config.btnCheckId);
+        const btnUncheck = document.getElementById(config.btnUncheckId);
+
+        function updateCount() {
+            const totalChecked = document.querySelectorAll(config.checkSelector + ':checked').length;
+            if (countEl) countEl.textContent = totalChecked;
+        }
+
+        function applyFilters() {
+            const uVal = unitEl ? unitEl.value : '';
+            const kVal = katEl ? katEl.value.toLowerCase() : '';
+            const qVal = searchEl ? searchEl.value.trim().toLowerCase() : '';
+
+            rows.forEach(function (tr) {
+                const matchUnit = !uVal || tr.dataset.unit === uVal;
+                const matchKat = !kVal || (tr.dataset.kategori || '').includes(kVal);
+                const matchSearch = !qVal || (tr.dataset.search || '').includes(qVal);
+                tr.style.display = (matchUnit && matchKat && matchSearch) ? '' : 'none';
+            });
+        }
+
+        function setVisibleChecked(state) {
+            rows.forEach(function (tr) {
+                if (tr.style.display !== 'none') {
+                    const cb = tr.querySelector(config.checkSelector);
+                    if (cb) cb.checked = state;
+                }
+            });
+            updateCount();
+        }
+
+        if (unitEl) unitEl.addEventListener('change', applyFilters);
+        if (katEl) katEl.addEventListener('change', applyFilters);
+        if (searchEl) searchEl.addEventListener('input', applyFilters);
+        if (btnCheck) btnCheck.addEventListener('click', function () { setVisibleChecked(true); });
+        if (btnUncheck) btnUncheck.addEventListener('click', function () { setVisibleChecked(false); });
+        if (masterCheck) {
+            masterCheck.addEventListener('change', function () {
+                setVisibleChecked(masterCheck.checked);
+            });
+        }
+
+        document.querySelectorAll(config.checkSelector).forEach(function (cb) {
+            cb.addEventListener('change', updateCount);
+        });
+    }
+
+    initChecklist({
+        rowSelector: '.row-item-ind',
+        checkSelector: '.item-check-ind',
+        unitId: 'filterUnitInd',
+        katId: 'filterKategoriInd',
+        searchId: 'filterSearchInd',
+        masterCheckId: 'masterCheckInd',
+        countId: 'selectedCountInd',
+        btnCheckId: 'btnCheckVisibleInd',
+        btnUncheckId: 'btnUncheckVisibleInd'
+    });
+
+    initChecklist({
+        rowSelector: '.row-item-spm',
+        checkSelector: '.item-check-spm',
+        unitId: 'filterUnitSpm',
+        katId: null,
+        searchId: 'filterSearchSpm',
+        masterCheckId: 'masterCheckSpm',
+        countId: 'selectedCountSpm',
+        btnCheckId: 'btnCheckVisibleSpm',
+        btnUncheckId: 'btnUncheckVisibleSpm'
+    });
+});
+</script>
+@endpush

@@ -4,21 +4,103 @@ namespace App\Http\Controllers;
 
 use App\Models\tbl_periode;
 use App\Models\tbl_unit;
-use DB;
 use Illuminate\Http\Request;
-use Validator;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 class PeriodeController extends Controller
 {
     /**
-     * Tampilkan daftar periode mutu
+     * Pastikan hanya Komite Mutu / Admin (unit_id 1, 2) yang dapat mengakses Manajemen Periode.
+     */
+    protected function ensureAdminMutu(): void
+    {
+        $user = Auth::user();
+        if (!$user || !$user->isKomiteMutu()) {
+            abort(403, 'Akses Manajemen Periode hanya diperbolehkan untuk Komite Mutu / Admin.');
+        }
+    }
+
+    /**
+     * Sinkronkan status global tbl_indikator & tbl_spm berdasarkan periode aktif saat ini,
+     * tanpa mengubah histori status di tbl_indikator_periode / tbl_spm_periode tahun lainnya.
+     */
+    protected function syncActiveStatusesForPeriode(int $periodeId): void
+    {
+        $now = now();
+
+        // 1. Sinkronkan Indikator Mutu
+        DB::table('tbl_indikator')->update([
+            'status_indikator' => 'non-aktif',
+            'updated_at' => $now,
+        ]);
+
+        $indikatorAktif = DB::table('tbl_indikator_periode')
+            ->where('periode_id', $periodeId)
+            ->where('status', 'aktif')
+            ->pluck('indikator_id')
+            ->all();
+
+        if (!empty($indikatorAktif)) {
+            DB::table('tbl_indikator')
+                ->whereIn('id', $indikatorAktif)
+                ->update([
+                    'status_indikator' => 'aktif',
+                    'updated_at' => $now,
+                ]);
+        }
+
+        // 2. Sinkronkan SPM
+        DB::table('tbl_spm')->update([
+            'status_spm' => 'non-aktif',
+            'updated_at' => $now,
+        ]);
+
+        $spmAktif = DB::table('tbl_spm_periode')
+            ->where('periode_id', $periodeId)
+            ->where('status', 'aktif')
+            ->pluck('spm_id')
+            ->all();
+
+        if (!empty($spmAktif)) {
+            DB::table('tbl_spm')
+                ->whereIn('id', $spmAktif)
+                ->update([
+                    'status_spm' => 'aktif',
+                    'updated_at' => $now,
+                ]);
+        }
+    }
+
+    /**
+     * Tampilkan daftar periode mutu beserta ringkasan jumlah indikator & SPM aktif.
      */
     public function index()
     {
+        $this->ensureAdminMutu();
+
         $periodes = DB::table('tbl_periode')
-            ->orderBy('tahun', 'asc')
+            ->orderBy('tahun', 'desc')
             ->orderBy('tanggal_mulai', 'desc')
             ->get();
+
+        $indikatorCounts = DB::table('tbl_indikator_periode')
+            ->where('status', 'aktif')
+            ->select('periode_id', DB::raw('COUNT(*) as total'))
+            ->groupBy('periode_id')
+            ->pluck('total', 'periode_id');
+
+        $spmCounts = DB::table('tbl_spm_periode')
+            ->where('status', 'aktif')
+            ->select('periode_id', DB::raw('COUNT(*) as total'))
+            ->groupBy('periode_id')
+            ->pluck('total', 'periode_id');
+
+        foreach ($periodes as $p) {
+            $p->indikator_aktif_count = (int) ($indikatorCounts[$p->id] ?? 0);
+            $p->spm_aktif_count = (int) ($spmCounts[$p->id] ?? 0);
+        }
 
         return view('menu.PeriodeMutu.index', compact('periodes'));
     }
@@ -28,6 +110,8 @@ class PeriodeController extends Controller
      */
     public function create()
     {
+        $this->ensureAdminMutu();
+
         $units = tbl_unit::orderBy('nama_unit')->get();
 
         return view('menu.PeriodeMutu.create', compact('units'));
@@ -38,6 +122,8 @@ class PeriodeController extends Controller
      */
     public function store(Request $request)
     {
+        $this->ensureAdminMutu();
+
         $request->validate([
             'nama_periode' => 'required|string|max:100',
             'tahun' => 'required|integer|min:2000',
@@ -49,7 +135,7 @@ class PeriodeController extends Controller
         ]);
 
         if ($request->status_deadline && !$request->deadline) {
-            return back()->with('error', 'Deadline wajib diisi jika status deadline aktif');
+            return back()->withInput()->with('error', 'Deadline wajib diisi jika status deadline aktif.');
         }
 
         DB::beginTransaction();
@@ -58,7 +144,10 @@ class PeriodeController extends Controller
             if ($request->status === 'aktif') {
                 DB::table('tbl_periode')
                     ->where('status', 'aktif')
-                    ->update(['status' => 'non-aktif']);
+                    ->update([
+                        'status' => 'non-aktif',
+                        'updated_at' => now(),
+                    ]);
             }
 
             $periodeId = DB::table('tbl_periode')->insertGetId([
@@ -67,7 +156,7 @@ class PeriodeController extends Controller
                 'tanggal_mulai' => $request->tanggal_mulai,
                 'tanggal_selesai' => $request->tanggal_selesai,
                 'deadline' => $request->status_deadline ? $request->deadline : null,
-                'status_deadline' => $request->status_deadline,
+                'status_deadline' => (bool) $request->status_deadline,
                 'status' => $request->status,
                 'created_at' => now(),
                 'updated_at' => now(),
@@ -84,77 +173,69 @@ class PeriodeController extends Controller
                 }
             }
 
+            if ($request->status === 'aktif') {
+                $this->syncActiveStatusesForPeriode((int) $periodeId);
+            }
+
             DB::commit();
+            Cache::forget('periode_aktif');
 
             return redirect()
                 ->route('periode-mutu.index')
-                ->with('success', 'Periode mutu berhasil ditambahkan');
+                ->with('success', 'Periode mutu berhasil ditambahkan. Gunakan menu Kelola Indikator untuk menyalin atau mengatur indikator periode ini.');
         } catch (\Throwable $e) {
             DB::rollBack();
 
-            return back()->with('error', 'Gagal menyimpan data');
+            return back()->withInput()->with('error', 'Gagal menyimpan data: ' . $e->getMessage());
         }
     }
 
     /**
-     * Aktifkan periode
+     * Aktifkan periode & sinkronkan status aktif Indikator Mutu + SPM tanpa menimpa histori tahun lain.
      */
     public function setAktif($id)
     {
+        $this->ensureAdminMutu();
+
+        $periode = DB::table('tbl_periode')->where('id', $id)->first();
+        if (!$periode) {
+            return back()->with('error', 'Periode tidak ditemukan.');
+        }
+
         DB::beginTransaction();
 
         try {
+            DB::table('tbl_periode')->update([
+                'status' => 'non-aktif',
+                'updated_at' => now(),
+            ]);
 
-            // Nonaktifkan semua periode
-            DB::table('tbl_periode')
-                ->update(['status' => 'non-aktif']);
-
-            // Aktifkan periode yang dipilih
             DB::table('tbl_periode')
                 ->where('id', $id)
                 ->update([
                     'status' => 'aktif',
-                    'updated_at' => now()
+                    'updated_at' => now(),
                 ]);
 
-            // Nonaktifkan semua indikator
-            DB::table('tbl_indikator')
-                ->update([
-                    'status_indikator' => 'non-aktif',
-                    'updated_at' => now()
-                ]);
-
-            // Ambil indikator yang terdaftar di periode ini
-            $indikatorAktif = DB::table('tbl_indikator_periode')
-                ->where('periode_id', $id)
-                ->where('status', 'aktif')
-                ->pluck('indikator_id');
-
-            // Aktifkan indikator tersebut
-            DB::table('tbl_indikator')
-                ->whereIn('id', $indikatorAktif)
-                ->update([
-                    'status_indikator' => 'aktif',
-                    'updated_at' => now()
-                ]);
+            $this->syncActiveStatusesForPeriode((int) $id);
 
             DB::commit();
+            Cache::forget('periode_aktif');
 
-            return back()->with('success', 'Periode berhasil diaktifkan');
-
+            return back()->with('success', 'Periode ' . $periode->nama_periode . ' berhasil diaktifkan (Indikator Mutu & SPM disinkronkan).');
         } catch (\Throwable $e) {
             DB::rollBack();
-            return back()->with('error', 'Gagal mengaktifkan periode');
+            return back()->with('error', 'Gagal mengaktifkan periode: ' . $e->getMessage());
         }
     }
 
     public function edit($id)
     {
-        $periode = tbl_periode::findOrFail($id);
+        $this->ensureAdminMutu();
 
+        $periode = tbl_periode::findOrFail($id);
         $units = tbl_unit::orderBy('nama_unit')->get();
 
-        // Ambil unit exception dari tabel pivot
         $selectedUnits = DB::table('tbl_periode_unit_deadline')
             ->where('periode_id', $id)
             ->pluck('unit_id')
@@ -165,26 +246,31 @@ class PeriodeController extends Controller
 
     public function update(Request $request, $id)
     {
+        $this->ensureAdminMutu();
+
+        $request->validate([
+            'nama_periode' => 'required|string|max:100',
+            'tahun' => 'required|integer|min:2000',
+            'tanggal_mulai' => 'required|date',
+            'tanggal_selesai' => 'required|date|after_or_equal:tanggal_mulai',
+            'status_deadline' => 'required|boolean',
+            'deadline' => 'nullable|integer|min:1|max:31',
+            'status' => 'required|in:aktif,non-aktif',
+        ]);
+
+        if ($request->status_deadline && !$request->deadline) {
+            return back()->withInput()->with('error', 'Deadline wajib diisi jika status deadline aktif.');
+        }
+
         DB::beginTransaction();
 
         try {
-
-            $request->validate([
-                'nama_periode' => 'required|string|max:100',
-                'tahun' => 'required|integer|min:2000',
-                'tanggal_mulai' => 'required|date',
-                'tanggal_selesai' => 'required|date|after_or_equal:tanggal_mulai',
-                'status_deadline' => 'required|boolean',
-                'deadline' => 'nullable|integer|min:1|max:31',
-                'status' => 'required|in:aktif,non-aktif',
-            ]);
-
             if ($request->status === 'aktif') {
                 DB::table('tbl_periode')
                     ->where('id', '!=', $id)
                     ->update([
                         'status' => 'non-aktif',
-                        'updated_at' => now()
+                        'updated_at' => now(),
                     ]);
             }
 
@@ -196,17 +282,15 @@ class PeriodeController extends Controller
                     'tanggal_mulai' => $request->tanggal_mulai,
                     'tanggal_selesai' => $request->tanggal_selesai,
                     'deadline' => $request->status_deadline ? $request->deadline : null,
-                    'status_deadline' => $request->status_deadline,
+                    'status_deadline' => (bool) $request->status_deadline,
                     'status' => $request->status,
                     'updated_at' => now(),
                 ]);
 
-            // Hapus dulu exception lama
             DB::table('tbl_periode_unit_deadline')
                 ->where('periode_id', $id)
                 ->delete();
 
-            // Insert ulang jika deadline aktif
             if ($request->status_deadline && $request->unit_exception) {
                 foreach ($request->unit_exception as $unitId) {
                     DB::table('tbl_periode_unit_deadline')->insert([
@@ -218,41 +302,386 @@ class PeriodeController extends Controller
                 }
             }
 
-            DB::table('tbl_indikator_periode')
-                ->where('periode_id', $id)
-                ->update([
-                    'status' => $request->status,
-                    'updated_at' => now(),
-                ]);
-
-            DB::table('tbl_indikator')
-                ->whereIn('id', function ($q) use ($id) {
-                    $q->select('indikator_id')
-                        ->from('tbl_indikator_periode')
-                        ->where('periode_id', $id);
-                })
-                ->update([
-                    'status_indikator' => $request->status,
-                    'updated_at' => now(),
-                ]);
+            // PENTING: Jangan menimpa tbl_indikator_periode.status agar histori periode lama tetap utuh.
+            // Sinkronkan status global hanya jika periode ini dijadikan aktif.
+            if ($request->status === 'aktif') {
+                $this->syncActiveStatusesForPeriode((int) $id);
+            }
 
             DB::commit();
+            Cache::forget('periode_aktif');
 
             return redirect()
                 ->route('periode-mutu.index')
-                ->with('success', 'Periode & indikator berhasil diperbarui');
-
+                ->with('success', 'Periode mutu berhasil diperbarui.');
         } catch (\Throwable $e) {
             DB::rollBack();
-            return back()->with('error', 'Gagal memperbarui periode');
+            return back()->withInput()->with('error', 'Gagal memperbarui periode: ' . $e->getMessage());
         }
     }
 
     public function destroy($id)
     {
+        $this->ensureAdminMutu();
+
         $periode = tbl_periode::findOrFail($id);
+
+        if ($periode->status === 'aktif') {
+            return back()->with('error', 'Periode yang sedang aktif tidak dapat dihapus. Aktifkan periode lain terlebih dahulu.');
+        }
+
+        $hasIndikator = DB::table('tbl_indikator_periode')->where('periode_id', $id)->exists();
+        $hasSpm = DB::table('tbl_spm_periode')->where('periode_id', $id)->exists();
+        $hasLaporanIndikator = DB::table('tbl_laporan_dan_analis')
+            ->whereRaw('EXTRACT(YEAR FROM tanggal_laporan) = ?', [(int) $periode->tahun])
+            ->exists();
+        $hasLaporanSpm = DB::table('tbl_spm_laporan_dan_analis')
+            ->whereRaw('EXTRACT(YEAR FROM tanggal_laporan) = ?', [(int) $periode->tahun])
+            ->exists();
+
+        if ($hasIndikator || $hasSpm || $hasLaporanIndikator || $hasLaporanSpm) {
+            return back()->with(
+                'error',
+                'Periode ' . $periode->nama_periode . ' tidak dapat dihapus karena sudah memiliki data indikator, SPM, atau histori laporan.'
+            );
+        }
+
+        DB::table('tbl_periode_unit_deadline')->where('periode_id', $id)->delete();
         $periode->delete();
+        Cache::forget('periode_aktif');
 
         return redirect()->route('periode-mutu.index')->with('success', 'Periode berhasil dihapus.');
+    }
+
+    /**
+     * Halaman Kelola Indikator Mutu & SPM per Periode (Bulk Carry-Over & Checklist).
+     */
+    public function kelolaIndikator($id, Request $request)
+    {
+        $this->ensureAdminMutu();
+
+        $periode = DB::table('tbl_periode')->where('id', $id)->first();
+        if (!$periode) {
+            return redirect()->route('periode-mutu.index')->with('error', 'Periode tidak ditemukan.');
+        }
+
+        $activeTab = $request->get('tab', 'indikator');
+        if (!in_array($activeTab, ['indikator', 'spm'], true)) {
+            $activeTab = 'indikator';
+        }
+
+        $otherPeriodes = DB::table('tbl_periode')
+            ->where('id', '!=', $id)
+            ->orderBy('tahun', 'desc')
+            ->get();
+
+        $units = DB::table('tbl_unit')->orderBy('nama_unit', 'asc')->get();
+
+        // Daftar seluruh Master Indikator beserta status pada periode target
+        $indikators = DB::table('tbl_indikator as i')
+            ->leftJoin('tbl_unit as u', 'u.id', '=', 'i.unit_id')
+            ->leftJoin('tbl_kamus_indikator as k', 'k.id', '=', 'i.kamus_indikator_id')
+            ->leftJoin('tbl_indikator_periode as ip', function ($join) use ($id) {
+                $join->on('ip.indikator_id', '=', 'i.id')
+                    ->where('ip.periode_id', '=', $id);
+            })
+            ->select(
+                'i.id',
+                'i.root_indikator_id',
+                'i.nama_indikator',
+                'i.unit_id',
+                'u.nama_unit',
+                'k.kategori_indikator',
+                'i.target_indikator',
+                'i.target_min',
+                'i.target_max',
+                'i.arah_target',
+                'ip.status as status_di_periode'
+            )
+            ->orderBy('u.nama_unit', 'asc')
+            ->orderBy('i.id', 'asc')
+            ->get();
+
+        // Daftar seluruh Master SPM beserta status pada periode target
+        $spms = DB::table('tbl_spm as s')
+            ->leftJoin('tbl_unit as u', 'u.id', '=', 's.unit_id')
+            ->leftJoin('tbl_spm_periode as sp', function ($join) use ($id) {
+                $join->on('sp.spm_id', '=', 's.id')
+                    ->where('sp.periode_id', '=', $id);
+            })
+            ->select(
+                's.id',
+                's.root_spm_id',
+                's.nama_spm',
+                's.unit_id',
+                'u.nama_unit',
+                's.target_spm',
+                's.target_min',
+                's.target_max',
+                's.arah_target',
+                'sp.status as status_di_periode'
+            )
+            ->orderBy('u.nama_unit', 'asc')
+            ->orderBy('s.id', 'asc')
+            ->get();
+
+        $kategoriList = $indikators->pluck('kategori_indikator')
+            ->filter()
+            ->flatMap(fn ($v) => array_map('trim', explode(',', $v)))
+            ->unique()
+            ->sort()
+            ->values();
+
+        $indikatorAktifCount = $indikators->where('status_di_periode', 'aktif')->count();
+        $spmAktifCount = $spms->where('status_di_periode', 'aktif')->count();
+
+        return view('menu.PeriodeMutu.kelola-indikator', compact(
+            'periode',
+            'activeTab',
+            'otherPeriodes',
+            'units',
+            'kategoriList',
+            'indikators',
+            'spms',
+            'indikatorAktifCount',
+            'spmAktifCount'
+        ));
+    }
+
+    /**
+     * Simpan checklist aktivasi Indikator Mutu atau SPM untuk periode tertentu.
+     */
+    public function syncIndikator($id, Request $request)
+    {
+        $this->ensureAdminMutu();
+
+        $periode = DB::table('tbl_periode')->where('id', $id)->first();
+        if (!$periode) {
+            return redirect()->route('periode-mutu.index')->with('error', 'Periode tidak ditemukan.');
+        }
+
+        $request->validate([
+            'target_type' => 'required|in:indikator,spm',
+            'selected_ids' => 'nullable|array',
+            'selected_ids.*' => 'integer',
+        ]);
+
+        $targetType = $request->input('target_type');
+        $selectedIds = array_values(array_unique(array_map('intval', $request->input('selected_ids', []))));
+        $now = now();
+
+        DB::beginTransaction();
+
+        try {
+            if ($targetType === 'indikator') {
+                $existingRows = DB::table('tbl_indikator_periode')
+                    ->where('periode_id', $id)
+                    ->pluck('status', 'indikator_id')
+                    ->all();
+
+                // Nonaktifkan yang sebelumnya terdaftar di periode ini tapi sekarang tidak dicentang
+                $toDeactivate = array_diff(array_keys($existingRows), $selectedIds);
+                if (!empty($toDeactivate)) {
+                    DB::table('tbl_indikator_periode')
+                        ->where('periode_id', $id)
+                        ->whereIn('indikator_id', $toDeactivate)
+                        ->update(['status' => 'non-aktif', 'updated_at' => $now]);
+                }
+
+                // Aktifkan atau insert yang dicentang
+                foreach ($selectedIds as $indikatorId) {
+                    if (array_key_exists($indikatorId, $existingRows)) {
+                        if ($existingRows[$indikatorId] !== 'aktif') {
+                            DB::table('tbl_indikator_periode')
+                                ->where('periode_id', $id)
+                                ->where('indikator_id', $indikatorId)
+                                ->update(['status' => 'aktif', 'updated_at' => $now]);
+                        }
+                    } else {
+                        DB::table('tbl_indikator_periode')->insert([
+                            'indikator_id' => $indikatorId,
+                            'periode_id' => $id,
+                            'status' => 'aktif',
+                            'created_at' => $now,
+                            'updated_at' => $now,
+                        ]);
+                    }
+                }
+            } else {
+                $existingRows = DB::table('tbl_spm_periode')
+                    ->where('periode_id', $id)
+                    ->pluck('status', 'spm_id')
+                    ->all();
+
+                $toDeactivate = array_diff(array_keys($existingRows), $selectedIds);
+                if (!empty($toDeactivate)) {
+                    DB::table('tbl_spm_periode')
+                        ->where('periode_id', $id)
+                        ->whereIn('spm_id', $toDeactivate)
+                        ->update(['status' => 'non-aktif', 'updated_at' => $now]);
+                }
+
+                foreach ($selectedIds as $spmId) {
+                    if (array_key_exists($spmId, $existingRows)) {
+                        if ($existingRows[$spmId] !== 'aktif') {
+                            DB::table('tbl_spm_periode')
+                                ->where('periode_id', $id)
+                                ->where('spm_id', $spmId)
+                                ->update(['status' => 'aktif', 'updated_at' => $now]);
+                        }
+                    } else {
+                        DB::table('tbl_spm_periode')->insert([
+                            'spm_id' => $spmId,
+                            'periode_id' => $id,
+                            'status' => 'aktif',
+                            'created_at' => $now,
+                            'updated_at' => $now,
+                        ]);
+                    }
+                }
+            }
+
+            if ($periode->status === 'aktif') {
+                $this->syncActiveStatusesForPeriode((int) $id);
+                Cache::forget('periode_aktif');
+            }
+
+            DB::commit();
+
+            $label = $targetType === 'indikator' ? 'Indikator Mutu' : 'SPM';
+
+            return redirect()
+                ->route('periode-mutu.kelola-indikator', ['id' => $id, 'tab' => $targetType])
+                ->with('success', count($selectedIds) . ' ' . $label . ' aktif berhasil disimpan untuk periode ' . $periode->nama_periode . '.');
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            return back()->with('error', 'Gagal menyimpan pengaturan periode: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Bulk Carry-Over: salin seluruh Indikator Mutu dan/atau SPM aktif dari periode sebelumnya.
+     */
+    public function copyFromPeriode($id, Request $request)
+    {
+        $this->ensureAdminMutu();
+
+        $targetPeriode = DB::table('tbl_periode')->where('id', $id)->first();
+        if (!$targetPeriode) {
+            return redirect()->route('periode-mutu.index')->with('error', 'Periode tujuan tidak ditemukan.');
+        }
+
+        $request->validate([
+            'source_periode_id' => 'required|integer|exists:tbl_periode,id|different:target_periode_id',
+            'include_indikator' => 'nullable|boolean',
+            'include_spm' => 'nullable|boolean',
+        ]);
+
+        $sourceId = (int) $request->input('source_periode_id');
+        if ($sourceId === (int) $id) {
+            return back()->with('error', 'Periode sumber tidak boleh sama dengan periode tujuan.');
+        }
+
+        $includeIndikator = $request->boolean('include_indikator', true);
+        $includeSpm = $request->boolean('include_spm', true);
+
+        if (!$includeIndikator && !$includeSpm) {
+            return back()->with('error', 'Pilih minimal satu jenis data (Indikator Mutu atau SPM) untuk disalin.');
+        }
+
+        $sourcePeriode = DB::table('tbl_periode')->where('id', $sourceId)->first();
+        $now = now();
+        $copiedIndikator = 0;
+        $copiedSpm = 0;
+
+        DB::beginTransaction();
+
+        try {
+            if ($includeIndikator) {
+                $sourceIndikatorIds = DB::table('tbl_indikator_periode')
+                    ->where('periode_id', $sourceId)
+                    ->where('status', 'aktif')
+                    ->pluck('indikator_id')
+                    ->all();
+
+                $existingTarget = DB::table('tbl_indikator_periode')
+                    ->where('periode_id', $id)
+                    ->pluck('status', 'indikator_id')
+                    ->all();
+
+                foreach ($sourceIndikatorIds as $indikatorId) {
+                    if (array_key_exists($indikatorId, $existingTarget)) {
+                        if ($existingTarget[$indikatorId] !== 'aktif') {
+                            DB::table('tbl_indikator_periode')
+                                ->where('periode_id', $id)
+                                ->where('indikator_id', $indikatorId)
+                                ->update(['status' => 'aktif', 'updated_at' => $now]);
+                            $copiedIndikator++;
+                        }
+                    } else {
+                        DB::table('tbl_indikator_periode')->insert([
+                            'indikator_id' => $indikatorId,
+                            'periode_id' => $id,
+                            'status' => 'aktif',
+                            'created_at' => $now,
+                            'updated_at' => $now,
+                        ]);
+                        $copiedIndikator++;
+                    }
+                }
+            }
+
+            if ($includeSpm) {
+                $sourceSpmIds = DB::table('tbl_spm_periode')
+                    ->where('periode_id', $sourceId)
+                    ->where('status', 'aktif')
+                    ->pluck('spm_id')
+                    ->all();
+
+                $existingTargetSpm = DB::table('tbl_spm_periode')
+                    ->where('periode_id', $id)
+                    ->pluck('status', 'spm_id')
+                    ->all();
+
+                foreach ($sourceSpmIds as $spmId) {
+                    if (array_key_exists($spmId, $existingTargetSpm)) {
+                        if ($existingTargetSpm[$spmId] !== 'aktif') {
+                            DB::table('tbl_spm_periode')
+                                ->where('periode_id', $id)
+                                ->where('spm_id', $spmId)
+                                ->update(['status' => 'aktif', 'updated_at' => $now]);
+                            $copiedSpm++;
+                        }
+                    } else {
+                        DB::table('tbl_spm_periode')->insert([
+                            'spm_id' => $spmId,
+                            'periode_id' => $id,
+                            'status' => 'aktif',
+                            'created_at' => $now,
+                            'updated_at' => $now,
+                        ]);
+                        $copiedSpm++;
+                    }
+                }
+            }
+
+            if ($targetPeriode->status === 'aktif') {
+                $this->syncActiveStatusesForPeriode((int) $id);
+                Cache::forget('periode_aktif');
+            }
+
+            DB::commit();
+
+            return redirect()
+                ->route('periode-mutu.kelola-indikator', ['id' => $id])
+                ->with(
+                    'success',
+                    'Berhasil menyalin dari ' . $sourcePeriode->nama_periode . ': '
+                    . $copiedIndikator . ' Indikator Mutu dan ' . $copiedSpm . ' SPM diaktifkan untuk periode ' . $targetPeriode->nama_periode . '.'
+                );
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            return back()->with('error', 'Gagal menyalin indikator dari periode sebelumnya: ' . $e->getMessage());
+        }
     }
 }

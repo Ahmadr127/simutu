@@ -21,10 +21,17 @@ class IndikatorMutuService
     }
 
     /**
-     * Ambil daftar indikator berdasarkan user dan kategori
+     * Ambil daftar indikator berdasarkan user, kategori, dan opsional filter unit.
      */
-    public function getIndikator($user, $kategori = null)
+    public function getIndikator($user, $kategori = null, ?int $filterUnitId = null)
     {
+        $isAdmin = method_exists($user, 'isKomiteMutu')
+            ? $user->isKomiteMutu()
+            : in_array($user->unit_id, [1, 2]);
+        $userUnitIds = method_exists($user, 'unitIds')
+            ? $user->unitIds()
+            : ($user->unit_id ? [(int) $user->unit_id] : []);
+
         return DB::table('tbl_indikator as i')
             ->join('tbl_kamus_indikator as k', 'k.id', '=', 'i.kamus_indikator_id')
             ->leftJoin('tbl_periode_pengumpulan_data as f', 'f.id', '=', 'k.periode_pengumpulan_data_id')
@@ -55,19 +62,27 @@ class IndikatorMutuService
                     ['%' . strtolower($kategori) . '%']
                 );
             })
-            ->when(
-                !in_array($user->unit_id, [1, 2]),
-                fn($q) => $q->where('i.unit_id', $user->unit_id)
-            )
-            ->orderByRaw("CASE WHEN i.unit_id = ? THEN 0 ELSE 1 END", [$user->unit_id])
+            ->when($filterUnitId !== null, function ($q) use ($isAdmin, $userUnitIds, $filterUnitId) {
+                if ($isAdmin || in_array($filterUnitId, $userUnitIds, true)) {
+                    $q->where('i.unit_id', $filterUnitId);
+                } else {
+                    $q->whereIn('i.unit_id', !empty($userUnitIds) ? $userUnitIds : [0]);
+                }
+            }, function ($q) use ($isAdmin, $userUnitIds) {
+                if (!$isAdmin) {
+                    $q->whereIn('i.unit_id', !empty($userUnitIds) ? $userUnitIds : [0]);
+                }
+            })
+            ->orderByRaw("CASE WHEN i.unit_id = ? THEN 0 ELSE 1 END", [$user->unit_id ?? 0])
             ->orderByRaw("
                 CASE
                     WHEN k.kategori_indikator ILIKE '%Nasional%' THEN 1
                     WHEN k.kategori_indikator ILIKE '%Prioritas RS%' THEN 2
                     WHEN k.kategori_indikator ILIKE '%Prioritas Unit%' THEN 3
-                    WHEN k.kategori_indikator ILIKE '%Mutu Kontrak%' THEN 4
-                    WHEN k.kategori_indikator ILIKE '%Mutu Unit%' THEN 5
-                    ELSE 6
+                    WHEN k.kategori_indikator ILIKE '%Mutu Kontrak Klinis%' THEN 4
+                    WHEN k.kategori_indikator ILIKE '%Mutu Kontrak Manajemen%' THEN 5
+                    WHEN k.kategori_indikator ILIKE '%Mutu Unit%' THEN 6
+                    ELSE 7
                 END
             ")
             ->orderBy('i.id')

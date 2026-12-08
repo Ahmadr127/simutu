@@ -15,6 +15,12 @@ return [
             ['key' => 'master_spm', 'label' => 'Master SPM', 'route' => 'master-spm.index'],
             ['key' => 'laporan_spm', 'label' => 'Pengisian SPM', 'route' => 'laporan-spm.index'],
             ['key' => 'analisa_spm', 'label' => 'Analisa SPM', 'route' => 'analisa-spm.index'],
+            ['key' => 'ikp', 'label' => 'Insiden Keselamatan Pasien', 'route' => 'ikp.index'],
+            ['key' => 'master_risk_register', 'label' => 'Master Risk Register', 'route' => 'manajemen-risiko.master.index'],
+            ['key' => 'manajemen_risiko', 'label' => 'Manajemen Risiko', 'route' => 'manajemen-risiko.index'],
+            ['key' => 'audit_spi', 'label' => 'Audit SPI', 'route' => 'audit-spi.index'],
+            ['key' => 'pelaporan_eksternal', 'label' => 'Pelaporan Eksternal', 'route' => 'pelaporan-eksternal.index'],
+            ['key' => 'budaya_keselamatan', 'label' => 'Budaya Keselamatan', 'route' => 'budaya-keselamatan.index'],
 
         ]
     ],

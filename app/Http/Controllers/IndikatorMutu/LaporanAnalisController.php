@@ -36,8 +36,8 @@ class LaporanAnalisController extends Controller
         $earliestReport = DB::table('tbl_laporan_dan_analis')
             ->whereBetween('tanggal_laporan', [$periodStart->startOfMonth(), $periodEnd->endOfMonth()]);
 
-        if (!in_array($user->unit_id, [1, 2])) {
-            $earliestReport->where('unit_id', $user->unit_id);
+        if (!$user->isKomiteMutu()) {
+            $earliestReport->whereIn('unit_id', $user->unitIds());
         }
 
         $earliestDate = $earliestReport->min('tanggal_laporan');
@@ -91,10 +91,20 @@ class LaporanAnalisController extends Controller
             $tahun = (int) $request->tahun;
         }
 
+        $isAdminMutu = $user->isKomiteMutu();
+        $canSelectUnit = $isAdminMutu || $user->hasMultipleUnits();
         $unitIdFilter = $request->unit_id ?? ($filters['unit_id'] ?? null);
-        if (in_array($user->unit_id, [1, 2])) {
+        if ($isAdminMutu) {
             if ($request->has('unit_id')) {
                 $unitIdFilter = $request->unit_id ?: null;
+            }
+        } elseif ($user->hasMultipleUnits()) {
+            if ($request->has('unit_id')) {
+                $unitIdFilter = ($request->unit_id && $user->hasUnit((int) $request->unit_id))
+                    ? (int) $request->unit_id
+                    : null;
+            } elseif ($unitIdFilter && !$user->hasUnit((int) $unitIdFilter)) {
+                $unitIdFilter = null;
             }
         } else {
             $unitIdFilter = $user->unit_id;
@@ -119,13 +129,9 @@ class LaporanAnalisController extends Controller
         ];
         session(['simmutu_filters' => $filters]);
 
-        // Clone user for filtering if unitIdFilter is provided
-        $unitFilterUser = clone $user;
-        if ($unitIdFilter) {
-            $unitFilterUser->unit_id = $unitIdFilter;
-        }
+        $filterUnitInt = $unitIdFilter ? (int) $unitIdFilter : null;
 
-        $indikators = $this->indikatorService->getIndikator($unitFilterUser, $kategoriIndikator);
+        $indikators = $this->indikatorService->getIndikator($user, $kategoriIndikator, $filterUnitInt);
 
         // Cari entry date paling awal dari semua indikator unit ini untuk batas dropdown
         $earliestEntry = $indikators->min('entry_date');
@@ -136,7 +142,7 @@ class LaporanAnalisController extends Controller
             }
         }
 
-        $rekapBulanan = $this->getRekapBulanan($unitFilterUser, $bulan, $tahun, $kategoriIndikator);
+        $rekapBulanan = $this->getRekapBulanan($user, $bulan, $tahun, $kategoriIndikator, $filterUnitInt);
 
         $kategoriIndikatorList = DB::table('tbl_kamus_indikator')
             ->select('kategori_indikator')
@@ -205,8 +211,14 @@ class LaporanAnalisController extends Controller
         }
 
         $units = [];
-        if (in_array($user->unit_id, [1, 2])) {
+        if ($isAdminMutu) {
             $units = DB::table('tbl_unit')->where('status_unit', 'aktif')->orderBy('nama_unit')->get();
+        } elseif ($user->hasMultipleUnits()) {
+            $units = DB::table('tbl_unit')
+                ->where('status_unit', 'aktif')
+                ->whereIn('id', $user->unitIds())
+                ->orderBy('nama_unit')
+                ->get();
         }
 
         $viewData = [
@@ -223,7 +235,7 @@ class LaporanAnalisController extends Controller
             'selectedUnitId' => (int) $selectedUnitId,
             'effectiveStart' => $effectiveStart,
             'units' => $units,
-            'isAdminMutu' => in_array($user->unit_id, [1, 2]),
+            'isAdminMutu' => $canSelectUnit,
             'kategoriIndikator' => $kategoriIndikator,
         ];
 
@@ -236,7 +248,7 @@ class LaporanAnalisController extends Controller
     }
 
 
-    private function getRekapBulanan($user, $bulan, $tahun, $kategoriIndikator = null)
+    private function getRekapBulanan($user, $bulan, $tahun, $kategoriIndikator = null, ?int $filterUnitId = null)
     {
         $start = Carbon::create($tahun, $bulan, 1)->startOfMonth();
         $end = $start->copy()->endOfMonth();
@@ -250,8 +262,14 @@ class LaporanAnalisController extends Controller
             $query->whereRaw("LOWER(l.kategori_indikator) LIKE ?", ['%' . strtolower($kategoriIndikator) . '%']);
         }
 
-        if (!in_array($user->unit_id, [1, 2])) {
-            $query->where('l.unit_id', $user->unit_id);
+        if ($filterUnitId !== null) {
+            if ($user->isKomiteMutu() || $user->hasUnit($filterUnitId)) {
+                $query->where('l.unit_id', $filterUnitId);
+            } else {
+                $query->whereIn('l.unit_id', $user->unitIds());
+            }
+        } elseif (!$user->isKomiteMutu()) {
+            $query->whereIn('l.unit_id', $user->unitIds());
         }
 
         $results = $query
@@ -318,6 +336,10 @@ class LaporanAnalisController extends Controller
 
         $unitId = $request->unit_id ?: ($indikatorFull->unit_id ?? auth()->user()->unit_id);
 
+        if (!auth()->user()->isKomiteMutu() && !auth()->user()->hasUnit((int) $unitId)) {
+            return back()->with('error', 'Anda tidak memiliki akses untuk menginput laporan unit ini.');
+        }
+
         $request->merge(['unit_id' => $unitId]);
 
         $request->validate([
@@ -360,6 +382,8 @@ class LaporanAnalisController extends Controller
         if (
             str_contains($kategoriLower, 'prioritas unit') ||
             str_contains($kategoriLower, 'prioritas rs') ||
+            str_contains($kategoriLower, 'kontrak klinis') ||
+            str_contains($kategoriLower, 'kontrak manajemen') ||
             str_contains($kategoriLower, 'mutu kontrak') ||
             str_contains($kategoriLower, 'mutu unit')
         ) {
@@ -396,7 +420,9 @@ class LaporanAnalisController extends Controller
             ->when(
                 str_contains($kategoriLower, 'prioritas unit') ||
                 str_contains($kategoriLower, 'prioritas rs') ||
-                str_contains($kategoriLower, 'mutu kontrak') ||
+                str_contains($kategoriLower, 'kontrak klinis') ||
+            str_contains($kategoriLower, 'kontrak manajemen') ||
+            str_contains($kategoriLower, 'mutu kontrak') ||
                 str_contains($kategoriLower, 'mutu unit'),
                 fn($q) => $q->where('unit_id', $request->unit_id)
             )

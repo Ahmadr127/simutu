@@ -15,7 +15,7 @@
             <div class="d-flex justify-content-between align-items-center mb-4">
                 <div class="d-flex align-items-center">
                     <i class="bi bi-bar-chart-line-fill me-2 text-primary"></i>
-                    <h4 class="mb-0 fw-bold" id="multiChartTitle" style="line-height:1;">Indikator Mutu Nasional — Tahun {{ $tahunAktif }}</h4>
+                    <h4 class="mb-0 fw-bold" id="multiChartTitle" style="line-height:1;">Indikator Nasional Mutu (INM) — Tahun {{ $tahunAktif }}</h4>
                     <span class="badge bg-primary text-white ms-3 rounded-pill px-3 py-1 fw-semibold shadow-sm" style="font-size: 0.85rem;" id="totalIndikatorBadge">Total: 0 Indikator</span>
                 </div>
             </div>
@@ -27,7 +27,7 @@
                 <div class="d-flex align-items-center gap-2 flex-wrap">
                     {{-- Pencarian Indikator --}}
                     <div class="search-container my-0">
-                        <div class="input-group input-group-sm mb-0" style="width: 180px;">
+                        <div class="input-group input-group-sm mb-0" style="width: 138px;">
                             <span class="input-group-text border-end-0 bg-transparent text-muted">
                                 <i class="bi bi-search"></i>
                             </span>
@@ -36,18 +36,20 @@
                     </div>
 
                     {{-- Filter Jenis --}}
-                    <select id="jenisFilter" class="form-select form-select-sm filter-select fw-semibold text-primary" style="width: 140px;">
-                        <option value="imn" selected>Nasional (IMN)</option>
-                        <option value="imprs">Prioritas RS</option>
-                        <option value="unit">Prioritas Unit</option>
-                        <option value="kontrak">Mutu Kontrak</option>
-                        <option value="mutu_unit">Mutu Unit</option>
-                        <option value="spm">SPM</option>
+                    @php $activeType = $defaultType ?? 'imn'; @endphp
+                    <select id="jenisFilter" class="form-select form-select-sm filter-select fw-semibold text-primary" style="width: 170px;">
+                        <option value="imn" {{ $activeType === 'imn' ? 'selected' : '' }}>Nasional (INM)</option>
+                        <option value="imprs" {{ $activeType === 'imprs' ? 'selected' : '' }}>Prioritas RS</option>
+                        <option value="unit" {{ $activeType === 'unit' ? 'selected' : '' }}>Prioritas Unit</option>
+                        <option value="kontrak_klinis" {{ $activeType === 'kontrak_klinis' ? 'selected' : '' }}>Mutu Kontrak Klinis</option>
+                        <option value="kontrak_manajemen" {{ $activeType === 'kontrak_manajemen' ? 'selected' : '' }}>Mutu Kontrak Manajemen</option>
+                        <option value="mutu_unit" {{ $activeType === 'mutu_unit' ? 'selected' : '' }}>Mutu Unit</option>
+                        <option value="spm" {{ $activeType === 'spm' ? 'selected' : '' }}>SPM</option>
                     </select>
 
                     {{-- Filter Unit (Admin Only) --}}
                     @if(in_array($roleId, [1, 2]))
-                    <select id="unitFilter" name="unit_id" class="form-select form-select-sm filter-select fw-semibold text-dark" style="width: 160px;">
+                    <select id="unitFilter" name="unit_id" class="form-select form-select-sm filter-select fw-semibold text-dark" style="width: 138px;">
                         <option value="">Semua Unit</option>
                         @foreach($units as $u)
                             <option value="{{ $u->id }}">{{ $u->nama_unit }}</option>
@@ -56,7 +58,7 @@
                     @endif
 
                     {{-- Filter Tahun --}}
-                    <select id="tahunFilter" class="form-select form-select-sm filter-select" style="width: 100px;">
+                    <select id="tahunFilter" class="form-select form-select-sm filter-select" style="width: 82px;">
                         @foreach($daftarTahun as $t)
                             <option value="{{ $t }}" {{ $t == $tahunAktif ? 'selected' : '' }}>{{ $t }}</option>
                         @endforeach
@@ -66,14 +68,11 @@
                 {{-- Right: Actions Group --}}
                 <div class="d-flex align-items-center gap-2 flex-wrap">
                     {{-- Filter Quarter --}}
+                    @php $activeQ = $defaultQuarter ?? 'Tahun'; @endphp
                     <div class="btn-group btn-group-sm p-1 rounded border shadow-sm" role="group" aria-label="Filter Kuartal">
-                        <button class="btn btn-sm btn-primary active btn-quarter" data-q="Tahun" aria-pressed="true">All</button>
-                        <button class="btn btn-sm btn-light btn-quarter" data-q="S1" aria-pressed="false">S1</button>
-                        <button class="btn btn-sm btn-light btn-quarter" data-q="S2" aria-pressed="false">S2</button>
-                        <button class="btn btn-sm btn-light btn-quarter" data-q="Q1" aria-pressed="false">Q1</button>
-                        <button class="btn btn-sm btn-light btn-quarter" data-q="Q2" aria-pressed="false">Q2</button>
-                        <button class="btn btn-sm btn-light btn-quarter" data-q="Q3" aria-pressed="false">Q3</button>
-                        <button class="btn btn-sm btn-light btn-quarter" data-q="Q4" aria-pressed="false">Q4</button>
+                        @foreach (['Tahun' => 'All', 'S1' => 'S1', 'S2' => 'S2', 'Q1' => 'Q1', 'Q2' => 'Q2', 'Q3' => 'Q3', 'Q4' => 'Q4'] as $qKey => $qLabel)
+                            <button class="btn btn-sm {{ $activeQ === $qKey ? 'btn-primary active' : 'btn-light' }} btn-quarter" data-q="{{ $qKey }}" aria-pressed="{{ $activeQ === $qKey ? 'true' : 'false' }}">{{ $qLabel }}</button>
+                        @endforeach
                     </div>
 
                     {{-- Filter Custom Bulan (Model A) --}}
@@ -107,18 +106,21 @@
                         </div>
                     </div>
 
-                    {{-- Tipe Chart --}}
-                    <div class="btn-group btn-group-sm rounded border overflow-hidden shadow-sm" role="group" aria-label="Tipe Grafik">
-                        <button id="btnLine" class="btn btn-brand-standar active" onclick="gantiTipeChart('line')" title="Line Chart" aria-label="Tampilkan grafik garis" aria-pressed="true">
+                    {{-- Tipe Tampilan (Grafik Garis / Batang / Tabel) --}}
+                    <div class="btn-group btn-group-sm rounded border overflow-hidden shadow-sm" role="group" aria-label="Mode Tampilan">
+                        <button id="btnLine" class="btn btn-brand-standar active" onclick="gantiTipeChart('line')" title="Grafik Garis" aria-label="Tampilkan grafik garis" aria-pressed="true">
                             <i class="bi bi-graph-up"></i>
                         </button>
-                        <button id="btnBar" class="btn btn-light border-start" onclick="gantiTipeChart('bar')" title="Bar Chart" aria-label="Tampilkan grafik batang" aria-pressed="false">
+                        <button id="btnBar" class="btn btn-light border-start" onclick="gantiTipeChart('bar')" title="Grafik Batang" aria-label="Tampilkan grafik batang" aria-pressed="false">
                             <i class="bi bi-bar-chart"></i>
+                        </button>
+                        <button id="btnTable" class="btn btn-light border-start" onclick="gantiTipeChart('table')" title="Tampilan Tabel Capaian" aria-label="Tampilkan tabel capaian" aria-pressed="false">
+                            <i class="bi bi-table"></i>
                         </button>
                     </div>
 
                     {{-- Export PDF --}}
-                    <button class="btn btn-sm btn-brand-pencapaian px-3 shadow-sm" onclick="downloadSemuaPDF(event)" aria-label="Download Laporan PDF">
+                    <button class="btn btn-sm btn-brand-pencapaian px-2 shadow-sm text-nowrap" onclick="downloadSemuaPDF(event)" aria-label="Download Laporan PDF">
                         <i class="bi bi-file-earmark-pdf-fill me-1"></i> Export PDF
                     </button>
                 </div>
@@ -150,6 +152,16 @@
     <input type="hidden" name="selected_months" id="inputSelectedMonths">
 </form>
 
+{{-- Hidden Form for Table PDF Export --}}
+<form id="exportTablePdfForm" method="POST" action="{{ route('export.pdf.capaian-table') }}" target="_blank" style="display:none;">
+    @csrf
+    <input type="hidden" name="title">
+    <input type="hidden" name="tahun">
+    <input type="hidden" name="unit_name">
+    <input type="hidden" name="months">
+    <input type="hidden" name="rows">
+</form>
+
 {{-- Progress Overlay for Batch Export --}}
 <div id="batchExportOverlay" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(255,255,255,0.8); z-index:9999; flex-direction:column; align-items:center; justify-content:center;">
     <div class="spinner-border text-primary mb-3" role="status"></div>
@@ -165,7 +177,11 @@
     <script>
         window.DashboardChartConfig = {
             chartUrl: "{{ route('dashboard.chart-data') }}",
-            exportUrl: "{{ route('export.pdf.chart') }}"
+            exportUrl: "{{ route('export.pdf.chart') }}",
+            kpiStatsUrl: "{{ route('dashboard.kpi-stats') }}",
+            defaultQuarter: "{{ $defaultQuarter ?? 'Tahun' }}",
+            defaultType: "{{ $defaultType ?? 'imn' }}",
+            initialMonth: {{ isset($selectedBulanParam) && $selectedBulanParam ? (int) $selectedBulanParam : 'null' }}
         };
     </script>
 

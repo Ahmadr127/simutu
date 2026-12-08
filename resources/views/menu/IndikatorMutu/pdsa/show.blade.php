@@ -158,6 +158,26 @@
                             </div>
                         </div>
 
+                        @php
+                            $buktiCount = isset($attachments) ? $attachments->count() : 0;
+                        @endphp
+                        <div class="row mb-2">
+                            <div class="col-md-3 fw-semibold text-secondary">Bukti Perbaikan (PDF)</div>
+                            <div class="col-md-9"> :
+                                @if ($buktiCount > 0)
+                                    <a href="#dokumen-bukti" class="badge text-decoration-none fw-semibold px-2 py-1"
+                                       style="background-color: #dcfce7; color: #166534; border: 1px solid #86efac; font-size: 0.78rem;">
+                                        <i class="bi bi-file-earmark-check-fill me-1"></i> Sudah Diunggah ({{ $buktiCount }} PDF)
+                                    </a>
+                                @else
+                                    <span class="badge fw-semibold px-2 py-1"
+                                          style="background-color: #fee2e2; color: #991b1b; border: 1px solid #fecaca; font-size: 0.78rem;">
+                                        <i class="bi bi-file-earmark-x me-1"></i> Belum Diunggah
+                                    </span>
+                                @endif
+                            </div>
+                        </div>
+
                     </div>
                 </div>
             </div>
@@ -165,7 +185,7 @@
             {{-- DETAIL PDSA --}}
             <div class="col-12">
 
-                @if (in_array($pdsa->status_pdsa, ['assigned', 'proses']) && !$pdsa->plan && !$pdsa->do && !$pdsa->study && !$pdsa->action)
+                @if (in_array($pdsa->status_pdsa, ['assigned', 'proses']) && !$pdsa->plan && !$pdsa->do && !$pdsa->study && !$pdsa->action && $buktiCount === 0)
                     <div class="card shadow-sm mb-4">
                         <div class="card-header border-bottom py-3">
                             <h4 class="card-title mb-0">Tahapan PDSA</h4>
@@ -244,6 +264,68 @@
                                 </div>
                             @endforeach
 
+                            {{-- DOKUMEN BUKTI PERBAIKAN (PDF) --}}
+                            <div id="dokumen-bukti" class="mb-2 mt-2 pt-3 border-top">
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                                    <label class="form-label fw-bold text-dark mb-0" style="font-size: 0.95rem;">
+                                        Dokumen Bukti Perbaikan (PDF)
+                                    </label>
+                                    @if ($buktiCount > 0)
+                                        <span class="fw-semibold" style="color: #166534; font-size: 0.85rem;">
+                                            <i class="bi bi-check-circle-fill me-1"></i> Sudah Diunggah ({{ $buktiCount }} PDF)
+                                        </span>
+                                    @else
+                                        <span class="fw-semibold" style="color: #991b1b; font-size: 0.85rem;">
+                                            <i class="bi bi-exclamation-circle-fill me-1"></i> Belum Diunggah
+                                        </span>
+                                    @endif
+                                </div>
+
+                                @if ($buktiCount > 0)
+                                    <div class="p-3 rounded" style="background-color: #f0fdf4; border: 1px solid #bbf7d0;">
+                                        <div class="d-flex flex-column gap-2">
+                                            @foreach ($attachments as $att)
+                                                @php
+                                                    $sizeKb = $att->file_size ? round($att->file_size / 1024, 1) : null;
+                                                    $sizeLabel = $sizeKb !== null
+                                                        ? ($sizeKb >= 1024 ? round($sizeKb / 1024, 2) . ' MB' : $sizeKb . ' KB')
+                                                        : '';
+                                                @endphp
+                                                <div class="d-flex align-items-center justify-content-between gap-2 px-3 py-2 rounded border bg-white"
+                                                     style="border-color: #bbf7d0 !important;">
+                                                    <div class="d-flex align-items-center gap-2 text-truncate">
+                                                        <i class="bi bi-file-earmark-pdf-fill text-danger fs-5 flex-shrink-0"></i>
+                                                        <a href="{{ route('pdsa.attachment.view', $att->id) }}" target="_blank"
+                                                           class="fw-semibold text-dark text-decoration-none text-truncate"
+                                                           title="Buka {{ $att->file_name }}">
+                                                            {{ $att->file_name }}
+                                                        </a>
+                                                        @if ($sizeLabel)
+                                                            <span class="text-muted small flex-shrink-0">({{ $sizeLabel }})</span>
+                                                        @endif
+                                                    </div>
+                                                    <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                                                        <a href="{{ route('pdsa.attachment.view', $att->id) }}" target="_blank"
+                                                           class="btn btn-sm btn-outline-success py-1 px-2" title="Buka PDF di tab baru">
+                                                            <i class="bi bi-eye me-1"></i> Lihat
+                                                        </a>
+                                                        <a href="{{ route('pdsa.attachment.view', ['id' => $att->id, 'download' => 1]) }}"
+                                                           class="btn btn-sm btn-outline-secondary py-1 px-2" title="Unduh PDF">
+                                                            <i class="bi bi-download"></i>
+                                                        </a>
+                                                    </div>
+                                                </div>
+                                            @endforeach
+                                        </div>
+                                    </div>
+                                @else
+                                    <div class="p-3 rounded d-flex align-items-center gap-2"
+                                         style="background-color: #fff5f5; border: 1px solid #fecaca; color: #991b1b; font-size: 0.9rem;">
+                                        <i class="bi bi-file-earmark-x fs-5 flex-shrink-0"></i>
+                                        <span>Unit belum mengunggah dokumen bukti pelaksanaan perbaikan (PDF).</span>
+                                    </div>
+                                @endif
+                            </div>
 
                         </div>
 

@@ -60,7 +60,7 @@
                 </div>
             @endif
 
-            <form action="{{ route('pdsa.update', $pdsa->id) }}" method="POST">
+            <form action="{{ route('pdsa.update', $pdsa->id) }}" method="POST" enctype="multipart/form-data">
                 @csrf
                 @method('PUT')
 
@@ -139,6 +139,8 @@
                                     required>{{ old($field, $pdsa->$field) }}</textarea>
                             </div>
                         @endforeach
+
+                        @include('menu.IndikatorMutu.pdsa.partials._pdf_upload')
                     </div>
 
                     {{-- FOOTER / TOMBOL AKSI --}}
@@ -151,11 +153,11 @@
                                 <i class="bi bi-save me-1"></i> Simpan
                             </button>
                         @else
-                            <button type="submit" name="action_type" value="draft" class="btn btn-amber" formnovalidate title="Simpan sebagai draf agar bisa dicicil nanti">
+                            <button type="submit" name="action_type" value="draft" class="btn btn-amber" formnovalidate title="Simpan sebagai draf untuk dilanjutkan nanti">
                                 <i class="bi bi-save me-1"></i> Simpan Draf
                             </button>
-                            <button type="submit" name="action_type" value="submit" class="btn btn-primary" title="Kirim ke Tim Mutu jika sudah selesai">
-                                <i class="bi bi-send me-1"></i> Kirim ke Tim Mutu
+                            <button type="submit" name="action_type" value="submit" class="btn btn-primary" title="Kirim formulir PDSA">
+                                <i class="bi bi-send me-1"></i> Kirim PDSA
                             </button>
                         @endif
                     </div>

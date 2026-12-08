@@ -48,10 +48,19 @@ class AnalisaController extends Controller
             $tahun = (int)$request->tahun;
         }
 
+        $isAdminMutu = $user->isKomiteMutu() || in_array($roleId, [1, 2]);
         $unitIdFilter = $request->unit_id ?? ($filters['unit_id'] ?? null);
-        if (in_array($roleId, [1, 2])) {
+        if ($isAdminMutu) {
             if ($request->has('unit_id')) {
-                $unitIdFilter = $request->unit_id;
+                $unitIdFilter = $request->unit_id ?: null;
+            }
+        } elseif ($user->hasMultipleUnits()) {
+            if ($request->has('unit_id')) {
+                $unitIdFilter = ($request->unit_id && $user->hasUnit((int) $request->unit_id))
+                    ? (int) $request->unit_id
+                    : null;
+            } elseif ($unitIdFilter && !$user->hasUnit((int) $unitIdFilter)) {
+                $unitIdFilter = null;
             }
         } else {
             $unitIdFilter = $user->unit_id;
@@ -68,13 +77,11 @@ class AnalisaController extends Controller
         ];
         session(['simmutu_filters' => $filters]);
 
-        // Clone user for filtering if unitIdFilter is provided
-        $unitFilterUser = clone $user;
-        if ($unitIdFilter) {
-            $unitFilterUser->unit_id = $unitIdFilter;
-        }
-
-        $indikators = $this->indikatorService->getIndikator($unitFilterUser, $kategori);
+        $indikators = $this->indikatorService->getIndikator(
+            $user,
+            $kategori,
+            $unitIdFilter ? (int) $unitIdFilter : null
+        );
         $indikatorIds = $indikators->pluck('id')->toArray();
 
         // =============================
@@ -98,8 +105,14 @@ class AnalisaController extends Controller
         }
 
         $units = [];
-        if (in_array($roleId, [1, 2])) {
+        if ($isAdminMutu) {
             $units = DB::table('tbl_unit')->where('status_unit', 'aktif')->orderBy('nama_unit')->get();
+        } elseif ($user->hasMultipleUnits()) {
+            $units = DB::table('tbl_unit')
+                ->where('status_unit', 'aktif')
+                ->whereIn('id', $user->unitIds())
+                ->orderBy('nama_unit')
+                ->get();
         }
 
         return view('menu.IndikatorMutu.analisa-data.index', [
@@ -128,9 +141,16 @@ class AnalisaController extends Controller
         // Buat tanggal sesuai filter (tanggal 1 saja cukup)
         $tanggalAnalisa = Carbon::createFromDate($tahun, $bulan, 1);
 
-        $unitId = (in_array($user->unit_id, [1, 2])) 
-            ? ($request->unit_id ?? $user->unit_id) 
-            : $user->unit_id;
+        $indikatorOwnerUnitId = DB::table('tbl_indikator')->where('id', $request->indikator_id)->value('unit_id');
+        if ($user->isKomiteMutu()) {
+            $unitId = $request->unit_id ?? $indikatorOwnerUnitId ?? $user->unit_id;
+        } else {
+            $candidateUnitId = (int) ($request->unit_id ?: ($indikatorOwnerUnitId ?: $user->unit_id));
+            if (!$user->hasUnit($candidateUnitId)) {
+                return response()->json(['success' => false, 'message' => 'Akses unit ditolak.'], 403);
+            }
+            $unitId = $candidateUnitId;
+        }
 
         DB::table('tbl_hasil_analisa')->updateOrInsert(
             [

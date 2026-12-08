@@ -54,16 +54,22 @@ class MasterSpmController extends Controller
                 'ip_aktif.id as sudah_di_periode_aktif'
             );
 
-        if (!in_array($user->unit_id, [1, 2])) {
-            $query->where('tbl_spm.unit_id', $user->unit_id);
-        }
+        $isAdminMutu = $user->isKomiteMutu();
+        $userUnitIds = $user->unitIds();
 
-        if (in_array($user->unit_id, [1, 2]) && $request->filled('unit_id')) {
-            $query->where('tbl_spm.unit_id', $request->unit_id);
+        if (!$isAdminMutu) {
+            $query->whereIn('tbl_spm.unit_id', $userUnitIds);
+            if ($request->filled('unit_id') && $user->hasUnit((int) $request->unit_id)) {
+                $query->where('tbl_spm.unit_id', (int) $request->unit_id);
+            }
+        } elseif ($request->filled('unit_id')) {
+            $query->where('tbl_spm.unit_id', (int) $request->unit_id);
         }
 
         $spms = $query->orderBy('tbl_spm.id', 'ASC')->get();
-        $units = DB::table('tbl_unit')->orderBy('nama_unit', 'ASC')->get();
+        $units = $isAdminMutu
+            ? DB::table('tbl_unit')->orderBy('nama_unit', 'ASC')->get()
+            : DB::table('tbl_unit')->whereIn('id', $userUnitIds)->orderBy('nama_unit', 'ASC')->get();
 
         return view('menu.spm.master-spm.index', compact('spms', 'units', 'periodes', 'periodeDipilih', 'periodeAktif'));
     }
@@ -74,8 +80,10 @@ class MasterSpmController extends Controller
         $units = null;
         $unitUser = null;
 
-        if (in_array($user->unit_id, [1, 2])) {
+        if ($user->isKomiteMutu()) {
             $units = DB::table('tbl_unit')->orderBy('nama_unit', 'ASC')->get();
+        } elseif ($user->hasMultipleUnits()) {
+            $units = DB::table('tbl_unit')->whereIn('id', $user->unitIds())->orderBy('nama_unit', 'ASC')->get();
         } else {
             $unitUser = DB::table('tbl_unit')->where('id', $user->unit_id)->first();
         }
@@ -85,8 +93,13 @@ class MasterSpmController extends Controller
 
     public function store(Request $request)
     {
-        if (!in_array(auth()->user()->role_id, [1, 2])) {
-            $request->merge(['unit_id' => auth()->user()->unit_id]);
+        $user = auth()->user();
+        if (!$user->isKomiteMutu()) {
+            if (!$user->hasMultipleUnits()) {
+                $request->merge(['unit_id' => $user->unit_id]);
+            } elseif (!$user->hasUnit((int) $request->unit_id)) {
+                return back()->withInput()->withErrors(['unit_id' => 'Anda tidak memiliki akses ke unit yang dipilih.']);
+            }
         }
 
         $request->validate([
@@ -145,9 +158,13 @@ class MasterSpmController extends Controller
         $user = Auth::user();
         $spm = DB::table('tbl_spm')->where('id', $id)->first();
         
+        if ($spm && !$user->isKomiteMutu() && !$user->hasUnit((int) $spm->unit_id)) {
+            abort(403, 'Anda tidak memiliki akses untuk mengubah SPM unit ini.');
+        }
+
         $queryUnits = DB::table('tbl_unit')->orderBy('nama_unit', 'ASC');
-        if (!in_array($user->unit_id, [1, 2])) {
-            $queryUnits->where('id', $user->unit_id);
+        if (!$user->isKomiteMutu()) {
+            $queryUnits->whereIn('id', $user->unitIds());
         }
         $units = $queryUnits->get();
 

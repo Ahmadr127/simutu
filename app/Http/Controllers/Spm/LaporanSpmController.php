@@ -58,10 +58,20 @@ class LaporanSpmController extends Controller
             $tahun = (int)$request->tahun;
         }
 
+        $isAdminMutu = $user->isKomiteMutu();
+        $canSelectUnit = $isAdminMutu || $user->hasMultipleUnits();
         $unitIdFilter = $request->unit_id ?? ($filters['unit_id'] ?? null);
-        if (in_array($user->unit_id, [1, 2])) {
+        if ($isAdminMutu) {
             if ($request->has('unit_id')) {
                 $unitIdFilter = $request->unit_id ?: null;
+            }
+        } elseif ($user->hasMultipleUnits()) {
+            if ($request->has('unit_id')) {
+                $unitIdFilter = ($request->unit_id && $user->hasUnit((int) $request->unit_id))
+                    ? (int) $request->unit_id
+                    : null;
+            } elseif ($unitIdFilter && !$user->hasUnit((int) $unitIdFilter)) {
+                $unitIdFilter = null;
             }
         } else {
             $unitIdFilter = $user->unit_id;
@@ -94,6 +104,8 @@ class LaporanSpmController extends Controller
             ->where('tbl_spm.status_spm', 'aktif');
         if ($unitIdFilter) {
             $spmsQuery->where('tbl_spm.unit_id', $unitIdFilter);
+        } elseif (!$isAdminMutu) {
+            $spmsQuery->whereIn('tbl_spm.unit_id', $user->unitIds());
         }
         $spms = $spmsQuery->get();
 
@@ -148,8 +160,14 @@ class LaporanSpmController extends Controller
         }
 
         $units = [];
-        if (in_array($user->unit_id, [1, 2])) {
+        if ($isAdminMutu) {
             $units = DB::table('tbl_unit')->where('status_unit', 'aktif')->orderBy('nama_unit')->get();
+        } elseif ($user->hasMultipleUnits()) {
+            $units = DB::table('tbl_unit')
+                ->where('status_unit', 'aktif')
+                ->whereIn('id', $user->unitIds())
+                ->orderBy('nama_unit')
+                ->get();
         }
 
         $viewData = [
@@ -168,7 +186,7 @@ class LaporanSpmController extends Controller
             'selectedUnitId' => (int)$selectedUnitId,
             'effectiveStart' => $effectiveStart,
             'units' => $units,
-            'isAdminMutu' => in_array($user->unit_id, [1, 2]),
+            'isAdminMutu' => $canSelectUnit,
         ];
 
         if ($request->ajax()) {
@@ -189,8 +207,8 @@ class LaporanSpmController extends Controller
             ->whereBetween('l.tanggal_laporan', [$start, $end])
             ->where('i.status_spm', 'aktif');
 
-        if (!in_array($user->unit_id, [1, 2])) {
-            $query->where('l.unit_id', $user->unit_id);
+        if (!$user->isKomiteMutu()) {
+            $query->whereIn('l.unit_id', $user->unitIds());
         }
 
         $results = $query
@@ -221,6 +239,9 @@ class LaporanSpmController extends Controller
         if (!$spm) return back()->with('error', 'SPM tidak ditemukan');
 
         $unitId = $request->unit_id ?: ($spm->unit_id ?? auth()->user()->unit_id);
+        if (!auth()->user()->isKomiteMutu() && !auth()->user()->hasUnit((int) $unitId)) {
+            return back()->with('error', 'Anda tidak memiliki akses untuk menginput laporan SPM unit ini.');
+        }
         $request->merge(['unit_id' => $unitId]);
 
         $request->validate([

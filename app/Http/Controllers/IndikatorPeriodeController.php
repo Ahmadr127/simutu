@@ -2,42 +2,56 @@
 
 namespace App\Http\Controllers;
 
-use DB;
-use Illuminate\Http\Request;
+use App\Services\IndikatorMutuService;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class IndikatorPeriodeController extends Controller
 {
-    public function active($indikatorId)
+    public function active($indikatorId, IndikatorMutuService $indikatorService)
     {
+        if (!Auth::user()->isKomiteMutu()) {
+            return back()->with('error', 'Hanya Komite Mutu / Admin yang dapat mengaktifkan indikator ke periode baru.');
+        }
+
         DB::beginTransaction();
 
         try {
-            $periode = DB::table('tbl_periode')
-                ->where('status', 'aktif')
-                ->first();
+            $periode = $indikatorService->getPeriodeAktif();
 
             if (!$periode) {
+                DB::rollBack();
                 return back()->withErrors([
-                    'periode' => 'Tidak ada periode aktif.'
+                    'periode' => 'Tidak ada periode aktif.',
                 ]);
             }
 
-            $exists = DB::table('tbl_indikator_periode')
+            $existing = DB::table('tbl_indikator_periode')
                 ->where('indikator_id', $indikatorId)
                 ->where('periode_id', $periode->id)
-                ->exists();
+                ->first();
 
-            if ($exists) {
-                return back()->with('warning', 'Indikator sudah aktif di periode ini.');
+            if ($existing) {
+                if ($existing->status === 'aktif') {
+                    DB::rollBack();
+                    return back()->with('warning', 'Indikator sudah aktif di periode ' . $periode->tahun . '.');
+                }
+
+                DB::table('tbl_indikator_periode')
+                    ->where('id', $existing->id)
+                    ->update([
+                        'status' => 'aktif',
+                        'updated_at' => now(),
+                    ]);
+            } else {
+                DB::table('tbl_indikator_periode')->insert([
+                    'indikator_id' => $indikatorId,
+                    'periode_id' => $periode->id,
+                    'status' => 'aktif',
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
             }
-
-            DB::table('tbl_indikator_periode')->insert([
-                'indikator_id' => $indikatorId,
-                'periode_id' => $periode->id,
-                'status' => 'aktif',
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
 
             DB::table('tbl_indikator')
                 ->where('id', $indikatorId)
@@ -48,8 +62,7 @@ class IndikatorPeriodeController extends Controller
 
             DB::commit();
 
-            return back()->with('success', 'Indikator berhasil diaktifkan pada periode aktif.');
-
+            return back()->with('success', 'Indikator berhasil diaktifkan pada periode ' . $periode->tahun . '.');
         } catch (\Throwable $e) {
             DB::rollBack();
             return back()->with('error', 'Gagal mengaktifkan indikator.');

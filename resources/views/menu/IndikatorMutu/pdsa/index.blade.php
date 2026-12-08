@@ -3,6 +3,62 @@
 @section('title', 'PDSA')
 @section('subtitle', 'Siklus perbaikan mutu melalui tahapan Plan-Do-Study-Action')
 
+@push('css')
+<style>
+    .btn-indigo {
+        background-color: #3730a3;
+        border-color: #3730a3;
+        color: #ffffff;
+    }
+    .btn-indigo:hover,
+    .btn-indigo:focus,
+    .btn-indigo:active {
+        background-color: #312e81;
+        border-color: #312e81;
+        color: #ffffff;
+    }
+
+    .badge-bukti-ada {
+        background-color: #dcfce7;
+        color: #166534;
+        border: 1px solid #86efac;
+        font-size: 0.74rem;
+        border-radius: 5px;
+        padding: 4px 8px;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        text-decoration: none;
+        font-weight: 600;
+        white-space: nowrap;
+        transition: background-color 0.15s ease;
+    }
+    .badge-bukti-ada:hover {
+        background-color: #bbf7d0;
+        color: #14532d;
+    }
+    .badge-bukti-belum {
+        background-color: #f1f5f9;
+        color: #64748b;
+        border: 1px solid #e2e8f0;
+        font-size: 0.74rem;
+        border-radius: 5px;
+        padding: 4px 8px;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        text-decoration: none;
+        font-weight: 600;
+        white-space: nowrap;
+        transition: background-color 0.15s ease;
+    }
+    .badge-bukti-belum:hover {
+        background-color: #e2e8f0;
+        color: #334155;
+    }
+</style>
+@endpush
+
 @section('content')
 @php
     $statusConfig = [
@@ -15,63 +71,161 @@
 @endphp
     <section class="section">
         {{-- Filter & Actions Section --}}
+        @php
+            $isKomiteMutu = Auth::user()->isKomiteMutu();
+            $activeTimeline = $filterTimeline ?? 'Tahun';
+            $activeMonths = $selectedMonths ?? range(1, 12);
+            $daftarBulanSingkat = [
+                1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr',
+                5 => 'Mei', 6 => 'Jun', 7 => 'Jul', 8 => 'Agu',
+                9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des',
+            ];
+            $customBulanLabel = 'Custom';
+            if ($activeTimeline === 'custom' && !empty($activeMonths)) {
+                $customBulanLabel = count($activeMonths) <= 2
+                    ? implode(', ', array_map(fn ($m) => $daftarBulanSingkat[$m] ?? $m, $activeMonths))
+                    : count($activeMonths) . ' Bln';
+            }
+            $unassignedCount = isset($unassignedItems) ? $unassignedItems->count() : 0;
+            $unassignedTidakTercapaiCount = isset($unassignedItems)
+                ? $unassignedItems->where('tercapai', false)->count()
+                : 0;
+        @endphp
         <div class="table-filter-section mb-4">
-            <div class="row align-items-end">
-                <div class="col">
-                    <form method="GET" class="row g-3 align-items-end">
-                        @if (in_array(Auth::user()->unit_id, [1, 2]))
-                            <div class="col-md-4">
-                                <label class="filter-label">Unit / Organisasi</label>
-                                <select name="unit_id" class="form-select" onchange="this.form.submit()">
-                                    <option value="">-- Semua Unit --</option>
-                                    @foreach ($units as $unit)
-                                        <option value="{{ $unit->id }}" {{ request('unit_id') == $unit->id ? 'selected' : '' }}>
-                                            {{ $unit->nama_unit }}
-                                        </option>
-                                    @endforeach
-                                </select>
-                            </div>
+            <form method="GET" id="pdsaFilterForm">
+                <input type="hidden" name="timeline" id="pdsaTimelineInput" value="{{ $activeTimeline }}">
+                <input type="hidden" name="months" id="pdsaMonthsInput" value="{{ $activeTimeline === 'custom' ? implode(',', $activeMonths) : '' }}">
 
-                            <div class="col-md-3">
-                                <label class="filter-label">Status Capaian</label>
-                                <select name="status_capaian" class="form-select" onchange="this.form.submit()">
-                                    <option value="">-- Semua Status Capaian --</option>
-                                    <option value="tercapai" {{ request('status_capaian') == 'tercapai' ? 'selected' : '' }}>Tercapai</option>
-                                    <option value="tidak_tercapai" {{ request('status_capaian') == 'tidak_tercapai' ? 'selected' : '' }}>Tidak Tercapai</option>
-                                </select>
-                            </div>
-                        @endif
-
+                <div class="row g-3 align-items-end">
+                    @if ($isKomiteMutu)
                         <div class="col-md-3">
-                            <label class="filter-label">Tahun</label>
-                            <select name="tahun" class="form-select" onchange="this.form.submit()">
-                                <option value="">-- Semua Tahun --</option>
-                                @foreach ($tahunList as $tahun)
-                                    <option value="{{ $tahun }}" {{ request('tahun') == $tahun ? 'selected' : '' }}>
-                                        {{ $tahun }}
+                            <label class="filter-label">Unit / Organisasi</label>
+                            <select name="unit_id" class="form-select" onchange="this.form.submit()">
+                                <option value="">-- Semua Unit --</option>
+                                @foreach ($units as $unit)
+                                    <option value="{{ $unit->id }}" {{ ($filterUnit ?? '') == $unit->id ? 'selected' : '' }}>
+                                        {{ $unit->nama_unit }}
                                     </option>
                                 @endforeach
                             </select>
                         </div>
-                    </form>
+
+                        <div class="col-md-2">
+                            <label class="filter-label">Status Capaian</label>
+                            <select name="status_capaian" class="form-select" onchange="this.form.submit()">
+                                <option value="">-- Semua --</option>
+                                <option value="tercapai" {{ ($filterStatusCapaian ?? '') == 'tercapai' ? 'selected' : '' }}>Tercapai</option>
+                                <option value="tidak_tercapai" {{ ($filterStatusCapaian ?? '') == 'tidak_tercapai' ? 'selected' : '' }}>Tidak Tercapai</option>
+                            </select>
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="filter-label">Status PDSA</label>
+                            <select name="status_pdsa" class="form-select" onchange="this.form.submit()">
+                                <option value="all" {{ ($filterStatusPdsa ?? '') === '' ? 'selected' : '' }}>-- Semua Status PDSA --</option>
+                                <option value="belum_ditugaskan" {{ ($filterStatusPdsa ?? '') === 'belum_ditugaskan' ? 'selected' : '' }}>Belum Ditugaskan</option>
+                                <option value="belum_selesai" {{ ($filterStatusPdsa ?? '') === 'belum_selesai' ? 'selected' : '' }}>Belum Selesai / Proses Unit</option>
+                                <option value="submitted" {{ ($filterStatusPdsa ?? '') === 'submitted' ? 'selected' : '' }}>Menunggu Review (Sudah Isi)</option>
+                                <option value="approved" {{ ($filterStatusPdsa ?? '') === 'approved' ? 'selected' : '' }}>Disetujui (ACC)</option>
+                            </select>
+                        </div>
+                    @endif
+
+                    <div class="col-md-2">
+                        <label class="filter-label">Bukti PDF</label>
+                        <select name="status_bukti" class="form-select" onchange="this.form.submit()">
+                            <option value="">-- Semua --</option>
+                            <option value="sudah" {{ ($filterStatusBukti ?? '') == 'sudah' ? 'selected' : '' }}>Sudah Unggah</option>
+                            <option value="belum" {{ ($filterStatusBukti ?? '') == 'belum' ? 'selected' : '' }}>Belum Unggah</option>
+                        </select>
+                    </div>
+
+                    <div class="col-md-2">
+                        <label class="filter-label">Tahun</label>
+                        <select name="tahun" class="form-select" onchange="this.form.submit()">
+                            <option value="all" {{ ($filterTahun ?? '') === '' ? 'selected' : '' }}>-- Semua Tahun --</option>
+                            @foreach ($tahunList as $tahun)
+                                <option value="{{ $tahun }}" {{ (string) ($filterTahun ?? '') === (string) $tahun ? 'selected' : '' }}>
+                                    {{ $tahun }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    {{-- Timeline Filter (Sama dengan Indikator Mutu: All | S1 | S2 | Q1..Q4 + Custom Bulan) --}}
+                    <div class="col-12">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-1">
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <span class="small fw-semibold text-muted me-1">Timeline:</span>
+                                <div class="btn-group btn-group-sm p-1 rounded border bg-white shadow-sm" role="group" aria-label="Filter Timeline PDSA">
+                                    @foreach (['Tahun' => 'All', 'S1' => 'S1', 'S2' => 'S2', 'Q1' => 'Q1', 'Q2' => 'Q2', 'Q3' => 'Q3', 'Q4' => 'Q4'] as $qKey => $qLabel)
+                                        <button type="button"
+                                            class="btn btn-sm {{ $activeTimeline === $qKey ? 'btn-primary active' : 'btn-light' }} js-pdsa-timeline"
+                                            data-timeline="{{ $qKey }}">
+                                            {{ $qLabel }}
+                                        </button>
+                                    @endforeach
+                                </div>
+
+                                <div class="dropdown">
+                                    <button class="btn btn-sm {{ $activeTimeline === 'custom' ? 'btn-primary text-white' : 'btn-light border' }} shadow-sm dropdown-toggle d-inline-flex align-items-center gap-1 px-2"
+                                        type="button" id="pdsaCustomBulanBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                                        <i class="bi bi-calendar3 {{ $activeTimeline === 'custom' ? 'text-white' : 'text-primary' }}"></i>
+                                        <span class="fw-semibold">{{ $customBulanLabel }}</span>
+                                    </button>
+                                    <div class="dropdown-menu p-3 shadow-lg border-0" aria-labelledby="pdsaCustomBulanBtn" style="min-width: 270px; font-size: 0.85rem; border-radius: 10px; z-index: 1050;">
+                                        <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
+                                            <span class="fw-bold text-dark"><i class="bi bi-calendar-check me-1 text-primary"></i>Pilih Bulan</span>
+                                            <div class="d-flex gap-2 align-items-center">
+                                                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none text-primary fw-semibold" id="pdsaSelectAllMonths">Semua</button>
+                                                <span class="text-muted">|</span>
+                                                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none text-danger fw-semibold" id="pdsaResetMonths">Reset</button>
+                                            </div>
+                                        </div>
+                                        <div class="row g-2 mb-3">
+                                            @foreach ($daftarBulanSingkat as $mNum => $mName)
+                                                <div class="col-4">
+                                                    <div class="form-check m-0 d-flex align-items-center">
+                                                        <input class="form-check-input pdsa-month-cb mt-0 me-1" type="checkbox"
+                                                            id="pdsaMonth_{{ $mNum }}" value="{{ $mNum }}"
+                                                            {{ $activeTimeline === 'custom' && in_array($mNum, $activeMonths, true) ? 'checked' : '' }}>
+                                                        <label class="form-check-label small fw-medium text-dark" for="pdsaMonth_{{ $mNum }}">{{ $mName }}</label>
+                                                    </div>
+                                                </div>
+                                            @endforeach
+                                        </div>
+                                        <button type="button" class="btn btn-primary btn-sm w-100" id="pdsaApplyCustomMonths">
+                                            Terapkan Bulan
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div id="table-legend-placeholder"></div>
+                        </div>
+                    </div>
                 </div>
-                <div class="col-auto pb-2">
-                    <div id="table-legend-placeholder"></div>
-                </div>
-            </div>
+            </form>
         </div>
 
-        @if (in_array(Auth::user()->unit_id, [1, 2]))
+        @if ($isKomiteMutu)
             <div class="card shadow-sm border-0">
                 <div class="card-body">
                     {{-- Integrated Actions for DataTable --}}
                     <div id="table-actions-content" class="d-none">
-                        <a href="{{ route('pdsa.export.pdf', ['unit_id' => request('unit_id'), 'tahun' => request('tahun')]) }}"
-                            class="btn btn-danger shadow-sm btn-sm">
-                            <i class="bi bi-file-earmark-pdf"></i> Download PDF
-                        </a>
+                        <div class="d-inline-flex align-items-center gap-2">
+                            <a href="{{ route('pdsa.export.pdf', ['unit_id' => $filterUnit ?? '', 'tahun' => $filterTahun ?? '']) }}"
+                                class="btn btn-danger shadow-sm btn-sm">
+                                <i class="bi bi-file-earmark-pdf"></i> Download PDF
+                            </a>
+                            @if ($unassignedCount > 0)
+                                <button type="button" class="btn btn-primary shadow-sm btn-sm"
+                                    data-bs-toggle="modal" data-bs-target="#assignAllPdsaModal">
+                                    <i class="bi bi-send-check me-1"></i> Tugaskan Semua ({{ $unassignedCount }})
+                                </button>
+                            @endif
+                        </div>
                     </div>
-                    
 
                     <table class="table table-striped" id="table1">
                             <thead>
@@ -84,11 +238,15 @@
                                     <th class="text-center">TARGET</th>
                                     <th class="text-center">NILAI</th>
                                     <th class="text-center">STATUS</th>
+                                    <th class="text-center">BUKTI PDF</th>
                                     <th class="text-center">AKSI</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @foreach ($data as $i => $row)
+                                    @php
+                                        $attCount = (int) ($row->attachment_count ?? 0);
+                                    @endphp
                                     <tr>
                                         <td class="text-center">{{ $i + 1 }}</td>
                                         <td>
@@ -176,6 +334,23 @@
                                         </td>
                                         <td class="text-center">
                                             @if ($row->pdsa_id === null)
+                                                <span class="text-muted small">-</span>
+                                            @elseif ($attCount > 0)
+                                                <a href="{{ route('pdsa.show', $row->pdsa_id) }}#dokumen-bukti"
+                                                   class="badge-bukti-ada"
+                                                   title="Unit sudah mengunggah {{ $attCount }} file bukti perbaikan (PDF)">
+                                                    <i class="bi bi-file-earmark-check-fill"></i> {{ $attCount }} PDF
+                                                </a>
+                                            @else
+                                                <a href="{{ route('pdsa.show', $row->pdsa_id) }}#dokumen-bukti"
+                                                   class="badge-bukti-belum"
+                                                   title="Unit belum mengunggah dokumen bukti perbaikan">
+                                                    <i class="bi bi-file-earmark-x"></i> Belum
+                                                </a>
+                                            @endif
+                                        </td>
+                                        <td class="text-center">
+                                            @if ($row->pdsa_id === null)
                                                 {{-- Mutu menugaskan PDSA via Modal --}}
                                                 <button type="button" 
                                                     class="btn btn-primary btn-sm btn-assign-trigger"
@@ -192,7 +367,7 @@
                                                 </button>
                                             @elseif ($row->status_pdsa === 'submitted')
                                                 {{-- Unit Sudah Mengisi -> Siap di-review Mutu --}}
-                                                <a href="{{ route('pdsa.show', $row->pdsa_id) }}" class="btn btn-primary btn-sm shadow-sm"
+                                                <a href="{{ route('pdsa.show', $row->pdsa_id) }}" class="btn btn-indigo btn-sm shadow-sm"
                                                     title="Periksa dan Review Form PDSA">
                                                     <i class="bi bi-clipboard-check me-1"></i> Review
                                                 </a>
@@ -221,7 +396,6 @@
                         </a>
                     </div>
 
-
                     <table class="table table-striped" id="table1">
                             <thead>
                                 <tr>
@@ -231,11 +405,20 @@
                                     <th class="text-center">QUARTER</th>
                                     <th class="text-center">BATAS WAKTU</th>
                                     <th class="text-center">STATUS</th>
+                                    <th class="text-center">BUKTI PDF</th>
                                     <th class="text-center">AKSI</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @forelse ($pdsaList as $ind)
+                                    @php
+                                        $unitAttCount = (int) ($ind->attachment_count ?? 0);
+                                        $unitBuktiUrl = $ind->status_pdsa === 'assigned'
+                                            ? route('pdsa.submit.form', $ind->id) . '#dokumen-bukti'
+                                            : ($ind->status_pdsa === 'approved'
+                                                ? route('pdsa.show', $ind->id) . '#dokumen-bukti'
+                                                : route('pdsa.edit', $ind->id) . '#dokumen-bukti');
+                                    @endphp
                                     <tr>
                                         <td class="text-center">{{ $loop->iteration }}</td>
                                         <td>
@@ -293,6 +476,18 @@
                                         </td>
 
                                         <td class="text-center">
+                                            @if ($unitAttCount > 0)
+                                                <a href="{{ $unitBuktiUrl }}" class="badge-bukti-ada" title="Lihat atau tambah dokumen bukti perbaikan">
+                                                    <i class="bi bi-file-earmark-check-fill"></i> {{ $unitAttCount }} PDF
+                                                </a>
+                                            @else
+                                                <a href="{{ $unitBuktiUrl }}" class="badge-bukti-belum" title="Klik untuk unggah dokumen bukti perbaikan">
+                                                    <i class="bi bi-file-earmark-x"></i> Belum
+                                                </a>
+                                            @endif
+                                        </td>
+
+                                        <td class="text-center">
                                             @if ($ind->status_pdsa === 'assigned')
                                                 <a href="{{ route('pdsa.submit.form', $ind->id) }}" class="btn btn-sm btn-primary" title="Isi Form PDSA">
                                                     <i class="bi bi-pencil me-1"></i> Isi
@@ -310,7 +505,7 @@
                                     </tr>
                                 @empty
                                     <tr>
-                                        <td colspan="7" class="text-center text-muted">
+                                        <td colspan="8" class="text-center text-muted">
                                             Tidak ada data PDSA.
                                         </td>
                                     </tr>
@@ -323,7 +518,7 @@
         @endif
 
         {{-- Modal Tugaskan PDSA (Tim Mutu) --}}
-        @if (in_array(Auth::user()->unit_id, [1, 2]))
+        @if ($isKomiteMutu)
             <div class="modal fade" id="assignPdsaModal" tabindex="-1" aria-labelledby="assignPdsaModalLabel" aria-hidden="true">
                 <div class="modal-dialog modal-dialog-centered">
                     <div class="modal-content border-0 shadow">
@@ -397,6 +592,88 @@
                     </div>
                 </div>
             </div>
+
+            {{-- Modal Tugaskan Semua PDSA (Bulk Assign) --}}
+            @if ($unassignedCount > 0)
+                <div class="modal fade" id="assignAllPdsaModal" tabindex="-1" aria-labelledby="assignAllPdsaModalLabel" aria-hidden="true">
+                    <div class="modal-dialog modal-dialog-centered">
+                        <div class="modal-content border-0 shadow">
+                            <div class="modal-header py-3" style="background-color: #00796b !important;">
+                                <h5 class="modal-title text-white" id="assignAllPdsaModalLabel" style="color: #ffffff !important;">
+                                    <i class="bi bi-send-check me-2 text-white"></i><span class="text-white">Tugaskan Semua PDSA</span>
+                                </h5>
+                                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close" style="filter: brightness(0) invert(1);"></button>
+                            </div>
+                            <form action="{{ route('pdsa.assign.all') }}" method="POST" id="assignAllPdsaForm">
+                                @csrf
+                                <input type="hidden" name="items_json" value='@json($unassignedItems)'>
+
+                                <div class="modal-body">
+                                    <div class="alert alert-light border mb-3">
+                                        <div class="fw-semibold text-dark mb-1">
+                                            Ringkasan Penugasan Massal
+                                        </div>
+                                        <div class="small text-muted">
+                                            Terdapat <strong class="text-dark">{{ $unassignedCount }} indikator</strong> belum ditugaskan sesuai filter aktif
+                                            (<strong class="text-danger">{{ $unassignedTidakTercapaiCount }} tidak tercapai</strong>,
+                                            <strong class="text-success">{{ $unassignedCount - $unassignedTidakTercapaiCount }} tercapai</strong>).
+                                        </div>
+                                    </div>
+
+                                    @if ($unassignedTidakTercapaiCount > 0 && $unassignedTidakTercapaiCount < $unassignedCount)
+                                        <div class="mb-3">
+                                            <label class="form-label fw-semibold small text-secondary">Cakupan Penugasan</label>
+                                            <div class="form-check">
+                                                <input class="form-check-input" type="radio" name="assign_scope" id="scopeAll" value="all" checked>
+                                                <label class="form-check-label small" for="scopeAll">
+                                                    Semua yang tampil belum ditugaskan ({{ $unassignedCount }} indikator)
+                                                </label>
+                                            </div>
+                                            <div class="form-check">
+                                                <input class="form-check-input" type="radio" name="assign_scope" id="scopeTidakTercapai" value="tidak_tercapai">
+                                                <label class="form-check-label small" for="scopeTidakTercapai">
+                                                    Hanya yang Tidak Tercapai ({{ $unassignedTidakTercapaiCount }} indikator)
+                                                </label>
+                                            </div>
+                                        </div>
+                                    @else
+                                        <input type="hidden" name="assign_scope" value="all">
+                                    @endif
+
+                                    <div class="card bg-light border-0 mb-3">
+                                        <div class="card-body p-3">
+                                            <div class="form-check form-switch mb-0">
+                                                <input class="form-check-input" type="checkbox" id="toggleBulkDeadline" role="switch">
+                                                <label class="form-check-label fw-semibold" for="toggleBulkDeadline">
+                                                    Tentukan Batas Waktu Pengisian (Deadline)
+                                                </label>
+                                            </div>
+                                            <div id="bulkDeadlineContainer" class="mt-3 d-none">
+                                                <label class="form-label small fw-semibold text-secondary">Tanggal Batas Waktu:</label>
+                                                <input type="date" name="deadline" id="bulkDeadlineInput" class="form-control" min="{{ date('Y-m-d') }}" disabled>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="mb-2">
+                                        <label class="form-label fw-semibold">
+                                            Catatan / Arahan Mutu <span class="text-muted fw-normal">(Opsional)</span>
+                                        </label>
+                                        <textarea name="catatan_mutu" class="form-control" rows="3" placeholder="Arahan umum untuk seluruh unit yang ditugaskan..."></textarea>
+                                    </div>
+                                </div>
+
+                                <div class="modal-footer bg-light">
+                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                                    <button type="submit" class="btn btn-primary">
+                                        <i class="bi bi-send-check me-1"></i> Tugaskan Semua Sekarang
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            @endif
         @endif
 
     </section>
@@ -405,6 +682,72 @@
 @push('js')
 <script>
     document.addEventListener('DOMContentLoaded', function () {
+        // Timeline filter buttons & Custom Bulan dropdown
+        const filterForm = document.getElementById('pdsaFilterForm');
+        const timelineInput = document.getElementById('pdsaTimelineInput');
+        const monthsInput = document.getElementById('pdsaMonthsInput');
+
+        document.querySelectorAll('.js-pdsa-timeline').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                if (!filterForm || !timelineInput) return;
+                timelineInput.value = btn.getAttribute('data-timeline') || 'Tahun';
+                if (monthsInput) monthsInput.value = '';
+                filterForm.submit();
+            });
+        });
+
+        const btnSelectAll = document.getElementById('pdsaSelectAllMonths');
+        const btnReset = document.getElementById('pdsaResetMonths');
+        const btnApply = document.getElementById('pdsaApplyCustomMonths');
+        if (btnSelectAll) {
+            btnSelectAll.addEventListener('click', function () {
+                document.querySelectorAll('.pdsa-month-cb').forEach(cb => cb.checked = true);
+            });
+        }
+        if (btnReset) {
+            btnReset.addEventListener('click', function () {
+                document.querySelectorAll('.pdsa-month-cb').forEach(cb => cb.checked = false);
+            });
+        }
+        if (btnApply) {
+            btnApply.addEventListener('click', function () {
+                const picked = Array.from(document.querySelectorAll('.pdsa-month-cb:checked')).map(cb => cb.value);
+                if (!picked.length || picked.length === 12) {
+                    timelineInput.value = 'Tahun';
+                    monthsInput.value = '';
+                } else {
+                    timelineInput.value = 'custom';
+                    monthsInput.value = picked.join(',');
+                }
+                filterForm.submit();
+            });
+        }
+
+        // Bulk deadline toggle
+        const toggleBulk = document.getElementById('toggleBulkDeadline');
+        const bulkContainer = document.getElementById('bulkDeadlineContainer');
+        const bulkInput = document.getElementById('bulkDeadlineInput');
+        if (toggleBulk && bulkContainer && bulkInput) {
+            toggleBulk.addEventListener('change', function () {
+                if (this.checked) {
+                    bulkContainer.classList.remove('d-none');
+                    bulkInput.disabled = false;
+                    if (!bulkInput.value) {
+                        const target = new Date();
+                        target.setDate(target.getDate() + 7);
+                        const y = target.getFullYear();
+                        const m = String(target.getMonth() + 1).padStart(2, '0');
+                        const d = String(target.getDate()).padStart(2, '0');
+                        bulkInput.value = `${y}-${m}-${d}`;
+                    }
+                } else {
+                    bulkContainer.classList.add('d-none');
+                    bulkInput.disabled = true;
+                    bulkInput.value = '';
+                }
+            });
+        }
+
         const assignModal = document.getElementById('assignPdsaModal');
         if (assignModal) {
             assignModal.addEventListener('show.bs.modal', function (event) {

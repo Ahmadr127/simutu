@@ -10,6 +10,17 @@ use App\Http\Controllers\ManajemenRoleController;
 use App\Http\Controllers\ManajemenUnitController;
 use App\Http\Controllers\ManajemenUserController;
 use App\Http\Controllers\PDSAController;
+use App\Http\Controllers\Budaya\BudayaKeselamatanController;
+use App\Http\Controllers\Ikp\IkpAnalitikController;
+use App\Http\Controllers\Ikp\IkpController;
+use App\Http\Controllers\Ikp\IkpExportController;
+use App\Http\Controllers\Ikp\IkpLookupController;
+use App\Http\Controllers\ManajemenRisiko\AuditSpiController;
+use App\Http\Controllers\ManajemenRisiko\MasterRiskRegisterController;
+use App\Http\Controllers\ManajemenRisiko\PelaporanEksternalController;
+use App\Http\Controllers\ManajemenRisiko\RiskProposalController;
+use App\Http\Controllers\ManajemenRisiko\RiskRegisterController;
+use App\Http\Controllers\ManajemenRisiko\SpiReportController;
 
 use App\Http\Controllers\IndikatorMutu\KamusIndikatorController;
 use App\Http\Controllers\IndikatorMutu\MasterIndikatorController;
@@ -57,7 +68,13 @@ Route::get('/unauthorized', function () {
 Route::middleware('auth')->group(function () {
 
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
-    ;
+    Route::get('/dashboard/indikator-mutu', [DashboardController::class, 'indikatorMutu'])->name('dashboard.indikator-mutu');
+    Route::get('/dashboard/overview-mutu', [DashboardController::class, 'overviewMutuData'])->name('dashboard.overview-mutu');
+    Route::get('/dashboard/kpi-stats', [DashboardController::class, 'getKpiStats'])->name('dashboard.kpi-stats');
+    Route::get('/dashboard/ikp', [DashboardController::class, 'ikp'])->name('dashboard.ikp');
+    Route::get('/dashboard/overview-ikp', [DashboardController::class, 'overviewIkpData'])->name('dashboard.overview-ikp');
+    Route::get('/dashboard/manajemen-risiko', [DashboardController::class, 'manajemenRisiko'])->name('dashboard.manajemen-risiko');
+    Route::get('/dashboard/budaya-keselamatan', [DashboardController::class, 'budayaKeselamatan'])->name('dashboard.budaya-keselamatan');
 
     Route::get('/chart', function () {
         return view('admin.chart');
@@ -134,7 +151,10 @@ Route::middleware('auth')->group(function () {
         ->middleware('check.role:pdsa');
     Route::get('/pdsa/export-pdf', [ExportPdfController::class, 'exportPdsa'])
         ->name('pdsa.export.pdf');
+    Route::get('/pdsa/attachment/{id}', [PDSAController::class, 'viewAttachment'])
+        ->name('pdsa.attachment.view');
     Route::post('/pdsa/assign', [PDSAController::class, 'assign'])->name('pdsa.assign');
+    Route::post('/pdsa/assign-all', [PDSAController::class, 'assignAll'])->name('pdsa.assign.all');
     Route::get('/pdsa/{id}', [PDSAController::class, 'show'])
         ->name('pdsa.show')
         ->middleware('check.role:pdsa');
@@ -149,6 +169,115 @@ Route::middleware('auth')->group(function () {
     Route::post('/pdsa/{id}/approve', [PDSAController::class, 'approve'])
         ->name('pdsa.approve')
         ->middleware('check.role:pdsa');
+
+    // IKP (Insiden Keselamatan Pasien)
+    Route::prefix('ikp')->name('ikp.')->middleware('check.role:ikp')->group(function () {
+        Route::get('/master/{master}/anak', [IkpLookupController::class, 'anak'])->name('master.anak');
+        Route::get('/icd10', [IkpLookupController::class, 'icd10'])->name('icd10');
+        Route::post('/autosave', [IkpController::class, 'saveAutosave'])->name('autosave.save');
+        Route::delete('/autosave', [IkpController::class, 'clearAutosave'])->name('autosave.clear');
+
+        Route::get('/', [IkpController::class, 'index'])->name('index');
+        Route::get('/analitik', [IkpAnalitikController::class, 'index'])->name('analitik');
+        Route::get('/analitik/data', [IkpAnalitikController::class, 'data'])->name('analitik.data');
+        Route::get('/create', [IkpController::class, 'create'])->name('create');
+        Route::post('/', [IkpController::class, 'store'])->name('store');
+        Route::get('/{ikp}', [IkpController::class, 'show'])->whereNumber('ikp')->name('show');
+        Route::get('/{ikp}/edit', [IkpController::class, 'edit'])->whereNumber('ikp')->name('edit');
+        Route::put('/{ikp}', [IkpController::class, 'update'])->whereNumber('ikp')->name('update');
+        Route::delete('/{ikp}', [IkpController::class, 'destroy'])->whereNumber('ikp')->name('destroy');
+        Route::get('/{ikp}/pdf', [IkpExportController::class, 'pdf'])->whereNumber('ikp')->name('pdf');
+
+        // Tab 4 (Rekomendasi & SKP), Tab 5 (Just Culture), Tab 6 (Bukti Tindak Lanjut & Alur Penugasan)
+        Route::post('/{ikp}/rekomendasi', [IkpController::class, 'saveRekomendasi'])->whereNumber('ikp')->name('rekomendasi.save');
+        Route::post('/{ikp}/just-culture', [IkpController::class, 'saveJustCulture'])->whereNumber('ikp')->name('just-culture.save');
+        Route::get('/{ikp}/just-culture/pdf', [IkpExportController::class, 'justCulturePdf'])->whereNumber('ikp')->name('just-culture.pdf');
+        Route::post('/{ikp}/tugaskan', [IkpController::class, 'tugaskanUnit'])->whereNumber('ikp')->name('tugaskan');
+        Route::post('/{ikp}/selesai', [IkpController::class, 'tandaiSelesai'])->whereNumber('ikp')->name('selesai');
+        Route::post('/{ikp}/attachments', [IkpController::class, 'uploadAttachments'])->whereNumber('ikp')->name('attachments.upload');
+        Route::get('/attachment/{attachment}', [IkpController::class, 'viewAttachment'])->whereNumber('attachment')->name('attachment.view');
+        Route::post('/attachment/{attachment}/replace', [IkpController::class, 'replaceAttachment'])->whereNumber('attachment')->name('attachment.replace');
+        Route::delete('/attachment/{attachment}', [IkpController::class, 'destroyAttachment'])->whereNumber('attachment')->name('attachment.destroy');
+    });
+
+    // Budaya Keselamatan Pasien
+    Route::prefix('budaya-keselamatan')->name('budaya-keselamatan.')->middleware('check.role:budaya_keselamatan')->group(function () {
+        Route::get('/', [BudayaKeselamatanController::class, 'index'])->name('index');
+        Route::get('/data', [BudayaKeselamatanController::class, 'data'])->name('data');
+        Route::get('/create', [BudayaKeselamatanController::class, 'create'])->name('create');
+        Route::post('/', [BudayaKeselamatanController::class, 'store'])->name('store');
+        Route::get('/{survei}/edit', [BudayaKeselamatanController::class, 'edit'])->whereNumber('survei')->name('edit');
+        Route::put('/{survei}', [BudayaKeselamatanController::class, 'update'])->whereNumber('survei')->name('update');
+        Route::delete('/{survei}', [BudayaKeselamatanController::class, 'destroy'])->whereNumber('survei')->name('destroy');
+        Route::match(['get', 'post'], '/export-pdf', [BudayaKeselamatanController::class, 'exportPdf'])->name('export.pdf');
+
+        // Master Sub-Indikator Budaya Keselamatan (khusus Admin / Tim Mutu)
+        Route::post('/sub-indikator', [BudayaKeselamatanController::class, 'storeSubIndikator'])->name('sub-indikator.store');
+        Route::put('/sub-indikator/{subIndikator}', [BudayaKeselamatanController::class, 'updateSubIndikator'])->whereNumber('subIndikator')->name('sub-indikator.update');
+        Route::patch('/sub-indikator/{subIndikator}/toggle', [BudayaKeselamatanController::class, 'toggleSubIndikator'])->whereNumber('subIndikator')->name('sub-indikator.toggle');
+    });
+
+    // Master Risk Register (Hak Akses Terpisah: master_risk_register)
+    Route::prefix('manajemen-risiko/master')->name('manajemen-risiko.master.')->middleware('check.role:master_risk_register')->group(function () {
+        Route::get('/', [MasterRiskRegisterController::class, 'index'])->name('index');
+        Route::post('/', [MasterRiskRegisterController::class, 'store'])->name('store');
+        Route::put('/{riskRegister}', [MasterRiskRegisterController::class, 'update'])->whereNumber('riskRegister')->name('update');
+        Route::patch('/{riskRegister}/toggle-status', [MasterRiskRegisterController::class, 'toggleStatus'])->whereNumber('riskRegister')->name('toggle-status');
+        Route::delete('/{riskRegister}', [MasterRiskRegisterController::class, 'destroy'])->whereNumber('riskRegister')->name('destroy');
+    });
+
+    // Manajemen Risiko (Risk Register, Pemantauan Bulanan, & Usulan Risk Register)
+    Route::prefix('manajemen-risiko')->name('manajemen-risiko.')->middleware('check.role:manajemen_risiko')->group(function () {
+        Route::get('/', [RiskRegisterController::class, 'index'])->name('index');
+        Route::post('/register', [RiskRegisterController::class, 'store'])->name('register.store');
+        Route::put('/register/{riskRegister}', [RiskRegisterController::class, 'update'])->whereNumber('riskRegister')->name('register.update');
+        Route::delete('/register/{riskRegister}', [RiskRegisterController::class, 'destroy'])->whereNumber('riskRegister')->name('register.destroy');
+        Route::post('/register/{riskRegister}/toggle-status', [RiskRegisterController::class, 'quickToggleStatus'])->whereNumber('riskRegister')->name('register.toggle-status');
+        Route::get('/register/{riskRegister}/pemantauan', [RiskRegisterController::class, 'showMonitoring'])->whereNumber('riskRegister')->name('register.monitoring.show');
+        Route::post('/register/{riskRegister}/monitoring', [RiskRegisterController::class, 'saveMonitoring'])->whereNumber('riskRegister')->name('register.monitoring.save');
+        Route::get('/attachment/{attachment}', [RiskRegisterController::class, 'viewAttachment'])->whereNumber('attachment')->name('attachment.view');
+        Route::delete('/attachment/{attachment}', [RiskRegisterController::class, 'destroyAttachment'])->whereNumber('attachment')->name('attachment.destroy');
+        Route::get('/export-pdf', [RiskRegisterController::class, 'exportPdf'])->name('export.pdf');
+
+        // Usulan Risk Register
+        Route::post('/usulan', [RiskProposalController::class, 'store'])->name('usulan.store');
+        Route::put('/usulan/{proposal}', [RiskProposalController::class, 'update'])->whereNumber('proposal')->name('usulan.update');
+        Route::patch('/usulan/{proposal}/status', [RiskProposalController::class, 'updateStatus'])->whereNumber('proposal')->name('usulan.status');
+        Route::get('/usulan/{proposal}/file', [RiskProposalController::class, 'viewFile'])->whereNumber('proposal')->name('usulan.file');
+        Route::delete('/usulan/{proposal}', [RiskProposalController::class, 'destroy'])->whereNumber('proposal')->name('usulan.destroy');
+        Route::get('/usulan/export-pdf', [RiskProposalController::class, 'exportPdf'])->name('usulan.export.pdf');
+    });
+
+    // Laporan Lengkap Audit SPI (Rahasia — Isolasi Ketat 403 di Controller: hanya SPI, Direktur, Admin)
+    Route::prefix('audit-spi/laporan-lengkap')->name('audit-spi.reports.')->group(function () {
+        Route::get('/', [SpiReportController::class, 'index'])->name('index');
+        Route::post('/', [SpiReportController::class, 'store'])->name('store');
+        Route::get('/{report}/file', [SpiReportController::class, 'viewFile'])->whereNumber('report')->name('file');
+        Route::delete('/{report}', [SpiReportController::class, 'destroy'])->whereNumber('report')->name('destroy');
+    });
+
+    // Audit SPI (Periode Triwulan Q1-Q4 — Isolasi Ketat Unit)
+    Route::prefix('audit-spi')->name('audit-spi.')->middleware('check.role:audit_spi')->group(function () {
+        Route::get('/', [AuditSpiController::class, 'index'])->name('index');
+        Route::post('/', [AuditSpiController::class, 'store'])->name('store');
+        Route::put('/{audit}', [AuditSpiController::class, 'update'])->whereNumber('audit')->name('update');
+        Route::delete('/{audit}', [AuditSpiController::class, 'destroy'])->whereNumber('audit')->name('destroy');
+        Route::post('/{audit}/upload', [AuditSpiController::class, 'uploadBukti'])->whereNumber('audit')->name('upload');
+        Route::post('/{audit}/verify', [AuditSpiController::class, 'verify'])->whereNumber('audit')->name('verify');
+        Route::get('/attachment/{attachment}', [AuditSpiController::class, 'viewAttachment'])->whereNumber('attachment')->name('attachment.view');
+        Route::post('/attachment/{attachment}/replace', [AuditSpiController::class, 'replaceAttachment'])->whereNumber('attachment')->name('attachment.replace');
+        Route::delete('/attachment/{attachment}', [AuditSpiController::class, 'destroyAttachment'])->whereNumber('attachment')->name('attachment.destroy');
+        Route::get('/export-pdf', [AuditSpiController::class, 'exportPdf'])->name('export.pdf');
+    });
+
+    // Pelaporan Eksternal (12 Laporan Wajib Bulanan)
+    Route::prefix('pelaporan-eksternal')->name('pelaporan-eksternal.')->middleware('check.role:pelaporan_eksternal')->group(function () {
+        Route::get('/', [PelaporanEksternalController::class, 'index'])->name('index');
+        Route::get('/export-pdf', [PelaporanEksternalController::class, 'exportPdf'])->name('export.pdf');
+        Route::post('/{master}', [PelaporanEksternalController::class, 'storeOrUpdate'])->whereNumber('master')->name('save');
+        Route::get('/log/{log}/file', [PelaporanEksternalController::class, 'viewFile'])->whereNumber('log')->name('file');
+        Route::delete('/log/{log}', [PelaporanEksternalController::class, 'destroy'])->whereNumber('log')->name('destroy');
+    });
 
     // SPM (Standar Pelayanan Minimal)
     Route::resource('master-spm', MasterSpmController::class)
@@ -175,17 +304,28 @@ Route::middleware('auth')->group(function () {
     Route::get('/periode-mutu', [PeriodeController::class, 'index'])
         ->name('periode-mutu.index')->middleware('check.role:periode_mutu');
     Route::get('/periode-mutu/create', [PeriodeController::class, 'create'])
-        ->name('periode-mutu.create');
+        ->name('periode-mutu.create')->middleware('check.role:periode_mutu');
     Route::post('/periode-mutu', [PeriodeController::class, 'store'])
-        ->name('periode-mutu.store');
+        ->name('periode-mutu.store')->middleware('check.role:periode_mutu');
     Route::patch('/periode-mutu/{id}/aktif', [PeriodeController::class, 'setAktif'])
-        ->name('periode-mutu.aktif');
-    Route::get('/periode-mutu/{id}/edit', [PeriodeController::class, 'edit'])->name('periode-mutu.edit');
-    Route::patch('/periode-mutu/{id}', [PeriodeController::class, 'update'])->name('periode-mutu.update');
-    Route::delete('/periode-mutu/{id}', [PeriodeController::class, 'destroy'])->name('periode-mutu.destroy');
+        ->name('periode-mutu.aktif')->middleware('check.role:periode_mutu');
+    Route::get('/periode-mutu/{id}/edit', [PeriodeController::class, 'edit'])
+        ->name('periode-mutu.edit')->middleware('check.role:periode_mutu');
+    Route::patch('/periode-mutu/{id}', [PeriodeController::class, 'update'])
+        ->name('periode-mutu.update')->middleware('check.role:periode_mutu');
+    Route::delete('/periode-mutu/{id}', [PeriodeController::class, 'destroy'])
+        ->name('periode-mutu.destroy')->middleware('check.role:periode_mutu');
+    Route::get('/periode-mutu/{id}/kelola-indikator', [PeriodeController::class, 'kelolaIndikator'])
+        ->name('periode-mutu.kelola-indikator')->middleware('check.role:periode_mutu');
+    Route::post('/periode-mutu/{id}/kelola-indikator', [PeriodeController::class, 'syncIndikator'])
+        ->name('periode-mutu.sync-indikator')->middleware('check.role:periode_mutu');
+    Route::post('/periode-mutu/{id}/salin-indikator', [PeriodeController::class, 'copyFromPeriode'])
+        ->name('periode-mutu.copy-indikator')->middleware('check.role:periode_mutu');
 
     Route::post('/export/pdf/chart', [ExportPdfController::class, 'exportChart'])
         ->name('export.pdf.chart');
+    Route::post('/export/pdf/capaian-table', [ExportPdfController::class, 'exportCapaianTable'])
+        ->name('export.pdf.capaian-table');
 
 
     Route::get('/laporan-analis/kalender', [LaporanAnalisController::class, 'getKalenderIndikator'])->name('laporan-analis.kalender');

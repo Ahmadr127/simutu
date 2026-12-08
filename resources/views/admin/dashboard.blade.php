@@ -1,12 +1,42 @@
 @extends('layouts.app')
 
 {{-- Bagian Title Halaman --}}
-@section('title', 'Dashboard')
+@section('title', in_array($roleId, [1, 2]) ? 'Dashboard Indikator Mutu' : 'Dashboard')
 @section('subtitle', 'Ringkasan capaian indikator mutu rumah sakit')
 
 {{-- Bagian Konten Utama --}}
 @section('content')
     <div class="page-content">
+        @if (in_array($roleId, [1, 2]))
+            <style>
+                .dash-back-link {
+                    display: inline-flex;
+                    align-items: center;
+                    gap: 6px;
+                    padding: 6px 14px;
+                    background-color: #ffffff;
+                    border: 1px solid #e2e8f0;
+                    border-radius: 8px;
+                    color: #334155;
+                    font-size: 0.82rem;
+                    font-weight: 600;
+                    text-decoration: none;
+                    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+                    transition: all 0.18s ease;
+                }
+                .dash-back-link:hover {
+                    border-color: #007774;
+                    color: #007774;
+                    background-color: #f0fdfa;
+                }
+            </style>
+            <div class="mb-3">
+                <a href="{{ route('dashboard') }}" class="dash-back-link">
+                    <i class="bi bi-arrow-left"></i>
+                    <span>Kembali ke Ringkasan 4 Pilar</span>
+                </a>
+            </div>
+        @endif
         <section class="row">
             <div class="col-12 col-lg-12">
                 {{-- ===== CHART UNIFIED ===== --}}
@@ -30,7 +60,7 @@
         <div class="modal-dialog modal-dialog-centered modal-lg">
             <div class="modal-content">
                 <div class="modal-header bg-primary">
-                    <h5 class="text-white">Daftar Indikator Sudah Terisi</h5>
+                    <h5 class="text-white mb-0" id="modalSudahIsiTitle">Daftar Indikator Sudah Terisi ({{ $periodLabel ?? '' }})</h5>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body p-0" style="max-height: 500px; overflow-y: auto;">
@@ -42,8 +72,8 @@
                                 <th>Progress</th>
                             </tr>
                         </thead>
-                        <tbody>
-                            @foreach ($unitsSudah as $unit)
+                        <tbody id="modalSudahIsiTbody">
+                            @forelse ($unitsSudah as $unit)
                                 <tr>
                                     <td class="fw-bold text-primary">{{ $unit->nama_unit }}</td>
                                     <td>
@@ -59,7 +89,11 @@
                                         </div>
                                     </td>
                                 </tr>
-                            @endforeach
+                            @empty
+                                <tr>
+                                    <td colspan="3" class="text-center text-muted py-4">Belum ada indikator yang terisi pada periode ini.</td>
+                                </tr>
+                            @endforelse
                         </tbody>
                     </table>
                 </div>
@@ -71,7 +105,7 @@
         <div class="modal-dialog modal-dialog-centered modal-lg">
             <div class="modal-content">
                 <div class="modal-header bg-danger">
-                    <h5 class="text-white">Daftar Indikator Belum Terisi</h5>
+                    <h5 class="text-white mb-0" id="modalBelumIsiTitle">Daftar Indikator Belum Terisi ({{ $periodLabel ?? '' }})</h5>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body p-0" style="max-height: 500px; overflow-y: auto;">
@@ -83,7 +117,7 @@
                                 <th>Progress</th>
                             </tr>
                         </thead>
-                        <tbody>
+                        <tbody id="modalBelumIsiTbody">
                             @foreach ($unitsBelum as $unit)
                                 <tr>
                                     <td class="fw-bold text-danger">{{ $unit->nama_unit }}</td>

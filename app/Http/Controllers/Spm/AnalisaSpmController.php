@@ -53,10 +53,19 @@ class AnalisaSpmController extends Controller
             $tahun = (int)$request->tahun;
         }
 
+        $isAdminMutu = $user->isKomiteMutu() || in_array($roleId, [1, 2]);
         $unitIdFilter = $request->unit_id ?? ($filters['unit_id'] ?? null);
-        if (in_array($roleId, [1, 2])) {
+        if ($isAdminMutu) {
             if ($request->has('unit_id')) {
-                $unitIdFilter = $request->unit_id;
+                $unitIdFilter = $request->unit_id ?: null;
+            }
+        } elseif ($user->hasMultipleUnits()) {
+            if ($request->has('unit_id')) {
+                $unitIdFilter = ($request->unit_id && $user->hasUnit((int) $request->unit_id))
+                    ? (int) $request->unit_id
+                    : null;
+            } elseif ($unitIdFilter && !$user->hasUnit((int) $unitIdFilter)) {
+                $unitIdFilter = null;
             }
         } else {
             $unitIdFilter = $user->unit_id;
@@ -87,6 +96,8 @@ class AnalisaSpmController extends Controller
             
         if ($unitIdFilter) {
             $spmsQuery->where('tbl_spm.unit_id', $unitIdFilter);
+        } elseif (!$isAdminMutu) {
+            $spmsQuery->whereIn('tbl_spm.unit_id', $user->unitIds());
         }
         $spms = $spmsQuery->get();
 
@@ -113,8 +124,14 @@ class AnalisaSpmController extends Controller
         }
 
         $units = [];
-        if (in_array($roleId, [1, 2])) {
+        if ($isAdminMutu) {
             $units = DB::table('tbl_unit')->where('status_unit', 'aktif')->orderBy('nama_unit')->get();
+        } elseif ($user->hasMultipleUnits()) {
+            $units = DB::table('tbl_unit')
+                ->where('status_unit', 'aktif')
+                ->whereIn('id', $user->unitIds())
+                ->orderBy('nama_unit')
+                ->get();
         }
 
         return view('menu.spm.analisa-spm.index', [
@@ -141,9 +158,16 @@ class AnalisaSpmController extends Controller
 
         $tanggalAnalisa = Carbon::createFromDate($tahun, $bulan, 1);
 
-        $unitId = (in_array($user->unit_id, [1, 2])) 
-            ? ($request->unit_id ?? $user->unit_id) 
-            : $user->unit_id;
+        $spmOwnerUnitId = DB::table('tbl_spm')->where('id', $request->spm_id)->value('unit_id');
+        if ($user->isKomiteMutu()) {
+            $unitId = $request->unit_id ?? $spmOwnerUnitId ?? $user->unit_id;
+        } else {
+            $candidateUnitId = (int) ($request->unit_id ?: ($spmOwnerUnitId ?: $user->unit_id));
+            if (!$user->hasUnit($candidateUnitId)) {
+                return response()->json(['success' => false, 'message' => 'Akses unit ditolak.'], 403);
+            }
+            $unitId = $candidateUnitId;
+        }
 
         SpmHasilAnalisa::updateOrCreate(
             [

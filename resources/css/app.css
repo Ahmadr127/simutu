@@ -1138,8 +1138,9 @@ html {
   fill: #fff;
   color: #fff;
 }
+.sidebar-wrapper .menu .sidebar-item.has-sub.active > .sidebar-link:after,
 .sidebar-wrapper .menu .sidebar-item.active .sidebar-link.has-sub:after {
-  content: url('data:image/svg+xml;charset=utf-8,<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-chevron-down"><path stroke="%23fff" stroke-width="1" d="M6 9l6 6 6-6"/></svg>');
+  content: url('data:image/svg+xml;charset=utf-8,<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-chevron-down"><path stroke="%23fff" stroke-width="1.5" d="M6 9l6 6 6-6"/></svg>');
 }
 .sidebar-wrapper .menu .submenu {
   list-style: none;
@@ -1476,9 +1477,24 @@ html {
   color: #495057;
   font-size: 0.8rem;
 }
-.bi {
+svg.bi {
   width: 1rem;
   height: 1rem;
+}
+.d-flex > i.bi,
+.d-inline-flex > i.bi,
+.alert i.bi {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.d-flex > i.bi::before,
+.d-inline-flex > i.bi::before,
+.alert i.bi::before {
+  vertical-align: 0;
+  line-height: 1;
 }
 .bi.bi-middle:before {
   vertical-align: middle;
@@ -1918,4 +1934,174 @@ a {
   height: 30px;
   display: inline-block;
   line-height: 30px;
+}
+
+/* ============================================================
+   GLOBAL DROPDOWN & SELECT HOVER THEME (RS AZRA TEAL #007774)
+   ============================================================ */
+.dropdown-item:hover,
+.dropdown-item:focus {
+  background-color: #e6f4f3 !important;
+  color: #007774 !important;
+}
+.dropdown-item.active,
+.dropdown-item:active {
+  background-color: #007774 !important;
+  color: #ffffff !important;
+}
+
+.form-select:focus {
+  border-color: #007774;
+  box-shadow: 0 0 0 0.18rem rgba(0, 119, 116, 0.16);
+}
+
+/* Progressive enhancement: custom styling popup <select> di Chrome/Edge modern
+   tanpa library JS tambahan (aman 100% untuk AJAX dependent dropdown & onchange) */
+@supports (appearance: base-select) {
+  select.form-select,
+  select.form-select::picker(select) {
+    appearance: base-select;
+  }
+
+  select.form-select {
+    align-items: center;
+  }
+
+  /* Bootstrap .form-select sudah memiliki panah chevron via background-image */
+  select.form-select::picker-icon {
+    display: none;
+  }
+
+  select.form-select::picker(select) {
+    background-color: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    box-shadow: 0 10px 26px rgba(15, 23, 42, 0.12);
+    padding: 4px;
+    /* Default selalu di bawah; naik ke atas hanya bila diberi class .picker-flip-up oleh JS */
+    top: anchor(bottom);
+    bottom: auto;
+    left: anchor(left);
+    position-try-fallbacks: none;
+    margin-block: 4px;
+    max-height: min(240px, 40vh);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
+    /* Animasi buka/tutup halus */
+    opacity: 0;
+    transform: translateY(-6px) scale(0.985);
+    transform-origin: top center;
+    transition:
+      opacity 0.18s ease,
+      transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+      overlay 0.18s allow-discrete,
+      display 0.18s allow-discrete;
+  }
+
+  select.form-select.picker-flip-up::picker(select) {
+    top: auto;
+    bottom: anchor(top);
+    transform: translateY(6px) scale(0.985);
+    transform-origin: bottom center;
+  }
+
+  select.form-select::picker(select):popover-open,
+  select.form-select.picker-flip-up::picker(select):popover-open {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  @starting-style {
+    select.form-select::picker(select):popover-open {
+      opacity: 0;
+      transform: translateY(-6px) scale(0.985);
+    }
+    select.form-select.picker-flip-up::picker(select):popover-open {
+      opacity: 0;
+      transform: translateY(6px) scale(0.985);
+    }
+  }
+
+  select.form-select::picker(select)::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  select.form-select::picker(select)::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  select.form-select::picker(select)::-webkit-scrollbar-thumb {
+    background-color: #cbd5e1;
+    border-radius: 999px;
+  }
+
+  select.form-select::picker(select)::-webkit-scrollbar-thumb:hover {
+    background-color: #94a3b8;
+  }
+
+  select.form-select::picker(select)::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
+  select.form-select option {
+    padding: 6px 10px;
+    border-radius: 6px;
+    color: #1e293b;
+    font-size: 0.88rem;
+    cursor: pointer;
+    outline: none !important;
+    transition: background-color 0.12s ease, color 0.12s ease;
+  }
+
+  select.form-select option:focus,
+  select.form-select option:focus-visible {
+    outline: none !important;
+    box-shadow: none !important;
+  }
+
+  select.form-select option:hover,
+  select.form-select option:focus-visible {
+    background-color: #e6f4f3;
+    color: #007774;
+  }
+
+  select.form-select option:checked {
+    background-color: #007774;
+    color: #ffffff;
+    font-weight: 600;
+    outline: none !important;
+  }
+
+  select.form-select option:checked:hover,
+  select.form-select option:checked:focus,
+  select.form-select option:checked:focus-visible {
+    background-color: #006360;
+    color: #ffffff;
+    outline: none !important;
+  }
+
+  select.form-select option::checkmark {
+    color: #ffffff;
+    margin-right: 6px;
+  }
+}
+
+/* Animasi halus untuk seluruh Bootstrap dropdown-menu (Custom Bulan, Pilih Tahun, Profil, dll.) */
+@keyframes simutuDropdownIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.dropdown-menu.show {
+  animation: simutuDropdownIn 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: top center;
 }

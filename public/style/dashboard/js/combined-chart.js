@@ -12,7 +12,9 @@
     // ─────────────────────────────────────────────────────────
     const config = window.DashboardChartConfig || {};
     const CHART_URL = config.chartUrl;
+    const KPI_STATS_URL = config.kpiStatsUrl || '';
     const MONTHS_ALL = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    const MONTHS_FULL = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
     const QUARTER_MAP = { Tahun: [0, 12], Q1: [0, 3], Q2: [3, 6], Q3: [6, 9], Q4: [9, 12], S1: [0, 6], S2: [6, 12] };
     const PRESET_MONTHS = {
         'Tahun': [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
@@ -24,7 +26,10 @@
         'Q4': [9, 10, 11]
     };
 
-    let selectedMonths = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+    const initialQuarter = (config.defaultQuarter && PRESET_MONTHS[config.defaultQuarter])
+        ? config.defaultQuarter
+        : 'Tahun';
+    let selectedMonths = [...PRESET_MONTHS[initialQuarter]];
     let customSelectedMonths = [];
 
     function getActiveMonthIndices() {
@@ -47,8 +52,10 @@
             chartColor = '#6c757d'; // Gray
         } else if (type === 'spm') {
             chartColor = '#fd7e14'; // Orange for SPM
-        } else if (type === 'kontrak') {
-            chartColor = '#0dcaf0'; // Cyan/Info for Mutu Kontrak
+        } else if (type === 'kontrak_klinis') {
+            chartColor = '#0dcaf0'; // Cyan/Info for Kontrak Klinis
+        } else if (type === 'kontrak_manajemen') {
+            chartColor = '#6f42c1'; // Purple for Kontrak Manajemen
         } else if (type === 'mutu_unit') {
             chartColor = '#0d6efd'; // Blue/Primary for Mutu Unit
         }
@@ -66,10 +73,15 @@
 
     let currentType = 'imn';
     let currentUnit = '';
-    let currentQuarter = 'Tahun';
+    let currentQuarter = initialQuarter;
     let currentChartType = 'line';
     let currentSearch = '';
+    let currentTableExportPayload = null;
     let dataCache = {};
+
+    function getEffectiveChartType() {
+        return currentChartType === 'table' ? 'line' : currentChartType;
+    }
     let chartInstances = {};
     let observer = null;
     let searchTimeout = null;
@@ -196,6 +208,7 @@
                 currentType = e.target.value;
                 updateHeaderTitle();
                 loadAndRender(currentType, currentTahunFilter(), currentUnitFilter());
+                refreshKpiCards();
             });
         }
 
@@ -203,6 +216,7 @@
             unitFilter.addEventListener('change', e => {
                 currentUnit = e.target.value;
                 loadAndRender(currentType, currentTahunFilter(), currentUnitFilter());
+                refreshKpiCards();
             });
         }
 
@@ -212,6 +226,7 @@
                 if (searchInput) searchInput.value = '';
                 currentSearch = '';
                 loadAndRender(currentType, currentTahunFilter(), currentUnitFilter());
+                refreshKpiCards();
             });
         }
 
@@ -250,6 +265,7 @@
                 if (PRESET_MONTHS[currentQuarter]) {
                     selectedMonths = [...PRESET_MONTHS[currentQuarter]];
                     rebuildAllCharts();
+                    refreshKpiCards();
                 }
             });
         });
@@ -280,6 +296,7 @@
 
                 if (customSelectedMonths.length > 0) {
                     rebuildAllCharts();
+                    refreshKpiCards();
                 }
             });
         }
@@ -295,6 +312,7 @@
                 customSelectedMonths = checked;
                 selectedMonths = checked;
                 rebuildAllCharts();
+                refreshKpiCards();
             });
         });
 
@@ -309,6 +327,7 @@
                 customSelectedMonths = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
                 selectedMonths = [...customSelectedMonths];
                 rebuildAllCharts();
+                refreshKpiCards();
             });
         }
 
@@ -323,36 +342,73 @@
                 customSelectedMonths = [];
                 selectedMonths = [];
                 rebuildAllCharts();
+                refreshKpiCards();
             });
         }
 
         window.gantiTipeChart = function (type) {
+            const prevType = currentChartType;
             currentChartType = type;
-            const btnBar = document.getElementById('btnBar');
-            const btnLine = document.getElementById('btnLine');
-            if (btnBar && btnLine) {
-                if (type === 'bar') {
-                    btnBar.classList.replace('btn-light', 'btn-brand-standar');
-                    btnBar.classList.add('active');
-                    btnBar.setAttribute('aria-pressed', 'true');
-                    btnLine.classList.replace('btn-brand-standar', 'btn-light');
-                    btnLine.classList.remove('active');
-                    btnLine.setAttribute('aria-pressed', 'false');
+
+            const buttons = {
+                line: document.getElementById('btnLine'),
+                bar: document.getElementById('btnBar'),
+                table: document.getElementById('btnTable')
+            };
+
+            Object.keys(buttons).forEach(key => {
+                const btn = buttons[key];
+                if (!btn) return;
+                if (key === type) {
+                    btn.classList.remove('btn-light');
+                    btn.classList.add('btn-brand-standar', 'active');
+                    btn.setAttribute('aria-pressed', 'true');
                 } else {
-                    btnLine.classList.replace('btn-light', 'btn-brand-standar');
-                    btnLine.classList.add('active');
-                    btnLine.setAttribute('aria-pressed', 'true');
-                    btnBar.classList.replace('btn-brand-standar', 'btn-light');
-                    btnBar.classList.remove('active');
-                    btnBar.setAttribute('aria-pressed', 'false');
+                    btn.classList.remove('btn-brand-standar', 'active');
+                    btn.classList.add('btn-light');
+                    btn.setAttribute('aria-pressed', 'false');
+                }
+            });
+
+            if (type === 'table' || prevType === 'table') {
+                const json = dataCache[getCacheKey()];
+                if (json) buildGrid(currentType, json);
+            } else {
+                rebuildAllCharts();
+            }
+        };
+
+        if (config.initialMonth && Number(config.initialMonth) >= 1 && Number(config.initialMonth) <= 12) {
+            const mIdx = Number(config.initialMonth) - 1;
+            currentQuarter = 'custom';
+            customSelectedMonths = [mIdx];
+            selectedMonths = [mIdx];
+            document.querySelectorAll('.month-checkbox').forEach(cb => {
+                cb.checked = Number(cb.value) === mIdx;
+            });
+            document.querySelectorAll('.btn-quarter').forEach(b => {
+                b.classList.remove('btn-primary', 'active');
+                b.classList.add('btn-light');
+                b.setAttribute('aria-pressed', 'false');
+            });
+            const lblCustom = document.getElementById('labelCustomBulan');
+            if (lblCustom) lblCustom.textContent = MONTHS_ALL[mIdx] || 'Custom';
+            const btnCustom = document.getElementById('dropdownCustomBulan');
+            if (btnCustom) {
+                btnCustom.classList.remove('btn-light');
+                btnCustom.classList.add('btn-primary', 'active', 'text-white');
+                const icon = btnCustom.querySelector('i');
+                if (icon) {
+                    icon.classList.remove('text-primary');
+                    icon.classList.add('text-white');
                 }
             }
-            rebuildAllCharts();
-        };
+        }
 
         if (jenisFilter) {
             currentType = jenisFilter.value;
             currentUnit = unitFilter ? unitFilter.value : '';
+            updateHeaderTitle();
             loadAndRender(currentType, currentTahunFilter(), currentUnitFilter());
         }
     });
@@ -369,6 +425,150 @@
 
     function getCacheKey() {
         return `${currentType}_${currentTahunFilter()}_${currentUnitFilter()}`;
+    }
+
+    function getKpiPeriodLabel(activeMonths) {
+        const tahun = currentTahunFilter();
+        if (currentQuarter === 'custom') {
+            if (activeMonths.length === 12) return `Tahun ${tahun}`;
+            const names = activeMonths.map(i => MONTHS_ALL[i]).join(', ');
+            return `${names} ${tahun}`;
+        }
+        if (currentQuarter === 'Tahun') return `Tahun ${tahun}`;
+        return `${currentQuarter} ${tahun}`;
+    }
+
+    async function refreshKpiCards() {
+        const kpiRow = document.getElementById('kpiCardsRow');
+        if (!KPI_STATS_URL || !kpiRow) return;
+
+        const activeIndices = getActiveMonthIndices();
+        const months1Based = activeIndices.map(i => i + 1);
+        const periodLabel = getKpiPeriodLabel(activeIndices);
+
+        const params = new URLSearchParams({
+            tahun: currentTahunFilter(),
+            months: months1Based.join(','),
+            period_label: periodLabel,
+            type: currentType || 'imn'
+        });
+        const unitId = currentUnitFilter();
+        if (unitId) params.append('unit_id', unitId);
+
+        kpiRow.style.opacity = '0.55';
+        try {
+            const res = await fetch(`${KPI_STATS_URL}?${params.toString()}`, {
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            });
+            if (!res.ok) throw new Error('Gagal memuat KPI');
+            const d = await res.json();
+
+            const totalInd = d.totalIndikator ?? 0;
+            const setText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+
+            setText('kpiTotalIndikator', totalInd);
+            setText('kpiCategoryBadge', d.categoryLabel || '');
+            setText('kpiPeriodBadge', d.periodLabel || periodLabel);
+            setText('kpiTotalUnit', `${d.totalUnit ?? 0} Unit`);
+
+            // Card 2: Kepatuhan Pengisian
+            setText('kpiRatioTerisi', `${d.totalIndikatorSudah ?? 0}/${totalInd}`);
+            setText('kpiPersenTerisi', `${d.persenTerisi ?? 0}%`);
+            setText('kpiChipTerisi', `${d.totalIndikatorSudah ?? 0} Terisi`);
+            setText('kpiChipBelum', `${d.totalIndikatorBelum ?? 0} Belum`);
+
+            const bar = document.getElementById('kpiProgressBar');
+            if (bar) bar.style.width = `${d.persenTerisi ?? 0}%`;
+
+            // Card 3: Capaian
+            setText('kpiRatioCapaian', `${d.totalTercapai ?? 0}/${totalInd}`);
+            setText('kpiPersenCapaian', `${d.persenCapaian ?? 0}%`);
+            setText('kpiChipTercapai', `${d.totalTercapai ?? 0} Tercapai`);
+            setText('kpiChipBelumTercapai', `${d.totalBelumTercapai ?? 0} Belum Tercapai`);
+
+            const capaianBar = document.getElementById('kpiCapaianBar');
+            if (capaianBar) capaianBar.style.width = `${d.persenCapaian ?? 0}%`;
+
+            // Card 4: Penugasan PDSA
+            setText('kpiTotalPdsa', d.pdsaTotal ?? 0);
+
+            // Update target modal default pada seluruh Card 2 (Kepatuhan Pengisian)
+            const kepatuhanCard = document.getElementById('kpiKepatuhanCard');
+            if (kepatuhanCard) {
+                kepatuhanCard.setAttribute('data-bs-target', (d.totalIndikatorBelum || 0) > 0 ? '#modalBelumIsi' : '#modalSudahIsi');
+            }
+
+            // Update Stacked Progress Bar & 3 Chip Link pada Card 4 (Penugasan PDSA)
+            const pTotal = d.pdsaTotal || 0;
+            const pReview = d.pdsaReview || 0;
+            const pProses = d.pdsaAktif || 0;
+            const pAcc = d.pdsaApproved || 0;
+
+            const barReview = document.getElementById('kpiPdsaBarReview');
+            const barProses = document.getElementById('kpiPdsaBarProses');
+            const barAcc = document.getElementById('kpiPdsaBarAcc');
+            if (barReview) barReview.style.width = `${pTotal > 0 ? ((pReview / pTotal) * 100).toFixed(1) : 0}%`;
+            if (barProses) barProses.style.width = `${pTotal > 0 ? ((pProses / pTotal) * 100).toFixed(1) : 0}%`;
+            if (barAcc) barAcc.style.width = `${pTotal > 0 ? ((pAcc / pTotal) * 100).toFixed(1) : 0}%`;
+
+            setText('kpiPdsaCountReview', `${pReview} Review`);
+            setText('kpiPdsaCountProses', `${pProses} Proses`);
+            setText('kpiPdsaCountAcc', `${pAcc} ACC`);
+
+            const pdsaCard = document.getElementById('kpiPdsaCard');
+            if (pdsaCard) {
+                const baseUrl = pdsaCard.dataset.baseUrl || '/pdsa';
+                const buildPdsaUrl = (statusPdsa) => {
+                    const q = new URLSearchParams({ tahun: currentTahunFilter() });
+                    if (unitId) q.append('unit_id', unitId);
+                    if (statusPdsa) q.append('status_pdsa', statusPdsa);
+                    return `${baseUrl}?${q.toString()}`;
+                };
+                pdsaCard.dataset.href = buildPdsaUrl('');
+                const lRev = document.getElementById('kpiPdsaLinkReview');
+                const lPro = document.getElementById('kpiPdsaLinkProses');
+                const lAcc = document.getElementById('kpiPdsaLinkAcc');
+                if (lRev) lRev.href = buildPdsaUrl('submitted');
+                if (lPro) lPro.href = buildPdsaUrl('belum_selesai');
+                if (lAcc) lAcc.href = buildPdsaUrl('approved');
+            }
+
+            // Sinkronkan judul & isi modal Sudah Isi / Belum Isi
+            setText('modalSudahIsiTitle', `Daftar Indikator Sudah Terisi (${d.periodLabel || periodLabel})`);
+            setText('modalBelumIsiTitle', `Daftar Indikator Belum Terisi (${d.periodLabel || periodLabel})`);
+
+            const tbodySudah = document.getElementById('modalSudahIsiTbody');
+            if (tbodySudah) {
+                const list = d.unitsSudah || [];
+                tbodySudah.innerHTML = list.length === 0
+                    ? '<tr><td colspan="3" class="text-center text-muted py-4">Belum ada indikator yang terisi pada periode ini.</td></tr>'
+                    : list.map(u => `
+                        <tr>
+                            <td class="fw-bold text-primary">${escHtml(u.nama_unit)}</td>
+                            <td><ul class="mb-0 ps-3">${(u.list_sudah || []).map(ind => `<li>${escHtml(ind)}</li>`).join('')}</ul></td>
+                            <td><div class="fw-normal text-primary">${(u.list_sudah || []).length} / ${u.total_indikator}</div></td>
+                        </tr>
+                    `).join('');
+            }
+
+            const tbodyBelum = document.getElementById('modalBelumIsiTbody');
+            if (tbodyBelum) {
+                const list = d.unitsBelum || [];
+                tbodyBelum.innerHTML = list.length === 0
+                    ? '<tr><td colspan="3" class="text-center text-muted py-4">Seluruh indikator sudah terisi pada periode ini.</td></tr>'
+                    : list.map(u => `
+                        <tr>
+                            <td class="fw-bold text-danger">${escHtml(u.nama_unit)}</td>
+                            <td><ul class="mb-0 ps-3">${(u.list_belum || []).map(ind => `<li>${escHtml(ind)}</li>`).join('')}</ul></td>
+                            <td><div class="fw-normal text-danger">${(u.list_sudah || []).length} / ${u.total_indikator}</div></td>
+                        </tr>
+                    `).join('');
+            }
+        } catch (err) {
+            console.error('KPI stats error:', err);
+        } finally {
+            kpiRow.style.opacity = '1';
+        }
     }
 
     function updateHeaderTitle() {
@@ -444,6 +644,11 @@
             badgeEl.textContent = `Total: ${indikators.length} Indikator`;
         }
         // ------------------------------------
+
+        if (currentChartType === 'table') {
+            renderCapaianTable(grid, type, indikators);
+            return;
+        }
 
         // Use requestAnimationFrame to chunk the grid building and avoid long tasks (TBT Optimization)
         let chunkIndex = 0;
@@ -675,10 +880,232 @@
         });
     }
 
+    function formatPctNumber(num) {
+        if (num === null || num === undefined || isNaN(num)) return 'N/A';
+        const rounded = Math.round(num * 100) / 100;
+        return `${Number.isInteger(rounded) ? rounded : parseFloat(rounded.toFixed(2))}%`;
+    }
+
+    function formatTargetBracket(ind) {
+        const t = parseFloat(ind.target_value);
+        if (isNaN(t)) return '';
+        const tStr = Number.isInteger(t) ? `${t}%` : `${parseFloat(t.toFixed(2))}%`;
+        if (ind.arah_target === 'lebih_kecil') return `(<= ${tStr})`;
+        if (t === 100) return `(${tStr})`;
+        return `(>= ${tStr})`;
+    }
+
+    function isTargetMet(val, ind) {
+        if (val === null || val === undefined || isNaN(val)) return null;
+        const t = parseFloat(ind.target_value);
+        if (isNaN(t)) return true;
+        if (ind.arah_target === 'lebih_kecil') return val <= t;
+        return val >= t;
+    }
+
+    function getTablePeriodTitle(type, activeMonths) {
+        const jenisLabels = {
+            imn: 'INM',
+            imprs: 'IMP-RS',
+            unit: 'IMP-UNIT',
+            kontrak_klinis: 'MUTU KONTRAK KLINIS',
+            kontrak_manajemen: 'MUTU KONTRAK MANAJEMEN',
+            mutu_unit: 'MUTU UNIT',
+            spm: 'SPM'
+        };
+        const quarterLabels = {
+            Tahun: 'TAHUN',
+            S1: 'SEMESTER I',
+            S2: 'SEMESTER II',
+            Q1: 'TRIWULAN I',
+            Q2: 'TRIWULAN II',
+            Q3: 'TRIWULAN III',
+            Q4: 'TRIWULAN IV'
+        };
+        const jenisText = jenisLabels[type] || type.toUpperCase();
+        const tahun = currentTahunFilter();
+        if (currentQuarter === 'custom') {
+            const mNames = activeMonths.map(idx => MONTHS_ALL[idx].toUpperCase()).join(', ');
+            return `CAPAIAN ${jenisText} (${mNames}) ${tahun}`;
+        }
+        const qText = quarterLabels[currentQuarter] || currentQuarter;
+        return `CAPAIAN ${jenisText} ${qText} ${tahun}`;
+    }
+
+    function renderCapaianTable(grid, type, indikators) {
+        const activeMonths = getActiveMonthIndices();
+        const useShortMonth = activeMonths.length > 6;
+        const showUnitSub = !currentUnitFilter() && type !== 'imn';
+        const titleText = getTablePeriodTitle(type, activeMonths);
+
+        const monthNames = activeMonths.map(idx => useShortMonth ? MONTHS_ALL[idx] : MONTHS_FULL[idx]);
+        const monthHeadersHtml = monthNames.map(label => `<th>${escHtml(label)}</th>`).join('');
+
+        const exportRows = [];
+        let countTercapai = 0;
+        let countTidakTercapai = 0;
+        let countNa = 0;
+
+        const rowsHtml = indikators.map((ind, idx) => {
+            const hasilArr = toArray(ind.hasil);
+            const zebraClass = (idx % 2 === 1) ? 'cell-even' : 'cell-odd';
+
+            let validVals = [];
+            const monthData = activeMonths.map(mIdx => {
+                const raw = hasilArr[mIdx];
+                const num = (raw !== null && raw !== undefined && raw !== '') ? parseFloat(raw) : null;
+                if (num !== null && !isNaN(num)) validVals.push(num);
+                return num;
+            });
+
+            const avgVal = validVals.length > 0
+                ? validVals.reduce((acc, v) => acc + v, 0) / validVals.length
+                : null;
+            const avgMet = isTargetMet(avgVal, ind);
+            const rowIsBad = (avgMet === false);
+
+            if (avgVal === null) countNa++;
+            else if (rowIsBad) countTidakTercapai++;
+            else countTercapai++;
+
+            const baseCellClass = rowIsBad ? 'cell-bad' : zebraClass;
+
+            const exportCells = [];
+            const monthCellsHtml = monthData.map(num => {
+                if (num === null) {
+                    exportCells.push({ text: 'N/A', cls: baseCellClass });
+                    return `<td class="cell-val val-na">N/A</td>`;
+                }
+                const met = isTargetMet(num, ind);
+                let pdfCellClass = baseCellClass;
+                if (rowIsBad) {
+                    pdfCellClass = (met === true) ? 'cell-good' : 'cell-bad';
+                } else if (met === false) {
+                    pdfCellClass = 'cell-bad';
+                }
+                const text = formatPctNumber(num);
+                exportCells.push({ text, cls: pdfCellClass });
+
+                const webValClass = (met === false) ? 'val-not-met' : 'val-met';
+                return `<td class="cell-val ${webValClass}">${text}</td>`;
+            }).join('');
+
+            const targetBracket = formatTargetBracket(ind);
+            const targetPlain = targetBracket ? `Target ${targetBracket.replace(/[()]/g, '')}` : '';
+            const metaParts = [];
+            if (targetPlain) metaParts.push(escHtml(targetPlain));
+            if (showUnitSub && ind.unit) metaParts.push(escHtml(ind.unit));
+            const metaSubHtml = metaParts.length > 0
+                ? `<span class="ind-meta-sub">${metaParts.join(' &bull; ')}</span>`
+                : '';
+
+            const avgText = formatPctNumber(avgVal);
+            const avgBadgeCls = avgVal === null ? 'is-na' : (rowIsBad ? 'is-not-met' : 'is-met');
+
+            exportRows.push({
+                no: idx + 1,
+                nama: ind.nama || '-',
+                target_bracket: targetBracket,
+                unit: (showUnitSub && ind.unit) ? ind.unit : '',
+                base_class: baseCellClass,
+                cells: exportCells,
+                avg_text: avgText
+            });
+
+            const rowStatusCls = avgVal === null ? '' : (rowIsBad ? 'row-not-met' : 'row-met');
+
+            return `
+                <tr class="${rowStatusCls}" onclick="openDetailModal(${Number(ind.id)})" title="Klik untuk melihat detail indikator">
+                    <td class="text-center text-muted fw-semibold">${idx + 1}</td>
+                    <td>
+                        <div class="ind-title-main">${escHtml(ind.nama || '-')}</div>
+                        ${metaSubHtml}
+                    </td>
+                    ${monthCellsHtml}
+                    <td class="col-avg">
+                        <span class="avg-badge ${avgBadgeCls}">${avgText}</span>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+
+        const unitSelect = document.getElementById('unitFilter');
+        const unitLabel = (unitSelect && unitSelect.value)
+            ? unitSelect.options[unitSelect.selectedIndex].text
+            : '';
+
+        currentTableExportPayload = {
+            title: titleText,
+            tahun: currentTahunFilter(),
+            unit_name: unitLabel,
+            months: monthNames,
+            rows: exportRows
+        };
+
+        const wrapper = document.createElement('div');
+        wrapper.className = 'capaian-table-wrapper';
+        wrapper.innerHTML = `
+            <div class="capaian-table-header">
+                <h5 class="capaian-table-title">${escHtml(titleText)}</h5>
+            </div>
+            <div class="capaian-toolbar-row">
+                <div class="capaian-summary-strip">
+                    <div class="capaian-summary-item">
+                        <span class="capaian-summary-label">Total</span>
+                        <span class="capaian-summary-val">${indikators.length}</span>
+                    </div>
+                    <div class="capaian-summary-item">
+                        <span class="capaian-summary-label">Tercapai</span>
+                        <span class="capaian-summary-val" style="color: #15803d;">${countTercapai}</span>
+                    </div>
+                    <div class="capaian-summary-item">
+                        <span class="capaian-summary-label">Tidak Tercapai</span>
+                        <span class="capaian-summary-val" style="color: #dc2626;">${countTidakTercapai}</span>
+                    </div>
+                    <div class="capaian-summary-item">
+                        <span class="capaian-summary-label">Belum Ada Data</span>
+                        <span class="capaian-summary-val text-muted">${countNa}</span>
+                    </div>
+                </div>
+                <div class="capaian-legend-inline">
+                    <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:#16a34a;margin-right:5px;"></span>Tercapai</span>
+                    <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:#dc2626;margin-right:5px;"></span>Tidak Tercapai</span>
+                    <span class="text-muted">Klik baris untuk detail</span>
+                </div>
+            </div>
+            <div class="capaian-table-box">
+                <div class="table-responsive">
+                    <table class="capaian-table">
+                        <thead>
+                            <tr class="hdr-main">
+                                <th rowspan="2" style="width: 48px;">NO</th>
+                                <th rowspan="2" class="text-start">INDIKATOR</th>
+                                <th colspan="${activeMonths.length}">BULAN</th>
+                                <th rowspan="2" style="width: 110px;">RATA-RATA</th>
+                            </tr>
+                            <tr class="hdr-months">
+                                ${monthHeadersHtml}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${rowsHtml}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        `;
+        grid.appendChild(wrapper);
+    }
+
     function rebuildAllCharts() {
         const cacheKey = getCacheKey();
         const json = dataCache[cacheKey];
         if (!json) return;
+
+        if (currentChartType === 'table') {
+            buildGrid(currentType, json);
+            return;
+        }
 
         (json.indikators ?? []).forEach(ind => {
             const card = document.getElementById(`card-${ind.uniqueKey}`);
@@ -713,6 +1140,23 @@
 
     window.downloadSemuaPDF = async function (e) {
         e.preventDefault();
+
+        // Jika sedang di Mode Tabel: langsung export PDF Tabel Capaian
+        if (currentChartType === 'table') {
+            if (!currentTableExportPayload || !currentTableExportPayload.rows?.length) {
+                return alert('Data tabel kosong');
+            }
+            const tableForm = document.getElementById('exportTablePdfForm');
+            if (!tableForm) return;
+            tableForm.querySelector('input[name="title"]').value = currentTableExportPayload.title;
+            tableForm.querySelector('input[name="tahun"]').value = currentTableExportPayload.tahun;
+            tableForm.querySelector('input[name="unit_name"]').value = currentTableExportPayload.unit_name;
+            tableForm.querySelector('input[name="months"]').value = JSON.stringify(currentTableExportPayload.months);
+            tableForm.querySelector('input[name="rows"]').value = JSON.stringify(currentTableExportPayload.rows);
+            tableForm.submit();
+            return;
+        }
+
         const cacheKey = getCacheKey();
         const json = dataCache[cacheKey];
         if (!json || !json.indikators?.length) return alert('Data kosong');
@@ -787,9 +1231,10 @@
 
         // Reduced for better "non-zoomed" look on A4
         const fontSize = isBatch ? 14 : 16;
+        const chartType = getEffectiveChartType();
 
         const tempChart = new Chart(canvas, {
-            type: currentChartType,
+            type: chartType,
             data: {
                 labels,
                 datasets: [
@@ -797,10 +1242,10 @@
                         label: 'Pencapaian',
                         data: hasil,
                         borderColor: getIndicatorColors(currentType).chartColor,
-                        backgroundColor: getIndicatorColors(currentType, currentChartType).bgColor,
+                        backgroundColor: getIndicatorColors(currentType, chartType).bgColor,
                         borderWidth: 3,
                         tension: 0.35,
-                        fill: currentChartType === 'line',
+                        fill: chartType === 'line',
                         pointRadius: 5,
                         pointBackgroundColor: getIndicatorColors(currentType).chartColor,
                         pointBorderColor: '#fff',
@@ -810,11 +1255,11 @@
                         label: 'Standar',
                         data: target,
                         borderColor: '#2c7be5',
-                        backgroundColor: currentChartType === 'bar' ? '#2c7be588' : 'transparent',
+                        backgroundColor: chartType === 'bar' ? '#2c7be588' : 'transparent',
                         borderWidth: 2,
                         tension: 0.35,
                         pointRadius: 0,
-                        borderDash: currentChartType === 'line' ? [8, 6] : [],
+                        borderDash: chartType === 'line' ? [8, 6] : [],
                     }
                 ]
             },
@@ -901,8 +1346,9 @@
         const target = activeIndices.map(i => allTarget[i] !== undefined ? allTarget[i] : null);
 
         // Render to hidden canvas at high resolution
+        const chartType = getEffectiveChartType();
         const tempChart = new Chart(tempCanvas, {
-            type: currentChartType,
+            type: chartType,
             data: {
                 labels,
                 datasets: [
@@ -910,10 +1356,10 @@
                         label: 'Pencapaian',
                         data: hasil,
                         borderColor: '#e63757',
-                        backgroundColor: currentChartType === 'bar' ? '#e63757cc' : '#e6375711',
+                        backgroundColor: chartType === 'bar' ? '#e63757cc' : '#e6375711',
                         borderWidth: 3,
                         tension: 0.35,
-                        fill: currentChartType === 'line',
+                        fill: chartType === 'line',
                         pointRadius: 5,
                         pointBackgroundColor: '#e63757',
                         pointBorderColor: '#fff',
@@ -923,11 +1369,11 @@
                         label: 'Standar',
                         data: target,
                         borderColor: '#2c7be5',
-                        backgroundColor: currentChartType === 'bar' ? '#2c7be588' : 'transparent',
+                        backgroundColor: chartType === 'bar' ? '#2c7be588' : 'transparent',
                         borderWidth: 2,
                         tension: 0.35,
                         pointRadius: 0,
-                        borderDash: currentChartType === 'line' ? [8, 6] : [],
+                        borderDash: chartType === 'line' ? [8, 6] : [],
                     }
                 ]
             },
@@ -1204,7 +1650,8 @@
         const ctx = document.getElementById('mdChartCanvas');
         if (mdChartInstance) mdChartInstance.destroy();
 
-        const { chartColor, bgColor } = getIndicatorColors(currentType, currentChartType);
+        const modalChartType = getEffectiveChartType();
+        const { chartColor, bgColor } = getIndicatorColors(currentType, modalChartType);
 
         // Update Legend Dot Color in Modal
         const mdLegendDot = document.querySelector('#modalDetailChart .legend-dot.pencapaian');
@@ -1213,7 +1660,7 @@
         }
 
         mdChartInstance = new Chart(ctx, {
-            type: currentChartType,
+            type: modalChartType,
             data: {
                 labels: activeMonths,
                 datasets: [
@@ -1224,7 +1671,7 @@
                         backgroundColor: bgColor,
                         borderWidth: 2.5,
                         tension: 0.35,
-                        fill: currentChartType === 'line',
+                        fill: modalChartType === 'line',
                         pointRadius: 4,
                         pointBackgroundColor: chartColor,
                         pointBorderColor: '#fff',
@@ -1235,11 +1682,11 @@
                         label: 'Standar',
                         data: activeTargetArray,
                         borderColor: '#2c7be5',
-                        backgroundColor: currentChartType === 'bar' ? '#2c7be588' : 'transparent',
+                        backgroundColor: modalChartType === 'bar' ? '#2c7be588' : 'transparent',
                         borderWidth: 2,
                         tension: 0.35,
                         pointRadius: 0,
-                        borderDash: currentChartType === 'line' ? [6, 4] : [],
+                        borderDash: modalChartType === 'line' ? [6, 4] : [],
                         order: 1
                     }
                 ]

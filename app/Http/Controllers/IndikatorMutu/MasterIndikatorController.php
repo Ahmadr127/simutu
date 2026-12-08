@@ -8,14 +8,19 @@ use DB;
 use Illuminate\Http\Request;
 
 use App\Services\IndikatorMutuService;
+use App\Services\IndikatorVersioningService;
 
 class MasterIndikatorController extends Controller
 {
     protected $indikatorService;
+    protected $versioningService;
 
-    public function __construct(IndikatorMutuService $indikatorService)
-    {
+    public function __construct(
+        IndikatorMutuService $indikatorService,
+        IndikatorVersioningService $versioningService
+    ) {
         $this->indikatorService = $indikatorService;
+        $this->versioningService = $versioningService;
     }
 
     /**
@@ -54,6 +59,7 @@ class MasterIndikatorController extends Controller
             })
             ->select(
                 'tbl_indikator.id',
+                'tbl_indikator.root_indikator_id',
                 'tbl_indikator.nama_indikator',
                 'tbl_indikator.target_indikator',
                 'tbl_indikator.keterangan',
@@ -67,16 +73,21 @@ class MasterIndikatorController extends Controller
                 'tbl_indikator.target_max',
             );
 
-        if (!in_array($user->unit_id, [1, 2])) {
-            $query->where('tbl_indikator.unit_id', $user->unit_id);
-        }
-        if (in_array($user->unit_id, [1, 2]) && $request->filled('unit_id')) {
-            $query->where('tbl_indikator.unit_id', $request->unit_id);
+        $isAdminMutu = $user->isKomiteMutu();
+        $userUnitIds = $user->unitIds();
+
+        if (!$isAdminMutu) {
+            $query->whereIn('tbl_indikator.unit_id', $userUnitIds);
+            if ($request->filled('unit_id') && $user->hasUnit((int) $request->unit_id)) {
+                $query->where('tbl_indikator.unit_id', (int) $request->unit_id);
+            }
+        } elseif ($request->filled('unit_id')) {
+            $query->where('tbl_indikator.unit_id', (int) $request->unit_id);
         }
 
         $query->orderByRaw(
             "CASE WHEN tbl_indikator.unit_id = ? THEN 0 ELSE 1 END",
-            [$user->unit_id]
+            [$user->unit_id ?? 0]
         )
 
             ->orderByRaw("
@@ -84,17 +95,21 @@ class MasterIndikatorController extends Controller
         WHEN tbl_kamus_indikator.kategori_indikator ILIKE '%Nasional%' THEN 1
         WHEN tbl_kamus_indikator.kategori_indikator ILIKE '%Prioritas RS%' THEN 2
         WHEN tbl_kamus_indikator.kategori_indikator ILIKE '%Prioritas Unit%' THEN 3
-        WHEN tbl_kamus_indikator.kategori_indikator ILIKE '%Mutu Kontrak%' THEN 4
-        WHEN tbl_kamus_indikator.kategori_indikator ILIKE '%Mutu Unit%' THEN 5
-        ELSE 6
+        WHEN tbl_kamus_indikator.kategori_indikator ILIKE '%Mutu Kontrak Klinis%' THEN 4
+        WHEN tbl_kamus_indikator.kategori_indikator ILIKE '%Mutu Kontrak Manajemen%' THEN 5
+        WHEN tbl_kamus_indikator.kategori_indikator ILIKE '%Mutu Unit%' THEN 6
+        ELSE 7
     END
 ")
 
+            ->orderByRaw('COALESCE(tbl_indikator.root_indikator_id, tbl_indikator.id) ASC')
             ->orderBy('tbl_indikator.id', 'ASC');
 
         $indikators = $query->get();
 
-        $units = DB::table('tbl_unit')->orderBy('nama_unit', 'ASC')->get();
+        $units = $isAdminMutu
+            ? DB::table('tbl_unit')->orderBy('nama_unit', 'ASC')->get()
+            : DB::table('tbl_unit')->whereIn('id', $userUnitIds)->orderBy('nama_unit', 'ASC')->get();
 
         return view('menu.IndikatorMutu.master-indikator.index', compact(
             'indikators',
@@ -116,8 +131,13 @@ class MasterIndikatorController extends Controller
         $units = null;
         $unitUser = null;
 
-        if (in_array($user->unit_id, [1, 2])) {
+        if ($user->isKomiteMutu()) {
             $units = DB::table('tbl_unit')
+                ->orderBy('nama_unit', 'ASC')
+                ->get();
+        } elseif ($user->hasMultipleUnits()) {
+            $units = DB::table('tbl_unit')
+                ->whereIn('id', $user->unitIds())
                 ->orderBy('nama_unit', 'ASC')
                 ->get();
         } else {
@@ -137,10 +157,15 @@ class MasterIndikatorController extends Controller
      */
     public function store(Request $request)
     {
-        if (!in_array(auth()->user()->role_id, [1, 2])) {
-            $request->merge([
-                'unit_id' => auth()->user()->unit_id
-            ]);
+        $user = auth()->user();
+        if (!$user->isKomiteMutu()) {
+            if (!$user->hasMultipleUnits()) {
+                $request->merge(['unit_id' => $user->unit_id]);
+            } elseif (!$user->hasUnit((int) $request->unit_id)) {
+                return back()->withInput()->withErrors([
+                    'unit_id' => 'Anda tidak memiliki akses ke unit yang dipilih.',
+                ]);
+            }
         }
 
         $request->validate([
@@ -250,10 +275,14 @@ class MasterIndikatorController extends Controller
             ->where('tbl_indikator.id', $id)
             ->first();
 
+        if ($indikator && !$user->isKomiteMutu() && !$user->hasUnit((int) $indikator->unit_id)) {
+            abort(403, 'Anda tidak memiliki akses untuk mengubah indikator unit ini.');
+        }
+
         $queryUnits = DB::table('tbl_unit')->orderBy('nama_unit', 'ASC');
 
-        if (!in_array($user->unit_id, [1, 2])) {
-            $queryUnits->where('id', $user->unit_id);
+        if (!$user->isKomiteMutu()) {
+            $queryUnits->whereIn('id', $user->unitIds());
         }
         $units = $queryUnits->get();
 
@@ -301,30 +330,65 @@ class MasterIndikatorController extends Controller
             }
         }
 
-        DB::table('tbl_indikator')->where('id', $id)->update([
+        $oldIndikator = DB::table('tbl_indikator')->where('id', $id)->first();
+        if (!$oldIndikator) {
+            return redirect()->route('master-indikator.index')
+                ->with('error', 'Indikator tidak ditemukan.');
+        }
+
+        $authUser = auth()->user();
+        if (!$authUser->isKomiteMutu()) {
+            if (!$authUser->hasUnit((int) $oldIndikator->unit_id) || !$authUser->hasUnit((int) $request->unit_id)) {
+                return back()->withInput()->withErrors([
+                    'unit_id' => 'Anda tidak memiliki akses ke unit yang dipilih.',
+                ]);
+            }
+        }
+
+        $newData = [
             'nama_indikator' => $request->nama_indikator,
             'unit_id' => $request->unit_id,
-
             'arah_target' => $request->arah_target,
-
-            'target_indikator' => $request->arah_target !== 'range'
-                ? $request->target_indikator
-                : null,
-
-            'target_min' => $request->arah_target === 'range'
-                ? $request->target_min
-                : null,
-
-            'target_max' => $request->arah_target === 'range'
-                ? $request->target_max
-                : null,
-
+            'target_indikator' => $request->arah_target !== 'range' ? $request->target_indikator : null,
+            'target_min' => $request->arah_target === 'range' ? $request->target_min : null,
+            'target_max' => $request->arah_target === 'range' ? $request->target_max : null,
             'status_indikator' => $request->status_indikator,
-
             'keterangan' => $request->keterangan,
+        ];
 
+        $periodeAktif = $this->indikatorService->getPeriodeAktif();
+
+        // Hybrid No-Replace: jika indikator sudah punya histori di periode/tahun lain dan nama/target/unit berubah,
+        // buat versi baru (ID baru + clone kamus) untuk periode aktif agar histori tahun sebelumnya 100% utuh.
+        if (
+            $periodeAktif
+            && $this->versioningService->hasHistoryInOtherPeriod((int) $id, $periodeAktif)
+            && $this->versioningService->masterFieldsChanged($oldIndikator, $newData)
+        ) {
+            $result = $this->versioningService->cloneForNewPeriod($oldIndikator, $periodeAktif, $newData);
+
+            return redirect()->route('master-indikator.index', ['periode_id' => $periodeAktif->id])
+                ->with(
+                    'success',
+                    'Perubahan disimpan sebagai versi baru (ID #' . $result['new_indikator_id']
+                    . ') untuk periode ' . $periodeAktif->tahun
+                    . ' agar histori target tahun sebelumnya tetap utuh.'
+                );
+        }
+
+        DB::table('tbl_indikator')->where('id', $id)->update(array_merge($newData, [
             'updated_at' => now(),
-        ]);
+        ]));
+
+        if ($periodeAktif) {
+            DB::table('tbl_indikator_periode')
+                ->where('indikator_id', $id)
+                ->where('periode_id', $periodeAktif->id)
+                ->update([
+                    'status' => $request->status_indikator,
+                    'updated_at' => now(),
+                ]);
+        }
 
         return redirect()->route('master-indikator.index')
             ->with('success', 'Indikator berhasil diperbarui.');

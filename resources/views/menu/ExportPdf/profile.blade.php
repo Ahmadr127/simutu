@@ -146,8 +146,12 @@
             background: #6c757d;
         }
 
-        .kontrak {
+        .kontrak-klinis {
             background: #0dcaf0;
+        }
+
+        .kontrak-manajemen {
+            background: #6f42c1;
         }
 
         .mutu-unit {
@@ -174,8 +178,10 @@
             $kategoriClass = 'nasional';
         } elseif (str_contains($data->kategori_indikator, 'Prioritas RS')) {
             $kategoriClass = 'rs';
-        } elseif (str_contains($data->kategori_indikator, 'Mutu Kontrak')) {
-            $kategoriClass = 'kontrak';
+        } elseif (str_contains($data->kategori_indikator, 'Mutu Kontrak Klinis')) {
+            $kategoriClass = 'kontrak-klinis';
+        } elseif (str_contains($data->kategori_indikator, 'Mutu Kontrak Manajemen')) {
+            $kategoriClass = 'kontrak-manajemen';
         } elseif (str_contains($data->kategori_indikator, 'Mutu Unit')) {
             $kategoriClass = 'mutu-unit';
         } else {
@@ -184,10 +190,20 @@
     @endphp
 
     <!-- HEADER -->
+@php
+    $logoPath = public_path('assets/logo/logo-azraa.png');
+    $logoBase64 = file_exists($logoPath) ? 'data:image/png;base64,' . base64_encode(file_get_contents($logoPath)) : null;
+@endphp
     <div class="header">
         <div class="header-logo-wrap" style="width: 150px; vertical-align: middle;">
-            <div style="font-size: 16px; font-weight: bold; color: #007774; letter-spacing: 1px;">RS AZRA</div>
-            <div style="font-size: 8px; color: #666; margin-top: 2px; font-weight: normal;">BOGOR</div>
+            @if ($logoBase64)
+                <div style="position: relative; height: 42px; width: 150px;">
+                    <img src="{{ $logoBase64 }}" alt="RS Azra" style="position: absolute; top: -8px; left: 0; height: 58px; width: auto; max-width: 150px;">
+                </div>
+            @else
+                <div style="font-size: 16px; font-weight: bold; color: #007774; letter-spacing: 1px;">RS AZRA</div>
+                <div style="font-size: 8px; color: #666; margin-top: 2px; font-weight: normal;">BOGOR</div>
+            @endif
         </div>
 
         <div class="header-body">

@@ -205,6 +205,268 @@ canvas {
     }
 }
 
+/* ── Tampilan Tabel Capaian (Mode Tabel - Clean & Informatif) ── */
+.capaian-table-wrapper {
+    grid-column: 1 / -1;
+    background: #ffffff;
+}
+
+.capaian-table-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+}
+
+.capaian-table-title {
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: #25396f;
+    letter-spacing: 0.3px;
+    text-transform: uppercase;
+    margin: 0;
+}
+
+.capaian-toolbar-row {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-bottom: 0.65rem;
+}
+
+.capaian-summary-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    margin-bottom: 0;
+}
+
+.capaian-legend-inline {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    font-size: 0.76rem;
+    color: #64748b;
+    padding: 0 0.75rem 2px 0;
+}
+
+.capaian-summary-item {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 0.45rem 0.85rem;
+    display: flex;
+    align-items: baseline;
+    gap: 0.45rem;
+}
+
+.capaian-summary-label {
+    font-size: 0.74rem;
+    color: #64748b;
+    font-weight: 600;
+}
+
+.capaian-summary-val {
+    font-size: 0.95rem;
+    font-weight: 800;
+    color: #1e293b;
+}
+
+.capaian-table-box {
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+.capaian-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.84rem;
+    color: #1e293b;
+    margin: 0;
+}
+
+.capaian-table th,
+.capaian-table td {
+    border: none;
+    border-bottom: 1px solid #eef2f6;
+    padding: 0.65rem 0.75rem;
+    vertical-align: middle;
+}
+
+.capaian-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.capaian-table thead tr.hdr-main th {
+    background-color: #007774;
+    color: #ffffff;
+    font-weight: 700;
+    font-size: 0.76rem;
+    text-align: center;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    padding: 0.62rem 0.75rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+    border-left: 1px solid rgba(255, 255, 255, 0.85);
+    border-right: 1px solid rgba(255, 255, 255, 0.85);
+}
+
+.capaian-table thead tr.hdr-main th:first-child {
+    border-left: none;
+}
+
+.capaian-table thead tr.hdr-main th:last-child {
+    border-right: none;
+}
+
+.capaian-table thead tr.hdr-main th[colspan] {
+    border-left: 1px solid rgba(255, 255, 255, 0.85);
+    border-right: 1px solid rgba(255, 255, 255, 0.85);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.85);
+    padding: 0.45rem 0.75rem;
+}
+
+.capaian-table thead tr.hdr-months th {
+    background-color: #006663;
+    color: #ffffff;
+    font-weight: 600;
+    font-size: 0.75rem;
+    text-align: center;
+    white-space: nowrap;
+    padding: 0.45rem 0.6rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.85);
+    border-bottom: 1px solid #005855;
+    border-left: 1px solid rgba(255, 255, 255, 0.85);
+    border-right: 1px solid rgba(255, 255, 255, 0.85);
+}
+
+.capaian-table tbody tr {
+    cursor: pointer;
+    background-color: #ffffff;
+    transition: background-color 0.14s ease;
+}
+
+.capaian-table tbody tr:hover {
+    background-color: #f8fafc;
+}
+
+.capaian-table tbody tr.row-met {
+    background-color: #f2faf4;
+}
+
+.capaian-table tbody tr.row-met:nth-child(even) {
+    background-color: #eaf6ee;
+}
+
+.capaian-table tbody tr.row-met:hover {
+    background-color: #e1f2e7;
+}
+
+.capaian-table tbody tr.row-met td.col-avg {
+    background-color: rgba(220, 252, 231, 0.35);
+}
+
+.capaian-table tbody tr.row-not-met {
+    background-color: #fff8f8;
+}
+
+.capaian-table tbody tr.row-not-met:hover {
+    background-color: #fef2f2;
+}
+
+.capaian-table tbody tr.row-not-met td:first-child {
+    box-shadow: inset 1.5px 0 0 #e06c6c;
+}
+
+.capaian-table td.cell-val {
+    text-align: center;
+    font-weight: 600;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.capaian-table td.val-met {
+    color: #1e293b;
+}
+
+.capaian-table tr.row-not-met td.val-met {
+    background-color: #dcfce7;
+    color: #166534;
+    font-weight: 700;
+}
+
+.capaian-table td.val-not-met {
+    color: #dc2626;
+    font-weight: 700;
+}
+
+.capaian-table tr.row-met td.val-not-met {
+    background-color: #fee2e2;
+    color: #b91c1c;
+    font-weight: 700;
+}
+
+.capaian-table td.val-na {
+    color: #94a3b8;
+    font-weight: 400;
+}
+
+.capaian-table td.col-avg {
+    border-left: 1px solid #eef2f6;
+    background-color: rgba(248, 250, 252, 0.65);
+    text-align: center;
+    white-space: nowrap;
+}
+
+.avg-badge {
+    display: inline-block;
+    padding: 0.24rem 0.6rem;
+    border-radius: 4px;
+    font-size: 0.92rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    min-width: 64px;
+    text-align: center;
+}
+
+.avg-badge.is-met {
+    background-color: #dcfce7;
+    color: #166534;
+    border: 1px solid #bbf7d0;
+}
+
+.avg-badge.is-not-met {
+    background-color: #fee2e2;
+    color: #991b1b;
+    border: 1px solid #fecaca;
+}
+
+.avg-badge.is-na {
+    background-color: #f1f5f9;
+    color: #64748b;
+    border: 1px solid #e2e8f0;
+    font-weight: 600;
+}
+
+.capaian-table .ind-title-main {
+    font-weight: 600;
+    color: #1e293b;
+    line-height: 1.35;
+}
+
+.capaian-table .ind-meta-sub {
+    display: block;
+    font-size: 0.74rem;
+    color: #64748b;
+    font-weight: 500;
+    margin-top: 2px;
+}
+
 /* Accessibility: SR-only text */
 .visually-hidden {
     position: absolute !important;

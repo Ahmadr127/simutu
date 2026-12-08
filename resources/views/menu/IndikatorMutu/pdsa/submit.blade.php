@@ -51,6 +51,7 @@
 
             <form method="POST"
                   action="{{ route('pdsa.submit', $assignment->id) }}"
+                  enctype="multipart/form-data"
                   class="form form-horizontal">
                 @csrf
 
@@ -172,6 +173,8 @@
                                 @enderror
                             </div>
                         @endforeach
+
+                        @include('menu.IndikatorMutu.pdsa.partials._pdf_upload')
                     </div>
                 </div>
 
@@ -179,11 +182,11 @@
                         <a href="{{ route('pdsa.index') }}" class="btn btn-light-secondary">
                             <i class="bi bi-arrow-left"></i> Kembali
                         </a>
-                        <button type="submit" name="action_type" value="draft" class="btn btn-amber" formnovalidate title="Simpan sebagai draf agar bisa dicicil nanti">
+                        <button type="submit" name="action_type" value="draft" class="btn btn-amber" formnovalidate title="Simpan sebagai draf untuk dilanjutkan nanti">
                             <i class="bi bi-save me-1"></i> Simpan Draf
                         </button>
-                        <button type="submit" name="action_type" value="submit" class="btn btn-primary" title="Kirim ke Tim Mutu jika sudah selesai">
-                            <i class="bi bi-send me-1"></i> Kirim ke Tim Mutu
+                        <button type="submit" name="action_type" value="submit" class="btn btn-primary" title="Kirim formulir PDSA">
+                            <i class="bi bi-send me-1"></i> Kirim PDSA
                         </button>
                     </div>
                 </div>

@@ -40,17 +40,37 @@
                             {{-- Special handling for Dashboard as it's the first item --}}
                             @php $dashboard = collect($group['menus'])->firstWhere('key', 'dashboard'); @endphp
                             @if (auth()->user()->hasPermission('dashboard'))
-                                <li class="sidebar-item {{ Request::is('/') ? 'active' : '' }}">
-                                    <a href="{{ url('/') }}" class='sidebar-link'>
-                                        <div class="sidebar-icon">
-                                            <i class="bi bi-grid-fill"></i>
-                                        </div>
-                                        <span>Dashboard</span>
-                                    </a>
-                                </li>
+                                @if (in_array(auth()->user()->role_id, [1, 2]))
+                                    <style>
+                                        .sidebar-wrapper {
+                                            scrollbar-width: none;
+                                            -ms-overflow-style: none;
+                                        }
+                                        .sidebar-wrapper::-webkit-scrollbar {
+                                            display: none;
+                                        }
+                                    </style>
+                                    <li class="sidebar-item {{ Request::is('/') || Request::is('dashboard') ? 'active' : '' }}">
+                                        <a href="{{ route('dashboard') }}" class="sidebar-link">
+                                            <div class="sidebar-icon">
+                                                <i class="bi bi-grid-fill"></i>
+                                            </div>
+                                            <span>Dashboard</span>
+                                        </a>
+                                    </li>
+                                @else
+                                    <li class="sidebar-item {{ Request::is('/') ? 'active' : '' }}">
+                                        <a href="{{ url('/') }}" class='sidebar-link'>
+                                            <div class="sidebar-icon">
+                                                <i class="bi bi-grid-fill"></i>
+                                            </div>
+                                            <span>Dashboard</span>
+                                        </a>
+                                    </li>
+                                @endif
                             @endif
 
-                            {{-- Indikator Mutu Submenu --}}
+                            {{-- Indikator Mutu Submenu (termasuk Dashboard Indikator Mutu, PDSA & SPM) --}}
                             @php
                                 $indikatorMenus = [
                                     'master_indikator',
@@ -58,6 +78,10 @@
                                     'laporan_analis',
                                     'laporan_validator',
                                     'analisa_data',
+                                    'pdsa',
+                                    'master_spm',
+                                    'laporan_spm',
+                                    'analisa_spm',
                                 ];
                                 $hasIndikatorAccess = false;
                                 foreach ($indikatorMenus as $k) {
@@ -66,18 +90,27 @@
                                         break;
                                     }
                                 }
+                                $isIndikatorActive = request()->is('dashboard/indikator-mutu*')
+                                    || request()->is('laporan-analis*')
+                                    || request()->is('laporan-validator*')
+                                    || request()->is('kamus-indikator*')
+                                    || request()->is('master-indikator*')
+                                    || request()->is('analisa-data*')
+                                    || request()->is('pdsa*')
+                                    || request()->is('master-spm*')
+                                    || request()->is('laporan-spm*')
+                                    || request()->is('analisa-spm*');
                             @endphp
 
                             @if ($hasIndikatorAccess)
-                                <li
-                                    class="sidebar-item has-sub {{ request()->is('laporan-analis*') || request()->is('laporan-validator*') || request()->is('kamus-indikator*') || request()->is('master-indikator*') || request()->is('analisa-data*') || request()->is('pdsa*') ? 'active' : '' }}">
-                                    <a href="#" class="sidebar-link">
+                                <li class="sidebar-item has-sub {{ $isIndikatorActive ? 'active' : '' }}">
+                                    <a href="{{ in_array(auth()->user()->role_id, [1, 2]) ? route('dashboard.indikator-mutu') : '#' }}" class="sidebar-link">
                                         <div class="sidebar-icon">
                                             <i class="bi bi-file-earmark-medical-fill"></i>
                                         </div>
                                         <span>Indikator Mutu</span>
                                     </a>
-                                    <ul class="submenu">
+                                    <ul class="submenu {{ $isIndikatorActive ? 'active' : '' }}">
                                         @if (auth()->user()->hasPermission('master_indikator'))
                                             <li
                                                 class="submenu-item {{ request()->is('master-indikator*') ? 'active' : '' }}">
@@ -113,39 +146,23 @@
                                                     style="text-decoration: none;">Analisa Indikator</a>
                                             </li>
                                         @endif
-                                        {{-- PDSA NEW LOCATION --}}
                                         @if (auth()->user()->hasPermission('pdsa'))
                                             <li class="submenu-item {{ request()->is('pdsa*') ? 'active' : '' }}">
                                                 <a href="{{ url('/pdsa') }}" class="submenu-link"
                                                     style="text-decoration: none;">PDSA</a>
                                             </li>
                                         @endif
-                                    </ul>
-                                </li>
-                            @endif
-
-                            {{-- SPM (Standar Pelayanan Minimal) --}}
-                            @php
-                                $spmMenus = ['master_spm', 'laporan_spm', 'analisa_spm'];
-                                $hasSpmAccess = false;
-                                foreach ($spmMenus as $k) {
-                                    if (auth()->user()->hasPermission($k)) {
-                                        $hasSpmAccess = true;
-                                        break;
-                                    }
-                                }
-                            @endphp
-
-                            @if ($hasSpmAccess)
-                                <li
-                                    class="sidebar-item has-sub {{ request()->is('master-spm*') || request()->is('laporan-spm*') || request()->is('analisa-spm*') ? 'active' : '' }}">
-                                    <a href="#" class="sidebar-link">
-                                        <div class="sidebar-icon">
-                                            <i class="bi bi-clipboard-check-fill"></i>
-                                        </div>
-                                        <span>SPM</span>
-                                    </a>
-                                    <ul class="submenu">
+                                        @php
+                                            $hasSpmSub = auth()->user()->hasPermission('master_spm')
+                                                || auth()->user()->hasPermission('laporan_spm')
+                                                || auth()->user()->hasPermission('analisa_spm');
+                                        @endphp
+                                        @if ($hasSpmSub)
+                                            <li style="margin: 0.65rem 1rem 0.3rem 1.7rem; list-style: none; display: flex; align-items: center; gap: 8px;">
+                                                <span style="font-size: 10.5px; font-weight: 800; letter-spacing: 0.8px; text-transform: uppercase; color: #007774; white-space: nowrap;">SPM</span>
+                                                <span style="flex: 1; height: 1px; background-color: #cbd5e1;"></span>
+                                            </li>
+                                        @endif
                                         @if (auth()->user()->hasPermission('master_spm'))
                                             <li class="submenu-item {{ request()->is('master-spm*') ? 'active' : '' }}">
                                                 <a href="{{ route('master-spm.index') }}" class="submenu-link"
@@ -165,6 +182,114 @@
                                             </li>
                                         @endif
                                     </ul>
+                                </li>
+                            @endif
+
+                            {{-- IKP Submenu --}}
+                            @if (auth()->user()->hasPermission('ikp'))
+                                <li class="sidebar-item has-sub {{ request()->is('ikp*') ? 'active' : '' }}">
+                                    <a href="#" class="sidebar-link">
+                                        <div class="sidebar-icon">
+                                            <i class="bi bi-shield-exclamation"></i>
+                                        </div>
+                                        <span>IKP</span>
+                                    </a>
+                                    <ul class="submenu {{ request()->is('ikp*') ? 'active' : '' }}">
+                                        <li class="submenu-item {{ (request()->is('ikp') || (request()->is('ikp/*') && !request()->is('ikp/analitik*'))) ? 'active' : '' }}">
+                                            <a href="{{ route('ikp.index') }}" class="submenu-link" style="text-decoration: none;">
+                                                Daftar Insiden
+                                            </a>
+                                        </li>
+                                        <li class="submenu-item {{ request()->is('ikp/analitik*') ? 'active' : '' }}">
+                                            <a href="{{ route('ikp.analitik') }}" class="submenu-link" style="text-decoration: none;">
+                                                Analisis dan Grafik IKP
+                                            </a>
+                                        </li>
+                                    </ul>
+                                </li>
+                            @endif
+
+                            {{-- Manajemen Risiko Submenu --}}
+                            @php
+                                $canMasterMr = auth()->user()->hasPermission('master_risk_register');
+                                $canMr = auth()->user()->hasPermission('manajemen_risiko');
+                                $canSpi = auth()->user()->hasPermission('audit_spi');
+                                $canEks = auth()->user()->hasPermission('pelaporan_eksternal');
+                            @endphp
+                            @if ($canMasterMr || $canMr || $canSpi || $canEks)
+                                @php
+                                    $isMrGroupActive = request()->is('manajemen-risiko*')
+                                        || request()->is('dashboard/manajemen-risiko*')
+                                        || request()->is('audit-spi*')
+                                        || request()->is('pelaporan-eksternal*');
+                                    $isMrMaster = request()->is('manajemen-risiko/master*');
+                                    $isMrUsulan = request()->is('manajemen-risiko*') && !$isMrMaster && request('tab') === 'usulan';
+                                @endphp
+                                <li class="sidebar-item has-sub {{ $isMrGroupActive ? 'active' : '' }}">
+                                    <a href="#" class="sidebar-link">
+                                        <div class="sidebar-icon">
+                                            <i class="bi bi-clipboard2-pulse"></i>
+                                        </div>
+                                        <span>Manajemen Risiko</span>
+                                    </a>
+                                    <ul class="submenu {{ $isMrGroupActive ? 'active' : '' }}">
+                                        @if ($canMasterMr)
+                                            <li class="submenu-item {{ $isMrMaster ? 'active' : '' }}">
+                                                <a href="{{ route('manajemen-risiko.master.index') }}" class="submenu-link" style="text-decoration: none;">
+                                                    Master Risk Register
+                                                </a>
+                                            </li>
+                                        @endif
+                                        @if ($canMr)
+                                            <li class="submenu-item {{ (request()->is('manajemen-risiko*') && !$isMrMaster && !$isMrUsulan) ? 'active' : '' }}">
+                                                <a href="{{ route('manajemen-risiko.index') }}" class="submenu-link" style="text-decoration: none;">
+                                                    Pemantauan Risk Register
+                                                </a>
+                                            </li>
+                                            <li class="submenu-item {{ $isMrUsulan ? 'active' : '' }}">
+                                                <a href="{{ route('manajemen-risiko.index', ['tab' => 'usulan']) }}" class="submenu-link" style="text-decoration: none;">
+                                                    Usulan Risk Register
+                                                </a>
+                                            </li>
+                                        @endif
+                                        @if ($canSpi)
+                                            @php
+                                                $isSpiReportsRoute = request()->is('audit-spi/laporan-lengkap*');
+                                                $canSpiReports = \App\Http\Controllers\ManajemenRisiko\AuditSpiController::isOversight(auth()->user());
+                                            @endphp
+                                            <li class="submenu-item {{ (request()->is('audit-spi*') && !$isSpiReportsRoute) ? 'active' : '' }}">
+                                                <a href="{{ route('audit-spi.index') }}" class="submenu-link" style="text-decoration: none;">
+                                                    Audit SPI
+                                                </a>
+                                            </li>
+                                            @if ($canSpiReports)
+                                                <li class="submenu-item {{ $isSpiReportsRoute ? 'active' : '' }}">
+                                                    <a href="{{ route('audit-spi.reports.index') }}" class="submenu-link" style="text-decoration: none;">
+                                                        Laporan Lengkap SPI
+                                                    </a>
+                                                </li>
+                                            @endif
+                                        @endif
+                                        @if ($canEks)
+                                            <li class="submenu-item {{ request()->is('pelaporan-eksternal*') ? 'active' : '' }}">
+                                                <a href="{{ route('pelaporan-eksternal.index') }}" class="submenu-link" style="text-decoration: none;">
+                                                    Pelaporan Eksternal
+                                                </a>
+                                            </li>
+                                        @endif
+                                    </ul>
+                                </li>
+                            @endif
+
+                            {{-- Budaya Keselamatan Pasien --}}
+                            @if (auth()->user()->hasPermission('budaya_keselamatan'))
+                                <li class="sidebar-item {{ request()->is('budaya-keselamatan*') ? 'active' : '' }}">
+                                    <a href="{{ route('budaya-keselamatan.index') }}" class="sidebar-link">
+                                        <div class="sidebar-icon">
+                                            <i class="bi bi-people-fill"></i>
+                                        </div>
+                                        <span>Budaya Keselamatan</span>
+                                    </a>
                                 </li>
                             @endif
                         @elseif($groupKey === 'manajemen_data_mutu')

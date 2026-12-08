@@ -189,12 +189,22 @@
 </head>
 
 <body>
+@php
+    $logoPath = public_path('assets/logo/logo-azraa.png');
+    $logoBase64 = file_exists($logoPath) ? 'data:image/png;base64,' . base64_encode(file_get_contents($logoPath)) : null;
+@endphp
 
     <!-- HEADER -->
     <div class="header">
         <div class="header-logo-wrap" style="width: 150px; vertical-align: middle;">
-            <div style="font-size: 16px; font-weight: bold; color: #007774; letter-spacing: 1px;">RS AZRA</div>
-            <div style="font-size: 8px; color: #666; margin-top: 2px;">BOGOR</div>
+            @if ($logoBase64)
+                <div style="position: relative; height: 42px; width: 150px;">
+                    <img src="{{ $logoBase64 }}" alt="RS Azra" style="position: absolute; top: -8px; left: 0; height: 58px; width: auto; max-width: 150px;">
+                </div>
+            @else
+                <div style="font-size: 16px; font-weight: bold; color: #007774; letter-spacing: 1px;">RS AZRA</div>
+                <div style="font-size: 8px; color: #666; margin-top: 2px;">BOGOR</div>
+            @endif
         </div>
         <div class="header-body">
             <div class="doc-title">Laporan Data PDSA</div>

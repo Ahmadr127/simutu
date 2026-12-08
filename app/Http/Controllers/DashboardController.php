@@ -19,34 +19,139 @@ class DashboardController extends Controller
     {
         $type  = request('type', 'imn');
         $tahun = (int) request('tahun', $this->getTahunPeriodeAktif());
-        $unitId = request('unit_id');
-        
-        // Cek filter unit jika bukan admin/mutu
+        $reqUnitId = request('unit_id');
+
+        // Cek filter unit jika bukan admin/mutu (mendukung Multi-Unit)
         $user = Auth::user();
-        if (!in_array($user->role_id, [1, 2])) {
+        $isTimMutu = $user->isKomiteMutu() || in_array($user->role_id, [1, 2]);
+        if ($isTimMutu) {
+            $unitId = $reqUnitId ?: null;
+        } elseif ($user->hasMultipleUnits()) {
+            $unitId = ($reqUnitId && $user->hasUnit((int) $reqUnitId))
+                ? (int) $reqUnitId
+                : $user->unitIds();
+        } else {
             $unitId = $user->unit_id;
         }
 
         return match ($type) {
-            'imprs'     => $this->allImprsChartData($tahun, $unitId),
-            'unit'      => $this->allUnitChartData($tahun, $unitId),
-            'kontrak'   => $this->allKontrakChartData($tahun, $unitId),
-            'mutu_unit' => $this->allMutuUnitChartData($tahun, $unitId),
-            'spm'       => $this->allSpmChartData($tahun, $unitId),
-            default     => $this->allImnChartData($tahun, $unitId),
+            'imprs'             => $this->allImprsChartData($tahun, $unitId),
+            'unit'              => $this->allUnitChartData($tahun, $unitId),
+            'kontrak_klinis'    => $this->allKontrakKlinisChartData($tahun, $unitId),
+            'kontrak_manajemen' => $this->allKontrakManajemenChartData($tahun, $unitId),
+            'mutu_unit'         => $this->allMutuUnitChartData($tahun, $unitId),
+            'spm'               => $this->allSpmChartData($tahun, $unitId),
+            default             => $this->allImnChartData($tahun, $unitId),
         };
     }
 
     public function index()
     {
         $user = Auth::user();
-        $roleId = $user->role_id;
 
-        // Tahun dari periode aktif — untuk default filter tahun di chart
-        $periodeAktif = DB::table('tbl_periode')->where('status', 'aktif')->first();
-        $tahunAktif   = $periodeAktif
-            ? (int) \Carbon\Carbon::parse($periodeAktif->tanggal_mulai)->year
-            : (int) date('Y');
+        // Khusus Tim Mutu / Admin / Direktur / SPI: tampilkan Dashboard Utama 4 Kuadran
+        if (in_array($user->role_id, [1, 2]) || $user->isDirektur() || $user->isSpi()) {
+            $tahunBerjalan = (int) now()->year;
+            $bulanBerjalan = (int) now()->month;
+
+            $daftarTahun = DB::table('tbl_periode')
+                ->selectRaw('EXTRACT(YEAR FROM tanggal_mulai)::int AS tahun')
+                ->groupByRaw('EXTRACT(YEAR FROM tanggal_mulai)')
+                ->orderByRaw('EXTRACT(YEAR FROM tanggal_mulai) DESC')
+                ->pluck('tahun')
+                ->toArray();
+
+            if (!in_array($tahunBerjalan, $daftarTahun)) {
+                array_unshift($daftarTahun, $tahunBerjalan);
+            }
+            rsort($daftarTahun);
+
+            $selectedTahun = (int) request('tahun', $tahunBerjalan);
+            $bulanParam    = request('bulan');
+            if ($bulanParam === null) {
+                $selectedBulan = $bulanBerjalan;
+            } elseif ($bulanParam === 'all' || $bulanParam === '') {
+                $selectedBulan = null;
+            } else {
+                $selectedBulan = (int) $bulanParam;
+            }
+
+            $overviewMutu   = $this->getOverviewIndikatorMutu($selectedTahun, $selectedBulan);
+            $overviewIkp    = app(\App\Services\Ikp\IkpDashboardService::class)->ringkasan($tahunBerjalan, null);
+            $overviewRisiko = app(\App\Services\ManajemenRisiko\ManajemenRisikoService::class)->ringkasanDashboard($tahunBerjalan, $bulanBerjalan);
+            $overviewBudaya = app(\App\Services\Budaya\BudayaKeselamatanService::class)->rollingDashboard(3);
+
+            $tahunIkp = DB::table('tbl_ikp')
+                ->whereNotNull('tgl_waktu_insiden')
+                ->selectRaw('EXTRACT(YEAR FROM tgl_waktu_insiden)::int AS tahun')
+                ->groupByRaw('EXTRACT(YEAR FROM tgl_waktu_insiden)')
+                ->pluck('tahun')
+                ->toArray();
+            $daftarTahunIkp = array_values(array_unique(array_merge($daftarTahun, $tahunIkp)));
+            rsort($daftarTahunIkp);
+
+            return view('admin.dashboard-overview', [
+                'daftarTahun'    => $daftarTahun,
+                'daftarTahunIkp' => $daftarTahunIkp,
+                'selectedTahun'  => $selectedTahun,
+                'selectedBulan'  => $selectedBulan,
+                'overviewMutu'   => $overviewMutu,
+                'overviewIkp'    => $overviewIkp,
+                'overviewRisiko' => $overviewRisiko,
+                'overviewBudaya' => $overviewBudaya,
+            ]);
+        }
+
+        // Untuk Unit Kerja: langsung tampilkan Dashboard Indikator Mutu
+        return $this->indikatorMutu();
+    }
+
+    public function indikatorMutu()
+    {
+        $user = Auth::user();
+        $roleId = $user->role_id;
+        $isTimMutu = $user->isKomiteMutu() || in_array($roleId, [1, 2]);
+
+        $validTypes = ['imn', 'imprs', 'unit', 'kontrak_klinis', 'kontrak_manajemen', 'mutu_unit', 'spm'];
+        $reqType = (string) request('type', 'imn');
+        $selectedType = in_array($reqType, $validTypes, true) ? $reqType : 'imn';
+
+        $tahunBerjalan = (int) now()->year;
+        $reqTahun = request('tahun');
+        $selectedTahun = ($reqTahun && is_numeric($reqTahun)) ? (int) $reqTahun : $tahunBerjalan;
+
+        $reqBulan = request('bulan');
+        $selectedBulanParam = ($reqBulan && is_numeric($reqBulan) && (int) $reqBulan >= 1 && (int) $reqBulan <= 12)
+            ? (int) $reqBulan
+            : null;
+        $isExplicitAllMonths = ($reqBulan === 'all');
+
+        $defaultQuarter = 'Q' . (int) ceil(now()->month / 3);
+        $quarterMonthMap = [
+            'Q1' => [1, 2, 3],
+            'Q2' => [4, 5, 6],
+            'Q3' => [7, 8, 9],
+            'Q4' => [10, 11, 12],
+        ];
+        $namaBulanIndo = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
+
+        if ($selectedBulanParam) {
+            $defaultMonths = [$selectedBulanParam];
+            $resolvedQuarter = 'custom';
+            $initialPeriodLabel = $namaBulanIndo[$selectedBulanParam] . ' ' . $selectedTahun;
+        } elseif ($isExplicitAllMonths) {
+            $defaultMonths = range(1, 12);
+            $resolvedQuarter = 'Tahun';
+            $initialPeriodLabel = 'Tahun ' . $selectedTahun;
+        } else {
+            $defaultMonths = $isTimMutu ? $quarterMonthMap[$defaultQuarter] : range(1, 12);
+            $resolvedQuarter = $isTimMutu ? $defaultQuarter : 'Tahun';
+            $initialPeriodLabel = $resolvedQuarter . ' ' . $selectedTahun;
+        }
 
         // Semua tahun yang pernah ada di tbl_periode, urutkan desc
         $daftarTahun = DB::table('tbl_periode')
@@ -56,44 +161,534 @@ class DashboardController extends Controller
             ->pluck('tahun')
             ->toArray();
 
-        // Pastikan tahun aktif selalu ada di daftar
-        if (!in_array($tahunAktif, $daftarTahun)) {
-            array_unshift($daftarTahun, $tahunAktif);
+        if (!in_array($tahunBerjalan, $daftarTahun)) {
+            array_unshift($daftarTahun, $tahunBerjalan);
         }
+        if (!in_array($selectedTahun, $daftarTahun)) {
+            array_unshift($daftarTahun, $selectedTahun);
+        }
+        rsort($daftarTahun);
+
+        $defaultUnitScope = $isTimMutu
+            ? null
+            : ($user->hasMultipleUnits() ? $user->unitIds() : $user->unit_id);
+
+        $kpiStats = $this->computeKpiStats(
+            $selectedTahun,
+            $defaultMonths,
+            $defaultUnitScope,
+            $selectedType
+        );
+
+        $availableUnits = $isTimMutu
+            ? DB::table('tbl_unit')->orderBy('nama_unit')->get()
+            : DB::table('tbl_unit')->whereIn('id', $user->unitIds())->orderBy('nama_unit')->get();
 
         $data = [
-            'roleId' => $roleId,
-            'pdsaList' => collect(),
-
-            'totalIndikator' => DB::table('tbl_indikator')->count(),
-            'totalIndikatorSpm' => DB::table('tbl_spm')->count(),
-            'years' => $this->getYears(),
-            'tahunAktif'  => $tahunAktif,
-            'daftarTahun' => $daftarTahun,
-            'units'       => DB::table('tbl_unit')->orderBy('nama_unit')->get(),
-
-            ...$this->getStatistikUnit(),
+            'roleId'             => $roleId,
+            'pdsaList'           => $this->getPdsaList($defaultUnitScope),
+            'years'              => $this->getYears(),
+            'tahunAktif'         => $selectedTahun,
+            'defaultType'        => $selectedType,
+            'selectedBulanParam' => $selectedBulanParam,
+            'defaultQuarter'     => $resolvedQuarter,
+            'periodLabel'        => $initialPeriodLabel,
+            'daftarTahun'        => $daftarTahun,
+            'units'              => $availableUnits,
+            ...$kpiStats,
             ...$this->getRecentIsi(),
         ];
 
-        $pdsaData = in_array($roleId, [1, 2])
-            ? [
-                'pdsaTotal' => $this->getTotalPdsa(),
-                'pdsaList' => $this->getPdsaList()
-            ]
-            : [
-                'pdsaTotal' => $this->getTotalPdsaAktif($user->unit_id),
-                'pdsaList' => $this->getPdsaList($user->unit_id)
-            ];
+        return view('admin.dashboard', $data);
+    }
 
-        $data['pdsaTotal'] = $pdsaData['pdsaTotal'];
-        $data['pdsaList'] = $pdsaData['pdsaList'];
+    /**
+     * AJAX endpoint untuk memperbarui KPI Card di Dashboard Indikator Mutu sesuai kategori, timeline & unit.
+     */
+    public function getKpiStats(Request $request): \Illuminate\Http\JsonResponse
+    {
+        $user = Auth::user();
+        $isTimMutu = $user->isKomiteMutu() || in_array($user->role_id, [1, 2]);
 
-        if (in_array($roleId, [1, 2])) {
-            // UnitIndikatorMap no longer used in combined-chart
+        $tahun = (int) $request->input('tahun', now()->year);
+        $reqUnitId = $request->input('unit_id');
+        if ($isTimMutu) {
+            $unitId = $reqUnitId ?: null;
+        } elseif ($user->hasMultipleUnits()) {
+            $unitId = ($reqUnitId && $user->hasUnit((int) $reqUnitId))
+                ? (int) $reqUnitId
+                : $user->unitIds();
+        } else {
+            $unitId = $user->unit_id;
+        }
+        $type = (string) $request->input('type', 'imn');
+
+        $monthsRaw = $request->input('months');
+        $months = [];
+        if (is_string($monthsRaw) && $monthsRaw !== '') {
+            $decoded = json_decode($monthsRaw, true);
+            $parts = is_array($decoded) ? $decoded : explode(',', $monthsRaw);
+            $months = array_values(array_unique(array_filter(array_map('intval', $parts), fn($m) => $m >= 1 && $m <= 12)));
+        } elseif (is_array($monthsRaw)) {
+            $months = array_values(array_unique(array_filter(array_map('intval', $monthsRaw), fn($m) => $m >= 1 && $m <= 12)));
+        }
+        if (empty($months)) {
+            $months = range(1, 12);
         }
 
-        return view('admin.dashboard', $data);
+        $stats = $this->computeKpiStats($tahun, $months, $unitId, $type);
+        $stats['periodLabel'] = $request->input('period_label', 'Tahun ' . $tahun);
+
+        return response()->json($stats);
+    }
+
+    /**
+     * Evaluasi apakah nilai capaian memenuhi standar target sesuai arah_target indikator.
+     */
+    private function isTargetTercapai(float $nilai, float $target, ?string $arahTarget, ?float $targetMin = null, ?float $targetMax = null): bool
+    {
+        return match ($arahTarget) {
+            'lebih_kecil', '<=' => $nilai <= $target,
+            'sama_dengan', '='  => abs($nilai - $target) < 0.01,
+            'range'             => ($targetMin !== null && $targetMax !== null)
+                ? ($nilai >= $targetMin && $nilai <= $targetMax)
+                : ($nilai >= $target),
+            default             => $nilai >= $target,
+        };
+    }
+
+    /**
+     * Hitung KPI Card secara dinamis berdasarkan Tahun, Daftar Bulan (1..12), Unit (opsional), dan Kategori (type).
+     */
+    private function computeKpiStats(int $tahun, array $months1Based, $unitId = null, string $type = 'imn'): array
+    {
+        $months1Based = array_values(array_unique(array_map('intval', $months1Based)));
+        if (empty($months1Based)) {
+            $months1Based = range(1, 12);
+        }
+
+        $categoryMap = [
+            'imn'               => ['label' => 'INM',               'like' => '%Nasional%'],
+            'imprs'             => ['label' => 'IMP-RS',            'like' => '%Prioritas RS%'],
+            'unit'              => ['label' => 'IMP-Unit',          'like' => '%Prioritas Unit%'],
+            'kontrak_klinis'    => ['label' => 'Kontrak Klinis',    'like' => '%Mutu Kontrak Klinis%'],
+            'kontrak_manajemen' => ['label' => 'Kontrak Manajemen', 'like' => '%Mutu Kontrak Manajemen%'],
+            'mutu_unit'         => ['label' => 'Mutu Unit',         'like' => '%Mutu Unit%'],
+            'spm'               => ['label' => 'SPM',               'like' => null],
+            'all'               => ['label' => 'Semua Kategori',    'like' => null],
+        ];
+        if (!isset($categoryMap[$type])) {
+            $type = 'imn';
+        }
+        $categoryLabel = $categoryMap[$type]['label'];
+
+        $unitsMap = DB::table('tbl_unit')->pluck('nama_unit', 'id');
+        $unitsSudah = [];
+        $unitsBelum = [];
+        $totalIndikator = 0;
+        $totalIndikatorSudah = 0;
+        $totalIndikatorBelum = 0;
+        $totalTercapai = 0;
+        $totalBelumTercapai = 0;
+        $activeUnitIds = [];
+        $filteredIndikatorIds = [];
+
+        $periodeId = $this->resolvePeriodeIdForTahun($tahun);
+
+        if ($type === 'spm') {
+            $spmQuery = DB::table('tbl_spm as s')
+                ->leftJoin('tbl_unit as u', 'u.id', '=', 's.unit_id')
+                ->select('s.id', 's.nama_spm as nama', 's.unit_id', 'u.nama_unit', 's.target_spm as target', 's.arah_target')
+                ->orderBy('u.nama_unit')
+                ->orderBy('s.urutan');
+            if ($periodeId) {
+                $spmQuery->join('tbl_spm_periode as sp', 'sp.spm_id', '=', 's.id')
+                    ->where('sp.periode_id', $periodeId)
+                    ->where('sp.status', 'aktif');
+            } else {
+                $spmQuery->where('s.status_spm', 'aktif');
+            }
+            $this->applyUnitFilter($spmQuery, 's.unit_id', $unitId);
+            $items = $spmQuery->get();
+            $totalIndikator = $items->count();
+            $spmIds = $items->pluck('id')->all();
+
+            $laporanBySpm = collect();
+            if (!empty($spmIds)) {
+                $laporanBySpm = DB::table('tbl_spm_laporan_dan_analis')
+                    ->whereIn('spm_id', $spmIds)
+                    ->whereYear('tanggal_laporan', $tahun)
+                    ->whereIn(DB::raw('EXTRACT(MONTH FROM tanggal_laporan)::int'), $months1Based)
+                    ->selectRaw('spm_id, SUM(numerator) AS total_num, SUM(denominator) AS total_den, COUNT(*) AS jml_row')
+                    ->groupBy('spm_id')
+                    ->get()
+                    ->keyBy('spm_id');
+            }
+
+            $groupedByUnit = $items->groupBy(fn($i) => $i->unit_id ?? 0);
+            foreach ($groupedByUnit as $uId => $uItems) {
+                if ($uId) $activeUnitIds[$uId] = true;
+                $unitName = $uItems->first()->nama_unit ?? ($unitsMap[$uId] ?? 'Semua Unit');
+                $sudah = [];
+                $belum = [];
+
+                foreach ($uItems as $item) {
+                    $lap = $laporanBySpm->get($item->id);
+                    $hasData = $lap && ((float) $lap->total_num != 0.0 || (float) $lap->total_den != 0.0);
+
+                    if ($hasData) {
+                        $sudah[] = $item->nama;
+                        $totalIndikatorSudah++;
+                        $nilai = (float) $lap->total_den > 0
+                            ? round(((float) $lap->total_num / (float) $lap->total_den) * 100, 2)
+                            : 0.0;
+                        if ($this->isTargetTercapai($nilai, (float) $item->target, $item->arah_target)) {
+                            $totalTercapai++;
+                        } else {
+                            $totalBelumTercapai++;
+                        }
+                    } else {
+                        $belum[] = $item->nama;
+                        $totalIndikatorBelum++;
+                    }
+                }
+
+                if (count($sudah) > 0) {
+                    $unitsSudah[] = (object) [
+                        'nama_unit'       => $unitName,
+                        'list_sudah'      => $sudah,
+                        'total_indikator' => $uItems->count(),
+                    ];
+                }
+                if (count($belum) > 0) {
+                    $unitsBelum[] = (object) [
+                        'nama_unit'       => $unitName,
+                        'list_belum'      => $belum,
+                        'list_sudah'      => $sudah,
+                        'total_indikator' => $uItems->count(),
+                    ];
+                }
+            }
+        } else {
+            $indQuery = DB::table('tbl_indikator as i')
+                ->join('tbl_kamus_indikator as ki', 'ki.id', '=', 'i.kamus_indikator_id')
+                ->join('tbl_indikator_periode as ip', 'ip.indikator_id', '=', 'i.id')
+                ->leftJoin('tbl_unit as u', 'u.id', '=', 'i.unit_id')
+                ->where('ip.status', 'aktif')
+                ->select('i.id', 'i.nama_indikator as nama', 'i.unit_id', 'u.nama_unit', 'i.target_indikator as target', 'i.arah_target', 'i.target_min', 'i.target_max')
+                ->orderBy('u.nama_unit')
+                ->orderByRaw('COALESCE(i.root_indikator_id, i.id) ASC');
+
+            if ($periodeId) {
+                $indQuery->where('ip.periode_id', $periodeId);
+            } else {
+                $indQuery->where('i.status_indikator', 'aktif');
+            }
+
+            if ($categoryMap[$type]['like'] !== null) {
+                $indQuery->where('ki.kategori_indikator', 'LIKE', $categoryMap[$type]['like']);
+            }
+            $this->applyUnitFilter($indQuery, 'i.unit_id', $unitId);
+
+            $items = $indQuery->get();
+            $totalIndikator = $items->count();
+            $filteredIndikatorIds = $items->pluck('id')->all();
+
+            $laporanByInd = collect();
+            if (!empty($filteredIndikatorIds)) {
+                $lapQuery = DB::table('tbl_laporan_dan_analis')
+                    ->whereIn('indikator_id', $filteredIndikatorIds)
+                    ->whereYear('tanggal_laporan', $tahun)
+                    ->whereIn(DB::raw('EXTRACT(MONTH FROM tanggal_laporan)::int'), $months1Based);
+                $this->applyUnitFilter($lapQuery, 'unit_id', $unitId);
+                $laporanByInd = $lapQuery
+                    ->selectRaw('indikator_id, SUM(numerator) AS total_num, SUM(denominator) AS total_den, COUNT(*) AS jml_row')
+                    ->groupBy('indikator_id')
+                    ->get()
+                    ->keyBy('indikator_id');
+            }
+
+            $groupedByUnit = $items->groupBy(fn($i) => $i->unit_id ?? 0);
+            foreach ($groupedByUnit as $uId => $uItems) {
+                if ($uId) $activeUnitIds[$uId] = true;
+                $unitName = $uItems->first()->nama_unit ?? ($unitsMap[$uId] ?? 'Semua Unit');
+                $sudah = [];
+                $belum = [];
+
+                foreach ($uItems as $item) {
+                    $lap = $laporanByInd->get($item->id);
+                    $hasData = $lap && ((float) $lap->total_num != 0.0 || (float) $lap->total_den != 0.0);
+
+                    if ($hasData) {
+                        $sudah[] = $item->nama;
+                        $totalIndikatorSudah++;
+                        $nilai = (float) $lap->total_den > 0
+                            ? round(((float) $lap->total_num / (float) $lap->total_den) * 100, 2)
+                            : 0.0;
+                        $tMin = isset($item->target_min) ? (float) $item->target_min : null;
+                        $tMax = isset($item->target_max) ? (float) $item->target_max : null;
+                        if ($this->isTargetTercapai($nilai, (float) $item->target, $item->arah_target, $tMin, $tMax)) {
+                            $totalTercapai++;
+                        } else {
+                            $totalBelumTercapai++;
+                        }
+                    } else {
+                        $belum[] = $item->nama;
+                        $totalIndikatorBelum++;
+                    }
+                }
+
+                if (count($sudah) > 0) {
+                    $unitsSudah[] = (object) [
+                        'nama_unit'       => $unitName,
+                        'list_sudah'      => $sudah,
+                        'total_indikator' => $uItems->count(),
+                    ];
+                }
+                if (count($belum) > 0) {
+                    $unitsBelum[] = (object) [
+                        'nama_unit'       => $unitName,
+                        'list_belum'      => $belum,
+                        'list_sudah'      => $sudah,
+                        'total_indikator' => $uItems->count(),
+                    ];
+                }
+            }
+        }
+
+        $persenTerisi = $totalIndikator > 0 ? (int) round(($totalIndikatorSudah / $totalIndikator) * 100) : 0;
+        $persenCapaian = $totalIndikator > 0 ? (int) round(($totalTercapai / $totalIndikator) * 100) : 0;
+
+        // Penugasan PDSA untuk kuartal yang mencakup bulan terpilih (ikut tersinkron kategori indikator)
+        $quarters = array_values(array_unique(array_map(
+            fn($m) => 'Q' . (int) ceil($m / 3),
+            $months1Based
+        )));
+
+        $pdsaTotal = 0;
+        $pdsaReview = 0;
+        $pdsaAktif = 0;
+        $pdsaApproved = 0;
+
+        if ($type !== 'spm' && ($type === 'all' || !empty($filteredIndikatorIds))) {
+            $pdsaQuery = DB::table('tbl_pdsa_assignments')
+                ->where('tahun', $tahun)
+                ->whereIn('quarter', $quarters);
+            $this->applyUnitFilter($pdsaQuery, 'unit_id', $unitId);
+            if ($type !== 'all') {
+                $pdsaQuery->whereIn('indikator_id', $filteredIndikatorIds);
+            }
+            $pdsaRows = $pdsaQuery->select('status_pdsa')->get();
+
+            $pdsaTotal    = $pdsaRows->count();
+            $pdsaReview   = $pdsaRows->where('status_pdsa', 'submitted')->count();
+            $pdsaAktif    = $pdsaRows->whereIn('status_pdsa', ['assigned', 'proses', 'revised'])->count();
+            $pdsaApproved = $pdsaRows->where('status_pdsa', 'approved')->count();
+        }
+
+        return [
+            'categoryType'        => $type,
+            'categoryLabel'       => $categoryLabel,
+            'totalIndikator'      => $totalIndikator,
+            'totalUnit'           => count($activeUnitIds),
+            'totalIndikatorSudah' => $totalIndikatorSudah,
+            'totalIndikatorBelum' => $totalIndikatorBelum,
+            'persenTerisi'        => $persenTerisi,
+            'totalTercapai'       => $totalTercapai,
+            'totalBelumTercapai'  => $totalBelumTercapai,
+            'persenCapaian'       => $persenCapaian,
+            'unitsSudah'          => $unitsSudah,
+            'unitsBelum'          => $unitsBelum,
+            'pdsaTotal'           => $pdsaTotal,
+            'pdsaReview'          => $pdsaReview,
+            'pdsaAktif'           => $pdsaAktif,
+            'pdsaApproved'        => $pdsaApproved,
+        ];
+    }
+
+    /**
+     * AJAX endpoint khusus filter Kuadran 1 (Indikator Mutu) agar tidak me-reload kuadran lain.
+     */
+    public function overviewMutuData(Request $request): \Illuminate\Http\JsonResponse
+    {
+        $tahun = (int) $request->input('tahun', now()->year);
+        $bulanParam = $request->input('bulan');
+        if ($bulanParam === null) {
+            $bulan = (int) now()->month;
+        } elseif ($bulanParam === 'all' || $bulanParam === '') {
+            $bulan = null;
+        } else {
+            $bulan = (int) $bulanParam;
+        }
+
+        return response()->json($this->getOverviewIndikatorMutu($tahun, $bulan));
+    }
+
+    /**
+     * AJAX endpoint khusus filter Kuadran 2 (IKP) agar tidak me-reload kuadran lain.
+     */
+    public function overviewIkpData(Request $request): \Illuminate\Http\JsonResponse
+    {
+        $tahun = (int) $request->input('tahun', now()->year);
+        $bulanParam = $request->input('bulan');
+        if ($bulanParam === null || $bulanParam === 'all' || $bulanParam === '') {
+            $bulan = null;
+        } else {
+            $bulan = (int) $bulanParam;
+        }
+
+        return response()->json(
+            app(\App\Services\Ikp\IkpDashboardService::class)->ringkasan($tahun, $bulan)
+        );
+    }
+
+    public function ikp(Request $request)
+    {
+        $params = array_filter([
+            'tahun' => $request->input('tahun'),
+            'bulan' => $request->input('bulan') === 'all' ? null : $request->input('bulan'),
+        ]);
+
+        return redirect()->route('ikp.index', $params);
+    }
+
+    public function manajemenRisiko(Request $request)
+    {
+        return redirect()->route('manajemen-risiko.index', $request->query());
+    }
+
+    public function budayaKeselamatan()
+    {
+        return redirect()->route('budaya-keselamatan.index');
+    }
+
+    /**
+     * Ringkasan data live Indikator Mutu (Kuadran 1 Dashboard Utama Tim Mutu).
+     */
+    private function getOverviewIndikatorMutu(int $tahun, ?int $bulan = null): array
+    {
+        $periodeId = $this->resolvePeriodeIdForTahun($tahun);
+
+        $indQuery = DB::table('tbl_indikator as i')
+            ->leftJoin('tbl_kamus_indikator as ki', 'ki.id', '=', 'i.kamus_indikator_id')
+            ->select('i.id', 'ki.kategori_indikator');
+
+        if ($periodeId) {
+            $indQuery->join('tbl_indikator_periode as ip', 'ip.indikator_id', '=', 'i.id')
+                ->where('ip.periode_id', $periodeId)
+                ->where('ip.status', 'aktif');
+        } else {
+            $indQuery->where('i.status_indikator', 'aktif');
+        }
+
+        $indikators = $indQuery->get();
+
+        // ID indikator yang sudah terisi pada tahun (& bulan jika dipilih)
+        $laporanQuery = DB::table('tbl_laporan_dan_analis')
+            ->whereYear('tanggal_laporan', $tahun);
+        if ($bulan) {
+            $laporanQuery->whereMonth('tanggal_laporan', $bulan);
+        }
+        $terisiIds = $laporanQuery->distinct()->pluck('indikator_id')->flip();
+
+        // Data PDSA pada tahun terpilih (dan kuartal sesuai bulan jika bulan dipilih)
+        $pdsaQuery = DB::table('tbl_pdsa_assignments')
+            ->where('tahun', $tahun);
+        if ($bulan) {
+            $quarter = 'Q' . (int) ceil($bulan / 3);
+            $pdsaQuery->where('quarter', $quarter);
+        }
+        $pdsaRows = $pdsaQuery->select('indikator_id', 'status_pdsa')->get()->groupBy('indikator_id');
+
+        $categoryDefs = [
+            ['key' => 'imn',               'label' => 'INM',               'desc' => 'Nasional',          'match' => 'Nasional'],
+            ['key' => 'imprs',             'label' => 'IMP-RS',            'desc' => 'Prioritas RS',      'match' => 'Prioritas RS'],
+            ['key' => 'unit',              'label' => 'IMP-Unit',          'desc' => 'Prioritas Unit',    'match' => 'Prioritas Unit'],
+            ['key' => 'kontrak_klinis',    'label' => 'Mutu Kontrak Klinis',    'desc' => 'Mutu Kontrak Klinis',    'match' => 'Mutu Kontrak Klinis'],
+            ['key' => 'kontrak_manajemen', 'label' => 'Mutu Kontrak Manajemen', 'desc' => 'Mutu Kontrak Manajemen', 'match' => 'Mutu Kontrak Manajemen'],
+            ['key' => 'mutu_unit',         'label' => 'Mutu Unit',         'desc' => 'Lokal / Unit',      'match' => 'Mutu Unit'],
+        ];
+
+        $categories = [];
+        $totalIndikator = 0;
+        $totalTerisi = 0;
+        $totalPdsaTerisi = 0;
+        $totalPdsaAssigned = 0;
+
+        foreach ($categoryDefs as $def) {
+            $matched = $indikators->filter(function ($item) use ($def) {
+                return stripos((string) $item->kategori_indikator, $def['match']) !== false;
+            });
+
+            $total = $matched->count();
+            $terisi = $matched->filter(fn($item) => $terisiIds->has($item->id))->count();
+
+            $pdsaTotal = 0;
+            $pdsaTerisi = 0;
+            foreach ($matched as $item) {
+                $rows = $pdsaRows->get($item->id, collect());
+                $pdsaTotal += $rows->count();
+                $pdsaTerisi += $rows->whereIn('status_pdsa', ['submitted', 'approved'])->count();
+            }
+
+            $categories[] = [
+                'key'         => $def['key'],
+                'label'       => $def['label'],
+                'desc'        => $def['desc'],
+                'total'       => $total,
+                'terisi'      => $terisi,
+                'pdsa_total'  => $pdsaTotal,
+                'pdsa_terisi' => $pdsaTerisi,
+                'has_pdsa'    => true,
+            ];
+
+            $totalIndikator += $total;
+            $totalTerisi += $terisi;
+            $totalPdsaTerisi += $pdsaTerisi;
+            $totalPdsaAssigned += $pdsaTotal;
+        }
+
+        // Kategori ke-7: SPM (disaring sesuai periode tahun terpilih)
+        $spmQuery = DB::table('tbl_spm as s');
+        if ($periodeId) {
+            $spmQuery->join('tbl_spm_periode as sp', 'sp.spm_id', '=', 's.id')
+                ->where('sp.periode_id', $periodeId)
+                ->where('sp.status', 'aktif');
+        } else {
+            $spmQuery->where('s.status_spm', 'aktif');
+        }
+        $spmIds = $spmQuery->pluck('s.id');
+        $spmLaporanQuery = DB::table('tbl_spm_laporan_dan_analis')
+            ->whereYear('tanggal_laporan', $tahun);
+        if ($bulan) {
+            $spmLaporanQuery->whereMonth('tanggal_laporan', $bulan);
+        }
+        $spmTerisiIds = $spmLaporanQuery->distinct()->pluck('spm_id')->flip();
+        $spmTotal = $spmIds->count();
+        $spmTerisi = $spmIds->filter(fn($id) => $spmTerisiIds->has($id))->count();
+
+        $categories[] = [
+            'key'         => 'spm',
+            'label'       => 'SPM',
+            'desc'        => 'Pelayanan Minimal',
+            'total'       => $spmTotal,
+            'terisi'      => $spmTerisi,
+            'pdsa_total'  => 0,
+            'pdsa_terisi' => 0,
+            'has_pdsa'    => false,
+        ];
+
+        $totalIndikator += $spmTotal;
+        $totalTerisi += $spmTerisi;
+
+        return [
+            'total_indikator'    => $totalIndikator,
+            'total_terisi'       => $totalTerisi,
+            'total_belum'        => max(0, $totalIndikator - $totalTerisi),
+            'total_pdsa_terisi'  => $totalPdsaTerisi,
+            'total_pdsa_total'   => $totalPdsaAssigned,
+            'categories'         => $categories,
+        ];
     }
 
     private function getIndikators()
@@ -208,16 +803,24 @@ class DashboardController extends Controller
 
     // deleted getDivisionData and its heavy builder
 
+    private function unitCacheKey($unitId): string
+    {
+        if (is_array($unitId)) {
+            $ids = array_values(array_unique(array_filter(array_map('intval', $unitId))));
+            sort($ids);
+            return !empty($ids) ? 'u_' . implode('_', $ids) : 'all';
+        }
+        return $unitId ? (string) $unitId : 'all';
+    }
+
     private function getTotalPdsaAktif($unitId = null)
     {
-        $key = 'dashboard_total_pdsa_aktif_' . ($unitId ?? 'all');
+        $key = 'dashboard_total_pdsa_aktif_' . $this->unitCacheKey($unitId);
         return Cache::remember($key, 3600, function () use ($unitId) { // 1 hour
             $query = DB::table('tbl_pdsa_assignments as p')
                 ->whereIn('p.status_pdsa', ['assigned', 'submitted', 'revised', 'approved']);
 
-            if ($unitId) {
-                $query->where('p.unit_id', $unitId);
-            }
+            $this->applyUnitFilter($query, 'p.unit_id', $unitId);
 
             return $query->count();
         });
@@ -225,7 +828,7 @@ class DashboardController extends Controller
 
     private function getTotalPdsa($unitId = null)
     {
-        $key = 'dashboard_total_pdsa_' . ($unitId ?? 'all');
+        $key = 'dashboard_total_pdsa_' . $this->unitCacheKey($unitId);
         return Cache::remember($key, 3600, function () use ($unitId) { // 1 hour
             // Optimized: Remove redundant join and simplify aggregate calculation
             $query = DB::table('tbl_laporan_dan_analis as l')
@@ -260,9 +863,7 @@ class DashboardController extends Controller
                     )
                 ");
 
-            if ($unitId) {
-                $query->where('l.unit_id', $unitId);
-            }
+            $this->applyUnitFilter($query, 'l.unit_id', $unitId);
 
             return $query->get()->count();
         });
@@ -270,16 +871,14 @@ class DashboardController extends Controller
 
     private function getPdsaList($unitId = null)
     {
-        $key = 'dashboard_pdsa_list_' . ($unitId ?? 'all');
+        $key = 'dashboard_pdsa_list_' . $this->unitCacheKey($unitId);
         return Cache::remember($key, 600, function () use ($unitId) { // 10 mins
             $query = DB::table('tbl_pdsa_assignments as p')
                 ->join('tbl_unit', 'tbl_unit.id', '=', 'p.unit_id')
                 ->join('tbl_indikator as i', 'i.id', '=', 'p.indikator_id')
                 ->whereIn('p.status_pdsa', ['assigned', 'submitted', 'revised', 'approved']);
 
-            if ($unitId) {
-                $query->where('p.unit_id', $unitId);
-            }
+            $this->applyUnitFilter($query, 'p.unit_id', $unitId);
 
             return $query->select(
                 'p.id',

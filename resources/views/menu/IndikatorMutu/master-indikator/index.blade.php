@@ -12,12 +12,15 @@
             <div class="row align-items-end">
                 <div class="col">
                     <form method="GET" action="{{ route('master-indikator.index') }}" class="row g-3 align-items-end">
-                        @php $isAdminMutu = in_array(auth()->user()->unit_id, [1, 2]); @endphp
-                        @if ($isAdminMutu)
+                        @php
+                            $isAdminMutu = auth()->user()->isKomiteMutu();
+                            $canSelectUnit = $isAdminMutu || auth()->user()->hasMultipleUnits();
+                        @endphp
+                        @if ($canSelectUnit)
                             <div class="col-md-4">
                                 <label class="filter-label">Unit / Organisasi</label>
                                 <select name="unit_id" class="form-select" onchange="this.form.submit()">
-                                    <option value="">-- Semua Unit --</option>
+                                    <option value="">-- {{ $isAdminMutu ? 'Semua Unit' : 'Semua Unit Saya' }} --</option>
                                     @foreach ($units as $unit)
                                         <option value="{{ $unit->id }}" {{ request('unit_id') == $unit->id ? 'selected' : '' }}>
                                             {{ $unit->nama_unit }}
@@ -79,7 +82,7 @@
                                     <tr>
                                         <th class="text-center">NO</th>
                                         <th style="min-width: 350px;">INDIKATOR</th>
-                                        @if ($isAdminMutu)
+                                        @if ($canSelectUnit)
                                             <th class="text-center">UNIT</th>
                                         @endif
                                         <th class="text-center">TARGET</th>
@@ -99,16 +102,28 @@
                                                 $colColor = 'table-success';
                                             } elseif (str_contains($kategori, 'Prioritas Unit')) {
                                                 $colColor = 'table-secondary';
-                                            } elseif (str_contains($kategori, 'Mutu Kontrak')) {
+                                            } elseif (str_contains($kategori, 'Mutu Kontrak Klinis')) {
                                                 $colColor = 'table-info';
+                                            } elseif (str_contains($kategori, 'Mutu Kontrak Manajemen')) {
+                                                $colColor = 'table-warning';
                                             } elseif (str_contains($kategori, 'Mutu Unit')) {
                                                 $colColor = 'table-primary';
                                             }
                                         @endphp
                                         <tr>
                                             <td class="text-center">{{ $i + 1 }}</td>
-                                            <td class="{{ $colColor }} fw-semibold">{{ $row->nama_indikator }}</td>
-                                            @if ($isAdminMutu)
+                                            <td class="{{ $colColor }} fw-semibold">
+                                                <div>{{ $row->nama_indikator }}</div>
+                                                @if (!empty($row->root_indikator_id))
+                                                    <div class="d-inline-flex align-items-center gap-1 mt-1 fw-normal"
+                                                        title="Versi baru untuk periode ini (histori tahun sebelumnya tetap utuh)"
+                                                        style="font-size: 11px; opacity: 0.78;">
+                                                        <i class="bi bi-arrow-return-right" style="font-size: 10px;"></i>
+                                                        <span>Versi diperbarui</span>
+                                                    </div>
+                                                @endif
+                                            </td>
+                                            @if ($canSelectUnit)
                                                 <td class="text-center">{{ $row->nama_unit ?? '-' }}</td>
                                             @endif
 
@@ -136,7 +151,8 @@
                                             </td>
 
                                             <td class="text-center">
-                                                @if($row->status_indikator == 'aktif')
+                                                @php $statusTampil = $row->status_periode ?? $row->status_indikator; @endphp
+                                                @if($statusTampil == 'aktif')
                                                     <span class="badge bg-success">Aktif</span>
                                                 @else
                                                     <span class="badge bg-danger">Non-Aktif</span>
@@ -157,11 +173,11 @@
                                                     </button>
                                                 </form>
 
-                                                @if($periodeAktif && $periodeDipilih && $periodeDipilih->id != $periodeAktif->id && is_null($row->sudah_di_periode_aktif))
+                                                @if($isAdminMutu && $periodeAktif && $periodeDipilih && $periodeDipilih->id != $periodeAktif->id && is_null($row->sudah_di_periode_aktif))
                                                     <form action="{{ route('indikator.active', $row->id) }}" method="POST" class="d-inline">
                                                         @csrf
                                                         <button type="submit" class="btn btn-primary btn-sm"
-                                                            onclick="return confirm('Masukkan indikator ini ke periode aktif?')"
+                                                            onclick="return confirm('Masukkan indikator ini ke periode aktif ({{ $periodeAktif->tahun }})?')"
                                                             title="Aktifkan ke periode aktif">
                                                             <i class="bi bi-plus-circle"></i>
                                                         </button>

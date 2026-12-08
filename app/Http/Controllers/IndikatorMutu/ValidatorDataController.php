@@ -74,10 +74,20 @@ class ValidatorDataController extends Controller
             $tahun = (int) $request->tahun;
         }
 
+        $isAdminMutu = $user->isKomiteMutu();
+        $canSelectUnit = $isAdminMutu || $user->hasMultipleUnits();
         $unitIdFilter = $request->unit_id ?? ($filters['unit_id'] ?? null);
-        if (in_array($user->unit_id, [1, 2])) {
+        if ($isAdminMutu) {
             if ($request->has('unit_id')) {
                 $unitIdFilter = $request->unit_id ?: null;
+            }
+        } elseif ($user->hasMultipleUnits()) {
+            if ($request->has('unit_id')) {
+                $unitIdFilter = ($request->unit_id && $user->hasUnit((int) $request->unit_id))
+                    ? (int) $request->unit_id
+                    : null;
+            } elseif ($unitIdFilter && !$user->hasUnit((int) $unitIdFilter)) {
+                $unitIdFilter = null;
             }
         } else {
             $unitIdFilter = $user->unit_id;
@@ -109,7 +119,11 @@ class ValidatorDataController extends Controller
         $kategoriIndikator = $request->filled('kategori_indikator')
             ? $request->kategori_indikator
             : null;
-        $indikators = $this->indikatorService->getIndikator($user, $kategoriIndikator);
+        $indikators = $this->indikatorService->getIndikator(
+            $user,
+            $kategoriIndikator,
+            $unitIdFilter ? (int) $unitIdFilter : null
+        );
 
         // Removed restrictive monthly filters to allow all active indicators for the period to show up
         // $indikators = $indikators->filter(function($ind) use ($bulan, $tahun) {
@@ -194,8 +208,14 @@ class ValidatorDataController extends Controller
         }
 
         $units = [];
-        if (in_array($user->unit_id, [1, 2])) {
+        if ($isAdminMutu) {
             $units = DB::table('tbl_unit')->where('status_unit', 'aktif')->orderBy('nama_unit')->get();
+        } elseif ($user->hasMultipleUnits()) {
+            $units = DB::table('tbl_unit')
+                ->where('status_unit', 'aktif')
+                ->whereIn('id', $user->unitIds())
+                ->orderBy('nama_unit')
+                ->get();
         }
 
         $viewData = [
@@ -211,7 +231,7 @@ class ValidatorDataController extends Controller
             'selectedUnitId' => (int) $selectedUnitId,
             'units' => $units,
             'availableMonths' => $availableMonths,
-            'isAdminMutu' => in_array($user->unit_id, [1, 2]),
+            'isAdminMutu' => $canSelectUnit,
             'kategoriIndikator' => $kategoriIndikator,
         ];
 
@@ -241,8 +261,8 @@ class ValidatorDataController extends Controller
             $query->whereRaw("LOWER(k.kategori_indikator) LIKE ?", ['%' . strtolower($kategoriIndikator) . '%']);
         }
 
-        if (!in_array($user->unit_id, [1, 2])) {
-            $query->where('l.unit_id', $user->unit_id);
+        if (!$user->isKomiteMutu()) {
+            $query->whereIn('l.unit_id', $user->unitIds());
         }
 
         $rekap = $query
@@ -659,8 +679,8 @@ class ValidatorDataController extends Controller
         $earliestReport = DB::table('tbl_laporan_dan_analis')
             ->whereBetween('tanggal_laporan', [$start, $end]);
 
-        if (!in_array($user->unit_id, [1, 2])) {
-            $earliestReport->where('unit_id', $user->unit_id);
+        if (!$user->isKomiteMutu()) {
+            $earliestReport->whereIn('unit_id', $user->unitIds());
         }
 
         $earliestDate = $earliestReport->min('tanggal_laporan');

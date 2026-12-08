@@ -84,6 +84,19 @@ class Sidebar {
             sidebarItems[i]
                 .querySelector(".sidebar-link")
                 .addEventListener("click", function (e) {
+                    const rawHref = this.getAttribute("href") || "";
+                    const isRealLink = rawHref !== "" && rawHref !== "#";
+                    const currentPath = window.location.pathname.replace(/\/+$/, "");
+                    const targetPath = isRealLink
+                        ? new URL(this.href, window.location.origin).pathname.replace(/\/+$/, "")
+                        : "";
+
+                    // Jika menu dropdown punya link halaman aktif sendiri dan user belum berada di halaman tersebut,
+                    // biarkan navigasi berjalan langsung ke halaman tersebut (submenu otomatis terbuka karena status .active).
+                    if (isRealLink && currentPath !== targetPath) {
+                        return;
+                    }
+
                     e.preventDefault();
                     let parentItem = this.closest(".sidebar-item.has-sub");
                     let submenu = parentItem.querySelector(":scope > .submenu");

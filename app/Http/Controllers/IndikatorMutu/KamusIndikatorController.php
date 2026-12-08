@@ -2,12 +2,24 @@
 namespace App\Http\Controllers\IndikatorMutu;
 
 use App\Http\Controllers\Controller;
+use App\Services\IndikatorMutuService;
+use App\Services\IndikatorVersioningService;
 use Auth;
 use DB;
 use Illuminate\Http\Request;
 
 class KamusIndikatorController extends Controller
 {
+    protected IndikatorMutuService $indikatorService;
+    protected IndikatorVersioningService $versioningService;
+
+    public function __construct(
+        IndikatorMutuService $indikatorService,
+        IndikatorVersioningService $versioningService
+    ) {
+        $this->indikatorService = $indikatorService;
+        $this->versioningService = $versioningService;
+    }
     /**
      * Display a listing of the resource.
      */
@@ -55,7 +67,8 @@ class KamusIndikatorController extends Controller
                 'tbl_kategori_imprs.nama_kategori_imprs'
             );
 
-        $isAdminMutu = in_array($user->unit_id, [1, 2]);
+        $isAdminMutu = $user->isKomiteMutu();
+        $userUnitIds = $user->unitIds();
         $units = [];
 
         if ($isAdminMutu) {
@@ -67,10 +80,16 @@ class KamusIndikatorController extends Controller
 
             $query->orderByRaw(
                 "CASE WHEN tbl_indikator.unit_id = ? THEN 0 ELSE 1 END",
-                [$user->unit_id]
+                [$user->unit_id ?? 0]
             );
         } else {
-            $query->where('tbl_indikator.unit_id', $user->unit_id);
+            $query->whereIn('tbl_indikator.unit_id', $userUnitIds);
+            if ($user->hasMultipleUnits()) {
+                $units = DB::table('tbl_unit')->whereIn('id', $userUnitIds)->orderBy('nama_unit', 'ASC')->get();
+                if ($unitId && $user->hasUnit((int) $unitId)) {
+                    $query->where('tbl_indikator.unit_id', (int) $unitId);
+                }
+            }
         }
 
         $query->orderByRaw("
@@ -78,9 +97,10 @@ class KamusIndikatorController extends Controller
         WHEN tbl_kamus_indikator.kategori_indikator ILIKE '%Nasional%' THEN 1
         WHEN tbl_kamus_indikator.kategori_indikator ILIKE '%Prioritas RS%' THEN 2
         WHEN tbl_kamus_indikator.kategori_indikator ILIKE '%Prioritas Unit%' THEN 3
-        WHEN tbl_kamus_indikator.kategori_indikator ILIKE '%Mutu Kontrak%' THEN 4
-        WHEN tbl_kamus_indikator.kategori_indikator ILIKE '%Mutu Unit%' THEN 5
-        ELSE 6
+        WHEN tbl_kamus_indikator.kategori_indikator ILIKE '%Mutu Kontrak Klinis%' THEN 4
+        WHEN tbl_kamus_indikator.kategori_indikator ILIKE '%Mutu Kontrak Manajemen%' THEN 5
+        WHEN tbl_kamus_indikator.kategori_indikator ILIKE '%Mutu Unit%' THEN 6
+        ELSE 7
     END
 ")
             ->orderBy('tbl_indikator.id', 'ASC');
@@ -101,8 +121,8 @@ class KamusIndikatorController extends Controller
 
         $jenisIndikator = DB::table('tbl_jenis_indikator')->get();
 
-        if (!in_array($user->unit_id, [1, 2])) {
-            $queryIndikator->where('unit_id', $user->unit_id);
+        if (!$user->isKomiteMutu()) {
+            $queryIndikator->whereIn('unit_id', $user->unitIds());
         }
 
         $kategoriImprs = DB::table('tbl_kategori_imprs')->orderBy('nama_kategori_imprs', 'ASC')->get();
@@ -138,7 +158,7 @@ class KamusIndikatorController extends Controller
         $request->validate([
             'indikator_id' => 'required|exists:tbl_indikator,id',
             'kategori_indikator' => 'required|array|min:1',
-            'kategori_indikator.*' => 'in:Prioritas Unit,Prioritas RS,Nasional,Mutu Kontrak,Mutu Unit',
+            'kategori_indikator.*' => 'in:Prioritas Unit,Prioritas RS,Nasional,Mutu Kontrak Klinis,Mutu Kontrak Manajemen,Mutu Unit',
 
             'dimensi_mutu_id' => 'required|array|min:1',
             'dimensi_mutu_id.*' => 'exists:tbl_dimensi_mutu,id',
@@ -277,7 +297,7 @@ class KamusIndikatorController extends Controller
         $request->validate([
             'indikator_id' => 'required|exists:tbl_indikator,id',
             'kategori_indikator' => 'required|array|min:1',
-            'kategori_indikator.*' => 'in:Prioritas Unit,Prioritas RS,Nasional,Mutu Kontrak,Mutu Unit',
+            'kategori_indikator.*' => 'in:Prioritas Unit,Prioritas RS,Nasional,Mutu Kontrak Klinis,Mutu Kontrak Manajemen,Mutu Unit',
 
             'dimensi_mutu_id' => 'required|array|min:1',
             'dimensi_mutu_id.*' => 'exists:tbl_dimensi_mutu,id',
@@ -295,45 +315,81 @@ class KamusIndikatorController extends Controller
             ]);
         }
 
+        $oldKamus = DB::table('tbl_kamus_indikator')->where('id', $id)->first();
+        if (!$oldKamus) {
+            return redirect()
+                ->route('kamus-indikator.index')
+                ->with('error', 'Data Kamus Indikator tidak ditemukan.');
+        }
+
+        $newKamusData = [
+            'kategori_indikator' => implode(',', $request->kategori_indikator),
+            'kategori_id' => in_array('Prioritas RS', $request->kategori_indikator)
+                ? $request->kategori_id
+                : null,
+
+            'dimensi_mutu_id' => implode(',', $request->dimensi_mutu_id),
+            'jenis_indikator_id' => $request->jenis_indikator_id,
+
+            'dasar_pemikiran' => $request->dasar_pemikiran,
+            'tujuan' => $request->tujuan,
+            'definisi_operasional' => $request->definisi_operasional,
+
+            'numerator' => $request->numerator,
+            'denominator' => $request->denominator,
+            'satuan_pengukuran' => $request->satuan_pengukuran,
+            'target_pencapaian' => $request->target_pencapaian,
+
+            'kriteria_inklusi' => $request->kriteria_inklusi,
+            'kriteria_eksklusi' => $request->kriteria_eksklusi,
+            'formula' => $request->formula,
+
+            'metode_pengumpulan_data' => $request->metode_pengumpulan_data,
+            'sumber_data' => $request->sumber_data,
+            'instrumen_pengambilan_data' => $request->instrumen_pengambilan_data,
+
+            'populasi' => $request->populasi,
+            'sampel' => $request->sampel,
+
+            'periode_pengumpulan_data_id' => $request->periode_pengumpulan_data_id,
+            'periode_analisis_data_id' => $request->periode_analisis_data_id,
+            'penyajian_data_id' => $request->penyajian_data_id,
+
+            'penanggung_jawab' => $request->penanggung_jawab,
+        ];
+
+        $periodeAktif = $this->indikatorService->getPeriodeAktif();
+        $oldIndikator = DB::table('tbl_indikator')->where('id', $oldKamus->indikator_id)->first();
+
+        if (
+            $periodeAktif
+            && $oldIndikator
+            && $this->versioningService->hasHistoryInOtherPeriod((int) $oldIndikator->id, $periodeAktif)
+            && $this->versioningService->kamusFieldsChanged($oldKamus, $newKamusData)
+        ) {
+            $result = $this->versioningService->cloneForNewPeriod(
+                $oldIndikator,
+                $periodeAktif,
+                [],
+                $newKamusData
+            );
+
+            return redirect()
+                ->route('kamus-indikator.index')
+                ->with(
+                    'success',
+                    'Perubahan kamus disimpan sebagai versi baru (Indikator ID #' . $result['new_indikator_id']
+                    . ') untuk periode ' . $periodeAktif->tahun
+                    . ' agar histori kamus tahun sebelumnya tetap utuh.'
+                );
+        }
+
         DB::table('tbl_kamus_indikator')
             ->where('id', $id)
-            ->update([
+            ->update(array_merge($newKamusData, [
                 'indikator_id' => $request->indikator_id,
-                'kategori_indikator' => implode(',', $request->kategori_indikator),
-                'kategori_id' => in_array('Prioritas RS', $request->kategori_indikator)
-                    ? $request->kategori_id
-                    : null,
-
-                'dimensi_mutu_id' => implode(',', $request->dimensi_mutu_id),
-                'jenis_indikator_id' => $request->jenis_indikator_id,
-
-                'dasar_pemikiran' => $request->dasar_pemikiran,
-                'tujuan' => $request->tujuan,
-                'definisi_operasional' => $request->definisi_operasional,
-
-                'numerator' => $request->numerator,
-                'denominator' => $request->denominator,
-                'satuan_pengukuran' => $request->satuan_pengukuran,
-                'target_pencapaian' => $request->target_pencapaian,
-
-                'kriteria_inklusi' => $request->kriteria_inklusi,
-                'kriteria_eksklusi' => $request->kriteria_eksklusi,
-                'formula' => $request->formula,
-
-                'metode_pengumpulan_data' => $request->metode_pengumpulan_data,
-                'sumber_data' => $request->sumber_data,
-                'instrumen_pengambilan_data' => $request->instrumen_pengambilan_data,
-
-                'populasi' => $request->populasi,
-                'sampel' => $request->sampel,
-
-                'periode_pengumpulan_data_id' => $request->periode_pengumpulan_data_id,
-                'periode_analisis_data_id' => $request->periode_analisis_data_id,
-                'penyajian_data_id' => $request->penyajian_data_id,
-
-                'penanggung_jawab' => $request->penanggung_jawab,
                 'updated_at' => now(),
-            ]);
+            ]));
 
         return redirect()
             ->route('kamus-indikator.index')

@@ -19,32 +19,72 @@ trait DashboardChartTrait
     }
 
     /**
-     * Base query untuk mengambil indikator aktif yang ada di periode aktif.
+     * Cari ID periode yang sesuai dengan tahun terpilih (fallback ke periode aktif bila tahun belum ada di tbl_periode).
      */
-    private function baseIndikatorQuery(string $kategoriLike): \Illuminate\Database\Query\Builder
+    protected function resolvePeriodeIdForTahun(?int $tahun = null): ?int
     {
-        return DB::table('tbl_indikator as i')
+        if ($tahun) {
+            $id = DB::table('tbl_periode')
+                ->where('tahun', $tahun)
+                ->orderByDesc('id')
+                ->value('id');
+            if ($id) {
+                return (int) $id;
+            }
+        }
+
+        $activeId = DB::table('tbl_periode')
+            ->where('status', 'aktif')
+            ->value('id');
+
+        return $activeId ? (int) $activeId : null;
+    }
+
+    /**
+     * Base query untuk mengambil indikator aktif pada tahun/periode tertentu
+     * agar histori tahun sebelumnya (misal 2026) tetap utuh meski periode 2027 aktif.
+     */
+    private function baseIndikatorQuery(string $kategoriLike, ?int $tahun = null): \Illuminate\Database\Query\Builder
+    {
+        $periodeId = $this->resolvePeriodeIdForTahun($tahun);
+
+        $query = DB::table('tbl_indikator as i')
             ->join('tbl_kamus_indikator as ki', 'ki.id', '=', 'i.kamus_indikator_id')
             ->join('tbl_indikator_periode as ip', 'ip.indikator_id', '=', 'i.id')
-            ->join('tbl_periode as p', 'p.id', '=', 'ip.periode_id')
-            ->where('p.status', 'aktif')
             ->where('ip.status', 'aktif')
-            ->where('i.status_indikator', 'aktif')
             ->where('ki.kategori_indikator', 'LIKE', $kategoriLike);
+
+        if ($periodeId) {
+            $query->where('ip.periode_id', $periodeId);
+        } else {
+            $query->where('i.status_indikator', 'aktif');
+        }
+
+        return $query;
     }
 
     /**
      * Ambil semua laporan setahun untuk sekumpulan indikator (batch).
      */
+    protected function applyUnitFilter($query, string $column, $unitId): void
+    {
+        if (is_array($unitId)) {
+            $ids = array_values(array_filter(array_map('intval', $unitId)));
+            if (!empty($ids)) {
+                $query->whereIn($column, $ids);
+            }
+        } elseif ($unitId) {
+            $query->where($column, $unitId);
+        }
+    }
+
     private function getLaporanBatch(array $indIds, int $tahun, $unitId = null): \Illuminate\Support\Collection
     {
         $query = DB::table('tbl_laporan_dan_analis as l')
             ->whereIn('l.indikator_id', $indIds)
             ->whereBetween('l.tanggal_laporan', ["$tahun-01-01", "$tahun-12-31"]);
 
-        if ($unitId) {
-            $query->where('l.unit_id', $unitId);
-        }
+        $this->applyUnitFilter($query, 'l.unit_id', $unitId);
 
         return $query->selectRaw('
                 l.indikator_id,
@@ -60,12 +100,10 @@ trait DashboardChartTrait
 
     public function allImnChartData(int $tahun, $unitId = null): \Illuminate\Http\JsonResponse
     {
-        $query = $this->baseIndikatorQuery('%Nasional%')
+        $query = $this->baseIndikatorQuery('%Nasional%', $tahun)
             ->leftJoin('tbl_unit as u', 'u.id', '=', 'i.unit_id');
 
-        if ($unitId) {
-            $query->where('i.unit_id', $unitId);
-        }
+        $this->applyUnitFilter($query, 'i.unit_id', $unitId);
 
         $indikators = $query->select('i.id', 'i.nama_indikator', 'i.target_indikator', 'i.arah_target', 'u.nama_unit')
             ->orderBy('i.id')
@@ -121,13 +159,11 @@ trait DashboardChartTrait
 
     public function allImprsChartData(int $tahun, $unitId = null): \Illuminate\Http\JsonResponse
     {
-        $query = $this->baseIndikatorQuery('%Prioritas RS%')
+        $query = $this->baseIndikatorQuery('%Prioritas RS%', $tahun)
             ->leftJoin('tbl_kategori_imprs as k', 'k.id', '=', 'ki.kategori_id')
             ->leftJoin('tbl_unit as u', 'u.id', '=', 'i.unit_id');
 
-        if ($unitId) {
-            $query->where('i.unit_id', $unitId);
-        }
+        $this->applyUnitFilter($query, 'i.unit_id', $unitId);
 
         $indikators = $query->select('i.id', 'i.nama_indikator', 'i.target_indikator', 'i.arah_target', 'k.nama_kategori_imprs', 'u.nama_unit')
             ->orderBy('k.nama_kategori_imprs')
@@ -183,12 +219,10 @@ trait DashboardChartTrait
 
     public function allUnitChartData(int $tahun, $unitId = null): \Illuminate\Http\JsonResponse
     {
-        $query = $this->baseIndikatorQuery('%Prioritas Unit%')
+        $query = $this->baseIndikatorQuery('%Prioritas Unit%', $tahun)
             ->join('tbl_unit as u', 'u.id', '=', 'i.unit_id');
 
-        if ($unitId) {
-            $query->where('i.unit_id', $unitId);
-        }
+        $this->applyUnitFilter($query, 'i.unit_id', $unitId);
 
         $indikators = $query->select('i.id', 'i.nama_indikator', 'i.target_indikator', 'i.arah_target', 'i.unit_id', 'u.nama_unit')
             ->orderBy('u.nama_unit')
@@ -236,13 +270,20 @@ trait DashboardChartTrait
 
     public function allSpmChartData(int $tahun, $unitId = null): \Illuminate\Http\JsonResponse
     {
-        $query = DB::table('tbl_spm as s')
-            ->join('tbl_unit as u', 'u.id', '=', 's.unit_id')
-            ->where('s.status_spm', 'aktif');
+        $periodeId = $this->resolvePeriodeIdForTahun($tahun);
 
-        if ($unitId) {
-            $query->where('s.unit_id', $unitId);
+        $query = DB::table('tbl_spm as s')
+            ->join('tbl_unit as u', 'u.id', '=', 's.unit_id');
+
+        if ($periodeId) {
+            $query->join('tbl_spm_periode as sp', 'sp.spm_id', '=', 's.id')
+                ->where('sp.periode_id', $periodeId)
+                ->where('sp.status', 'aktif');
+        } else {
+            $query->where('s.status_spm', 'aktif');
         }
+
+        $this->applyUnitFilter($query, 's.unit_id', $unitId);
 
         $spms = $query->select('s.id', 's.nama_spm', 's.target_spm', 's.arah_target', 's.unit_id', 'u.nama_unit')
             ->orderBy('u.nama_unit')
@@ -298,14 +339,22 @@ trait DashboardChartTrait
         return response()->json(['type' => 'spm', 'indikators' => $result, 'tahun' => $tahun]);
     }
 
-    public function allKontrakChartData(int $tahun, $unitId = null): \Illuminate\Http\JsonResponse
+    public function allKontrakKlinisChartData(int $tahun, $unitId = null): \Illuminate\Http\JsonResponse
     {
-        $query = $this->baseIndikatorQuery('%Mutu Kontrak%')
+        return $this->buildUnitCategoryChartData('%Mutu Kontrak Klinis%', 'kontrak_klinis', $tahun, $unitId);
+    }
+
+    public function allKontrakManajemenChartData(int $tahun, $unitId = null): \Illuminate\Http\JsonResponse
+    {
+        return $this->buildUnitCategoryChartData('%Mutu Kontrak Manajemen%', 'kontrak_manajemen', $tahun, $unitId);
+    }
+
+    private function buildUnitCategoryChartData(string $kategoriLike, string $type, int $tahun, $unitId = null): \Illuminate\Http\JsonResponse
+    {
+        $query = $this->baseIndikatorQuery($kategoriLike, $tahun)
             ->join('tbl_unit as u', 'u.id', '=', 'i.unit_id');
 
-        if ($unitId) {
-            $query->where('i.unit_id', $unitId);
-        }
+        $this->applyUnitFilter($query, 'i.unit_id', $unitId);
 
         $indikators = $query->select('i.id', 'i.nama_indikator', 'i.target_indikator', 'i.arah_target', 'i.unit_id', 'u.nama_unit')
             ->orderBy('u.nama_unit')
@@ -313,7 +362,7 @@ trait DashboardChartTrait
             ->get();
 
         if ($indikators->isEmpty()) {
-            return response()->json(['type' => 'kontrak', 'indikators' => [], 'tahun' => $tahun]);
+            return response()->json(['type' => $type, 'indikators' => [], 'tahun' => $tahun]);
         }
 
         $indIds  = $indikators->pluck('id')->toArray();
@@ -360,17 +409,15 @@ trait DashboardChartTrait
             ];
         })->values();
 
-        return response()->json(['type' => 'kontrak', 'indikators' => $result, 'tahun' => $tahun]);
+        return response()->json(['type' => $type, 'indikators' => $result, 'tahun' => $tahun]);
     }
 
     public function allMutuUnitChartData(int $tahun, $unitId = null): \Illuminate\Http\JsonResponse
     {
-        $query = $this->baseIndikatorQuery('%Mutu Unit%')
+        $query = $this->baseIndikatorQuery('%Mutu Unit%', $tahun)
             ->join('tbl_unit as u', 'u.id', '=', 'i.unit_id');
 
-        if ($unitId) {
-            $query->where('i.unit_id', $unitId);
-        }
+        $this->applyUnitFilter($query, 'i.unit_id', $unitId);
 
         $indikators = $query->select('i.id', 'i.nama_indikator', 'i.target_indikator', 'i.arah_target', 'i.unit_id', 'u.nama_unit')
             ->orderBy('u.nama_unit')

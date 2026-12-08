@@ -1,0 +1,58 @@
+<?php
+
+namespace App\Services\Ikp;
+
+use App\Models\Ikp\Ikp;
+use App\Models\User;
+
+/**
+ * Aturan akses modul IKP.
+ *
+ * - Tim Mutu (role 1/2 atau unit 1/2): semua laporan, boleh investigasi (Bagian C).
+ * - Unit lain: hanya laporan unitnya sendiri, tanpa Bagian C. Ubah/hapus hanya selama
+ *   laporan belum masuk tahap investigasi.
+ */
+class IkpAksesService
+{
+    public static function isTimMutu(?User $user): bool
+    {
+        if (!$user) {
+            return false;
+        }
+
+        $timMutuUnitIds = array_map('intval', config('ikp.tim_mutu_unit_ids', []));
+
+        return in_array((int) $user->role_id, config('ikp.tim_mutu_role_ids', []), true)
+            || !empty(array_intersect($user->unitIds(), $timMutuUnitIds));
+    }
+
+    public static function bisaInvestigasi(?User $user): bool
+    {
+        return $user !== null;
+    }
+
+    public static function bisaLihat(?User $user, Ikp $ikp): bool
+    {
+        return $user !== null
+            && (self::isTimMutu($user) || $user->hasUnit((int) $ikp->unit_id));
+    }
+
+    public static function bisaUbah(?User $user, Ikp $ikp): bool
+    {
+        if (!$user) {
+            return false;
+        }
+
+        if (self::isTimMutu($user)) {
+            return true;
+        }
+
+        return $user->hasUnit((int) $ikp->unit_id)
+            && in_array($ikp->status_laporan, [Ikp::STATUS_DRAFT, Ikp::STATUS_DILAPORKAN], true);
+    }
+
+    public static function bisaHapus(?User $user, Ikp $ikp): bool
+    {
+        return self::bisaUbah($user, $ikp);
+    }
+}
