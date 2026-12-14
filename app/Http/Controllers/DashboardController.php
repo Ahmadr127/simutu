@@ -6,11 +6,29 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Http\Request;
+use App\Services\MasterCacheService;
+use App\Services\PeriodeLockService;
 use App\Traits\DashboardChartTrait;
 
 class DashboardController extends Controller
 {
     use DashboardChartTrait;
+
+    /**
+     * Hanya Administrator, Tim Mutu, Direktur, SPI, dan Manager yang boleh mengakses Dashboard Overview global (4 Kuadran).
+     */
+    private function canViewOverview(?\App\Models\User $user): bool
+    {
+        if (!$user) {
+            return false;
+        }
+
+        return $user->isTimMutuOrAdmin()
+            || $user->isKomiteMutu()
+            || $user->isDirektur()
+            || $user->isSpi()
+            || $user->isManager();
+    }
 
     /**
      * AJAX endpoint untuk dashboard combined chart.
@@ -23,7 +41,7 @@ class DashboardController extends Controller
 
         // Cek filter unit jika bukan admin/mutu (mendukung Multi-Unit)
         $user = Auth::user();
-        $isTimMutu = $user->isKomiteMutu() || in_array($user->role_id, [1, 2]);
+        $isTimMutu = $user->isKomiteMutu() || $user->isTimMutuOrAdmin();
         if ($isTimMutu) {
             $unitId = $reqUnitId ?: null;
         } elseif ($user->hasMultipleUnits()) {
@@ -49,9 +67,9 @@ class DashboardController extends Controller
     {
         $user = Auth::user();
 
-        // Khusus Tim Mutu / Admin / Direktur / SPI: tampilkan Dashboard Utama 4 Kuadran
-        if (in_array($user->role_id, [1, 2]) || $user->isDirektur() || $user->isSpi()) {
-            $tahunBerjalan = (int) now()->year;
+        // Khusus Tim Mutu / Admin / Direktur / SPI / Manager: tampilkan Dashboard Utama 4 Kuadran
+        if ($this->canViewOverview($user)) {
+            $tahunBerjalan = PeriodeLockService::getActiveYear();
             $bulanBerjalan = (int) now()->month;
 
             $daftarTahun = DB::table('tbl_periode')
@@ -76,10 +94,11 @@ class DashboardController extends Controller
                 $selectedBulan = (int) $bulanParam;
             }
 
-            $overviewMutu   = $this->getOverviewIndikatorMutu($selectedTahun, $selectedBulan);
-            $overviewIkp    = app(\App\Services\Ikp\IkpDashboardService::class)->ringkasan($tahunBerjalan, null);
-            $overviewRisiko = app(\App\Services\ManajemenRisiko\ManajemenRisikoService::class)->ringkasanDashboard($tahunBerjalan, $bulanBerjalan);
-            $overviewBudaya = app(\App\Services\Budaya\BudayaKeselamatanService::class)->rollingDashboard(3);
+            $overviewMutu    = $this->getOverviewIndikatorMutu($selectedTahun, $selectedBulan);
+            $overviewStarkes = app(\App\Services\StarkesService::class)->getOverviewSummary($selectedTahun);
+            $overviewIkp     = app(\App\Services\Ikp\IkpDashboardService::class)->ringkasan($tahunBerjalan, null);
+            $overviewRisiko  = app(\App\Services\ManajemenRisiko\ManajemenRisikoService::class)->ringkasanDashboard($tahunBerjalan, $bulanBerjalan);
+            $overviewBudaya  = app(\App\Services\Budaya\BudayaKeselamatanService::class)->rollingDashboard(3);
 
             $tahunIkp = DB::table('tbl_ikp')
                 ->whereNotNull('tgl_waktu_insiden')
@@ -91,14 +110,15 @@ class DashboardController extends Controller
             rsort($daftarTahunIkp);
 
             return view('admin.dashboard-overview', [
-                'daftarTahun'    => $daftarTahun,
-                'daftarTahunIkp' => $daftarTahunIkp,
-                'selectedTahun'  => $selectedTahun,
-                'selectedBulan'  => $selectedBulan,
-                'overviewMutu'   => $overviewMutu,
-                'overviewIkp'    => $overviewIkp,
-                'overviewRisiko' => $overviewRisiko,
-                'overviewBudaya' => $overviewBudaya,
+                'daftarTahun'     => $daftarTahun,
+                'daftarTahunIkp'  => $daftarTahunIkp,
+                'selectedTahun'   => $selectedTahun,
+                'selectedBulan'   => $selectedBulan,
+                'overviewMutu'    => $overviewMutu,
+                'overviewStarkes' => $overviewStarkes,
+                'overviewIkp'     => $overviewIkp,
+                'overviewRisiko'  => $overviewRisiko,
+                'overviewBudaya'  => $overviewBudaya,
             ]);
         }
 
@@ -110,13 +130,13 @@ class DashboardController extends Controller
     {
         $user = Auth::user();
         $roleId = $user->role_id;
-        $isTimMutu = $user->isKomiteMutu() || in_array($roleId, [1, 2]);
+        $isTimMutu = $user->isKomiteMutu() || $user->isTimMutuOrAdmin();
 
         $validTypes = ['imn', 'imprs', 'unit', 'kontrak_klinis', 'kontrak_manajemen', 'mutu_unit', 'spm'];
         $reqType = (string) request('type', 'imn');
         $selectedType = in_array($reqType, $validTypes, true) ? $reqType : 'imn';
 
-        $tahunBerjalan = (int) now()->year;
+        $tahunBerjalan = PeriodeLockService::getActiveYear();
         $reqTahun = request('tahun');
         $selectedTahun = ($reqTahun && is_numeric($reqTahun)) ? (int) $reqTahun : $tahunBerjalan;
 
@@ -180,9 +200,10 @@ class DashboardController extends Controller
             $selectedType
         );
 
+        $allUnits = MasterCacheService::units();
         $availableUnits = $isTimMutu
-            ? DB::table('tbl_unit')->orderBy('nama_unit')->get()
-            : DB::table('tbl_unit')->whereIn('id', $user->unitIds())->orderBy('nama_unit')->get();
+            ? $allUnits
+            : $allUnits->whereIn('id', $user->unitIds())->values();
 
         $data = [
             'roleId'             => $roleId,
@@ -208,7 +229,7 @@ class DashboardController extends Controller
     public function getKpiStats(Request $request): \Illuminate\Http\JsonResponse
     {
         $user = Auth::user();
-        $isTimMutu = $user->isKomiteMutu() || in_array($user->role_id, [1, 2]);
+        $isTimMutu = $user->isKomiteMutu() || $user->isTimMutuOrAdmin();
 
         $tahun = (int) $request->input('tahun', now()->year);
         $reqUnitId = $request->input('unit_id');
@@ -282,7 +303,7 @@ class DashboardController extends Controller
         }
         $categoryLabel = $categoryMap[$type]['label'];
 
-        $unitsMap = DB::table('tbl_unit')->pluck('nama_unit', 'id');
+        $unitsMap = collect(MasterCacheService::unitsById())->map(fn ($u) => $u['nama_unit']);
         $unitsSudah = [];
         $unitsBelum = [];
         $totalIndikator = 0;
@@ -511,7 +532,11 @@ class DashboardController extends Controller
      */
     public function overviewMutuData(Request $request): \Illuminate\Http\JsonResponse
     {
-        $tahun = (int) $request->input('tahun', now()->year);
+        if (!$this->canViewOverview(Auth::user())) {
+            abort(403, 'Anda tidak memiliki akses ke ringkasan Dashboard Overview global.');
+        }
+
+        $tahun = (int) $request->input('tahun', PeriodeLockService::getActiveYear());
         $bulanParam = $request->input('bulan');
         if ($bulanParam === null) {
             $bulan = (int) now()->month;
@@ -521,7 +546,10 @@ class DashboardController extends Controller
             $bulan = (int) $bulanParam;
         }
 
-        return response()->json($this->getOverviewIndikatorMutu($tahun, $bulan));
+        $data = $this->getOverviewIndikatorMutu($tahun, $bulan);
+        $data['starkes'] = app(\App\Services\StarkesService::class)->getOverviewSummary($tahun);
+
+        return response()->json($data);
     }
 
     /**
@@ -529,7 +557,11 @@ class DashboardController extends Controller
      */
     public function overviewIkpData(Request $request): \Illuminate\Http\JsonResponse
     {
-        $tahun = (int) $request->input('tahun', now()->year);
+        if (!$this->canViewOverview(Auth::user())) {
+            abort(403, 'Anda tidak memiliki akses ke ringkasan Dashboard IKP global.');
+        }
+
+        $tahun = (int) $request->input('tahun', PeriodeLockService::getActiveYear());
         $bulanParam = $request->input('bulan');
         if ($bulanParam === null || $bulanParam === 'all' || $bulanParam === '') {
             $bulan = null;

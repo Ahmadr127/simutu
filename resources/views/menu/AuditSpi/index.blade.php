@@ -305,14 +305,22 @@
         </div>
     @endif
 
+    @if (!empty($lockBanner) && !empty($isPeriodeLocked))
+        <div class="alert d-flex align-items-center gap-2 mb-3 py-2 px-3 border-0 shadow-sm"
+             style="border-radius: 10px; background: #fef2f2; color: #991b1b; border-left: 4px solid #dc2626 !important;">
+            <i class="bi bi-lock-fill fs-5 flex-shrink-0"></i>
+            <span class="small fw-semibold">{{ $lockBanner }}</span>
+        </div>
+    @endif
+
     {{-- Ringkasan 4 Kartu KPI --}}
     <div class="row g-3 mb-3">
         <div class="col-6 col-lg-3">
             <div class="spi-kpi-card">
                 <div>
-                    <div class="spi-kpi-label">Total Poin Rekomendasi</div>
+                    <div class="spi-kpi-label">Total Rekomendasi</div>
                     <div class="spi-kpi-value" style="color: #25396f;">{{ $summary['total'] }}</div>
-                    <div class="spi-kpi-sub">{{ $selectedQuarter ?: 'Q1–Q4' }} {{ $selectedTahun }}</div>
+                    <div class="spi-kpi-sub">{{ $selectedQuarter ?: 'Q1–Q4' }} {{ $selectedTahun }} &middot; Capaian {{ $summary['persen'] }}%</div>
                 </div>
                 <div class="spi-kpi-icon" style="background: #eef2ff; color: #25396f;">
                     <i class="bi bi-journal-text"></i>
@@ -324,7 +332,7 @@
                 <div>
                     <div class="spi-kpi-label">Terpenuhi</div>
                     <div class="spi-kpi-value" style="color: #059669;">{{ $summary['terpenuhi'] }}</div>
-                    <div class="spi-kpi-sub">Dari {{ $summary['total'] }} poin rekomendasi</div>
+                    <div class="spi-kpi-sub">{{ $summary['persen'] }}% dari {{ $summary['total'] }} rekomendasi</div>
                 </div>
                 <div class="spi-kpi-icon" style="background: #ecfdf5; color: #059669;">
                     <i class="bi bi-check-circle-fill"></i>
@@ -334,26 +342,26 @@
         <div class="col-6 col-lg-3">
             <div class="spi-kpi-card">
                 <div>
-                    <div class="spi-kpi-label">Persentase Capaian</div>
-                    <div class="spi-kpi-value" style="color: #007774;">{{ $summary['persen'] }}%</div>
-                    <div class="spi-kpi-sub">{{ $summary['terpenuhi'] }}/{{ $summary['total'] }} terpenuhi</div>
-                </div>
-                <div class="spi-kpi-icon" style="background: #e6f4f3; color: #007774;">
-                    <i class="bi bi-graph-up-arrow"></i>
-                </div>
-            </div>
-        </div>
-        <div class="col-6 col-lg-3">
-            <div class="spi-kpi-card">
-                <div>
                     <div class="spi-kpi-label">Perlu Tindak Lanjut</div>
                     <div class="spi-kpi-value" style="color: #d97706;">{{ $summary['menunggu'] + $summary['revisi'] + $summary['belum_upload'] }}</div>
                     <div class="spi-kpi-sub">
-                        {{ $summary['menunggu'] }} verifikasi &middot; {{ $summary['revisi'] }} revisi
+                        {{ $summary['menunggu'] }} verifikasi &middot; {{ $summary['revisi'] }} revisi &middot; {{ $summary['belum_upload'] }} belum upload
                     </div>
                 </div>
                 <div class="spi-kpi-icon" style="background: #fef3c7; color: #d97706;">
                     <i class="bi bi-hourglass-split"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="spi-kpi-card" style="{{ $summary['tidak_terpenuhi'] > 0 ? 'border-color: #fecaca; background: linear-gradient(180deg, #fef2f2 0%, #ffffff 48%);' : '' }}">
+                <div>
+                    <div class="spi-kpi-label">Tidak Terpenuhi</div>
+                    <div class="spi-kpi-value" style="color: #dc2626;">{{ $summary['tidak_terpenuhi'] }}</div>
+                    <div class="spi-kpi-sub">Dari {{ $summary['total'] }} rekomendasi</div>
+                </div>
+                <div class="spi-kpi-icon" style="background: #fef2f2; color: #dc2626;">
+                    <i class="bi bi-x-circle-fill"></i>
                 </div>
             </div>
         </div>
@@ -472,11 +480,12 @@
                     <thead>
                         <tr>
                             <th class="ps-4">Unit Diaudit</th>
-                            <th class="text-center" style="width: 115px;">Total Poin</th>
-                            <th class="text-center" style="width: 115px;">Terpenuhi</th>
+                            <th class="text-center" style="width: 135px;">Total Rekomendasi</th>
+                            <th class="text-center" style="width: 105px;">Terpenuhi</th>
                             <th class="text-center" style="width: 135px;">Menunggu / Revisi</th>
                             <th class="text-center" style="width: 115px;">Belum Upload</th>
-                            <th class="text-center pe-4" style="width: 180px;">Persentase (%)</th>
+                            <th class="text-center" style="width: 125px;">Tidak Terpenuhi</th>
+                            <th class="text-center pe-4" style="width: 175px;">Persentase (%)</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -487,6 +496,7 @@
                                 <td class="text-center fw-bold text-success py-2">{{ $ur['terpenuhi'] }}</td>
                                 <td class="text-center text-muted py-2">{{ $ur['menunggu'] + $ur['revisi'] }}</td>
                                 <td class="text-center text-muted py-2">{{ $ur['belum_upload'] }}</td>
+                                <td class="text-center py-2 {{ $ur['tidak_terpenuhi'] > 0 ? 'fw-bold text-danger' : 'text-muted' }}">{{ $ur['tidak_terpenuhi'] }}</td>
                                 <td class="text-center pe-4 py-2">
                                     <div class="d-flex align-items-center justify-content-center gap-2">
                                         <div class="progress flex-grow-1" style="height: 6px; max-width: 84px; background: #e2e8f0; border-radius: 99px;">
@@ -505,6 +515,7 @@
                             <td class="text-center py-2 text-success">{{ $summary['terpenuhi'] }}</td>
                             <td class="text-center py-2 text-dark">{{ $summary['menunggu'] + $summary['revisi'] }}</td>
                             <td class="text-center py-2 text-dark">{{ $summary['belum_upload'] }}</td>
+                            <td class="text-center py-2 {{ $summary['tidak_terpenuhi'] > 0 ? 'text-danger' : 'text-dark' }}">{{ $summary['tidak_terpenuhi'] }}</td>
                             <td class="text-center pe-4 py-2" style="color: #007774; font-size: 0.92rem; font-variant-numeric: tabular-nums;">{{ $summary['persen'] }}%</td>
                         </tr>
                     </tfoot>
@@ -521,7 +532,7 @@
                     Daftar Temuan &amp; Poin Rekomendasi Audit SPI
                 </h6>
                 <span class="badge rounded-pill bg-light text-secondary border fw-semibold" style="font-size: 0.72rem;">
-                    {{ $audits->count() }} Poin
+                    {{ $audits->count() }} Rekomendasi
                 </span>
             </div>
             <div class="d-flex flex-wrap align-items-center gap-2">
@@ -593,8 +604,10 @@
                                 'verify_url' => route('audit-spi.verify', $audit),
                                 'destroy_url' => route('audit-spi.destroy', $audit),
                                 'unit_bisa_upload' => $audit->unitBisaUpload(),
+                                'unit_bisa_kelola_bukti' => $audit->unitBisaKelolaBukti(),
                                 'attachments' => $attachmentsPayload,
                             ];
+                            $canManageRowAtt = (!empty($canManageAttachments) || (!$isOversight && $audit->unitBisaKelolaBukti())) && empty($isPeriodeLocked);
                         @endphp
                         <tr>
                             <td class="text-center text-muted ps-3 fw-semibold">{{ $idx + 1 }}</td>
@@ -628,9 +641,9 @@
                                                     <i class="bi {{ $att->isPdf() ? 'bi-file-earmark-pdf-fill text-danger' : 'bi-file-earmark-image-fill text-primary' }}"></i>
                                                     <span class="text-truncate">{{ $att->file_name }}</span>
                                                 </a>
-                                                @if (!$canVerify && $audit->unitBisaUpload())
+                                                @if ($canManageRowAtt)
                                                     <form action="{{ route('audit-spi.attachment.destroy', $att) }}" method="POST" class="d-inline"
-                                                          onsubmit="return confirm('Hapus dokumen bukti ini?');">
+                                                          onsubmit="return confirm('Hapus dokumen bukti {{ addslashes($att->file_name) }}?');">
                                                         @csrf
                                                         @method('DELETE')
                                                         <button type="submit" class="btn btn-link btn-sm text-danger p-0" title="Hapus file">
@@ -666,14 +679,19 @@
 
                                     @if ($canVerify)
                                         <button type="button" class="btn btn-sm btn-primary py-1 px-2 js-spi-aksi"
-                                                data-audit='@json($auditPayload)' title="Verifikasi SPI &amp; Periksa Bukti Unit">
+                                                data-audit='@json($auditPayload)' title="Verifikasi SPI &amp; Kelola Bukti Unit">
                                             <i class="bi bi-clipboard2-check"></i>
                                         </button>
-                                    @elseif ($audit->unitBisaUpload())
+                                    @elseif ($canManageRowAtt)
                                         <button type="button" class="btn btn-sm btn-primary py-1 px-2 js-spi-upload"
-                                                data-audit='@json($auditPayload)' title="{{ $audit->status_verifikasi === 'revisi' ? 'Kelola & Upload Ulang Bukti Revisi' : 'Upload / Kelola Bukti Tindak Lanjut' }}">
-                                            <i class="bi bi-upload"></i>
+                                                data-audit='@json($auditPayload)' title="{{ $audit->status_verifikasi === 'revisi' ? 'Kelola & Upload Ulang Bukti Revisi' : ($audit->status_verifikasi === 'menunggu_verifikasi' ? 'Kelola / Ganti / Hapus Bukti Tindak Lanjut' : 'Upload / Kelola Bukti Tindak Lanjut') }}">
+                                            <i class="bi {{ $audit->attachments->isNotEmpty() ? 'bi-folder2-open' : 'bi-upload' }}"></i>
                                         </button>
+                                    @else
+                                        <span class="btn btn-sm btn-outline-secondary py-1 px-2 disabled"
+                                              title="Bukti terkunci karena status temuan sudah diverifikasi">
+                                            <i class="bi bi-lock-fill"></i>
+                                        </span>
                                     @endif
 
                                     <a href="{{ route('audit-spi.export.pdf', ['audit_id' => $audit->id, 'tahun' => $audit->tahun, 'quarter' => $audit->quarter]) }}"
@@ -1063,16 +1081,16 @@ document.addEventListener('DOMContentLoaded', function () {
                                 </div>
                             </div>
                             <div class="d-inline-flex gap-1">
-                                <a href="${escapeHtml(att.view_url)}" target="_blank" class="btn btn-sm btn-outline-primary py-0 px-2" style="font-size: 0.74rem;">
-                                    <i class="bi bi-eye me-1"></i>Preview
+                                <a href="${escapeHtml(att.view_url)}" target="_blank" class="btn btn-sm btn-outline-primary py-0 px-2" style="font-size: 0.74rem;" title="Lihat File">
+                                    <i class="bi bi-eye me-1"></i>Lihat
                                 </a>
                                 <button type="button" class="btn btn-sm btn-outline-warning py-0 px-2 js-trigger-spi-replace"
-                                        data-url="${escapeHtml(att.replace_url)}" style="font-size: 0.74rem;">
-                                    <i class="bi bi-arrow-repeat me-1"></i>Ganti
+                                        data-url="${escapeHtml(att.replace_url)}" style="font-size: 0.74rem;" title="Ganti File">
+                                    <i class="bi bi-arrow-repeat me-1"></i>Ganti File
                                 </button>
                                 <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 js-trigger-spi-del-att"
-                                        data-url="${escapeHtml(att.destroy_url)}" style="font-size: 0.74rem;">
-                                    <i class="bi bi-trash"></i>
+                                        data-url="${escapeHtml(att.destroy_url)}" style="font-size: 0.74rem;" title="Hapus File">
+                                    <i class="bi bi-trash me-1"></i>Hapus
                                 </button>
                             </div>
                         </div>
@@ -1275,16 +1293,42 @@ document.addEventListener('DOMContentLoaded', function () {
                                     </div>
                                 </div>
                             </div>
-                            <div class="d-flex gap-2 mt-2">
-                                <a href="${escapeHtml(att.view_url)}" target="_blank" class="btn btn-sm btn-primary py-1 px-2 flex-grow-1 fw-semibold" style="font-size: 0.75rem;">
-                                    <i class="bi bi-eye me-1"></i>Preview Inline
+                            <div class="d-flex flex-wrap gap-1 mt-2">
+                                <a href="${escapeHtml(att.view_url)}" target="_blank" class="btn btn-sm btn-primary py-1 px-2 flex-grow-1 fw-semibold" style="font-size: 0.74rem;">
+                                    <i class="bi bi-eye me-1"></i>Lihat
                                 </a>
-                                <a href="${escapeHtml(att.download_url)}" class="btn btn-sm btn-outline-secondary py-1 px-2 fw-semibold" style="font-size: 0.75rem;">
-                                    <i class="bi bi-download me-1"></i>Unduh
+                                <a href="${escapeHtml(att.download_url)}" class="btn btn-sm btn-outline-secondary py-1 px-2 fw-semibold" style="font-size: 0.74rem;" title="Unduh File">
+                                    <i class="bi bi-download"></i>
                                 </a>
+                                <button type="button" class="btn btn-sm btn-outline-warning py-1 px-2 fw-semibold js-verify-replace-att"
+                                        data-url="${escapeHtml(att.replace_url)}" style="font-size: 0.74rem;" title="Ganti File Bukti">
+                                    <i class="bi bi-arrow-repeat me-1"></i>Ganti File
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-danger py-1 px-2 fw-semibold js-verify-del-att"
+                                        data-url="${escapeHtml(att.destroy_url)}" data-name="${escapeHtml(att.file_name)}" style="font-size: 0.74rem;" title="Hapus File Bukti">
+                                    <i class="bi bi-trash"></i>
+                                </button>
                             </div>
                         </div>
                     `).join('');
+
+                    verifyDocsList.querySelectorAll('.js-verify-replace-att').forEach(rBtn => {
+                        rBtn.addEventListener('click', function () {
+                            if (!replaceForm || !replaceInput) return;
+                            replaceForm.action = this.dataset.url || '';
+                            replaceInput.value = '';
+                            replaceInput.click();
+                        });
+                    });
+                    verifyDocsList.querySelectorAll('.js-verify-del-att').forEach(dBtn => {
+                        dBtn.addEventListener('click', function () {
+                            if (!deleteAttForm) return;
+                            const fname = this.dataset.name || 'dokumen bukti ini';
+                            if (!confirm(`Hapus file "${fname}"?`)) return;
+                            deleteAttForm.action = this.dataset.url || '';
+                            deleteAttForm.submit();
+                        });
+                    });
                 }
             }
 

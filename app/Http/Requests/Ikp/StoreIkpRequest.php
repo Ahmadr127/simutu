@@ -95,6 +95,7 @@ class StoreIkpRequest extends FormRequest
             'spesialisasi_kode' => ['required', 'string', 'exists:tbl_ikp_spesialisasi,kode'],
             'dampak_kode' => ['required', 'string', 'exists:tbl_ikp_dampak,kode'],
             'probabilitas_kode' => ['required', 'string', 'exists:tbl_ikp_probabilitas,kode'],
+            'grade_risiko' => ['nullable', 'string', 'exists:tbl_ikp_grade_risiko,grade'],
             'pelapor_pertama_kode' => ['required', 'string', 'exists:tbl_ikp_opsi,kode'],
             'kategori_pasien_kode' => ['required', 'string', 'exists:tbl_ikp_opsi,kode'],
             'tempat_insiden_kode' => ['required', 'string', 'exists:tbl_ikp_opsi,kode'],

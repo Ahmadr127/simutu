@@ -157,6 +157,14 @@
     @if ($activeTab === 'usulan')
         @include('menu.ManajemenRisiko.partials._tab_usulan')
     @else
+        @if (!empty($lockBanner) && !empty($isPeriodeLocked))
+            <div class="alert d-flex align-items-center gap-2 mb-3 py-2 px-3 border-0 shadow-sm"
+                 style="border-radius: 10px; background: #fef2f2; color: #991b1b; border-left: 4px solid #dc2626 !important;">
+                <i class="bi bi-lock-fill fs-5 flex-shrink-0"></i>
+                <span class="small fw-semibold">{{ $lockBanner }}</span>
+            </div>
+        @endif
+
         {{-- Ringkasan 4 Kartu KPI Bulan Terpilih --}}
         <div class="row g-3 mb-4">
             <div class="col-6 col-lg-3">
@@ -323,7 +331,7 @@
                                     $selClass = $curStatus === 'ada_kejadian'
                                         ? 'is-alert'
                                         : ($curStatus === 'tidak_ada_kejadian' ? 'is-ok' : 'is-none');
-                                    $canEditRow = $isTimMutu || ($risk->unit_id && $user->hasUnit((int) $risk->unit_id));
+                                    $canEditRow = ($isTimMutu || ($risk->unit_id && $user->hasUnit((int) $risk->unit_id))) && empty($isPeriodeLocked);
                                     $mitigasiDocs = $risk->attachments->where('jenis_dokumen', 'mitigasi');
                                     $allDocs = $risk->attachments;
                                     $riskPayload = [
@@ -526,9 +534,16 @@ document.addEventListener('DOMContentLoaded', function () {
             sel.dataset.prevVal = statusVal;
             sel.classList.remove('is-none', 'is-ok', 'is-alert');
             sel.classList.add(statusVal === 'ada_kejadian' ? 'is-alert' : 'is-ok');
+            if (typeof window.simutuNotify === 'function') {
+                window.simutuNotify('success', 'Status pemantauan bulan ini berhasil diperbarui.');
+            }
             return true;
         } catch (err) {
-            alert('Gagal memperbarui status pemantauan. Silakan coba lagi.');
+            if (typeof window.simutuNotify === 'function') {
+                window.simutuNotify('error', 'Gagal memperbarui status pemantauan. Silakan coba lagi.');
+            } else {
+                alert('Gagal memperbarui status pemantauan. Silakan coba lagi.');
+            }
             return false;
         } finally {
             sel.disabled = false;

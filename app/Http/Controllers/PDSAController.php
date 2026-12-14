@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Http\Request;
+use App\Services\PeriodeLockService;
 
 class PDSAController extends Controller
 {
@@ -72,7 +73,7 @@ class PDSAController extends Controller
     public function index()
     {
         $user = Auth::user();
-        $currentYear = (int) now()->year;
+        $currentYear = PeriodeLockService::getActiveYear();
         $currentQuarter = 'Q' . (int) ceil(now()->month / 3);
 
         $tahunList = DB::table('tbl_laporan_dan_analis')
@@ -80,10 +81,8 @@ class PDSAController extends Controller
             ->orderBy('tahun', 'desc')
             ->pluck('tahun')
             ->toArray();
-        if (!in_array($currentYear, $tahunList, true)) {
-            array_unshift($tahunList, $currentYear);
-            rsort($tahunList);
-        }
+        $tahunList = array_values(array_unique(array_merge($tahunList, PeriodeLockService::getPeriodeYears())));
+        rsort($tahunList);
 
         $tl = $this->resolveTimelineFilter($currentQuarter);
         $filterTimeline = $tl['timeline'];
@@ -583,6 +582,7 @@ class PDSAController extends Controller
         if (!$user->hasUnit((int) $assignment->unit_id) || !in_array($assignment->status_pdsa, ['assigned', 'proses'])) {
             abort(403);
         }
+        PeriodeLockService::abortIfLocked((int) $assignment->tahun, null, $user);
 
         $rules = [
             'plan' => $isDraft ? 'nullable|string' : 'required|string',
@@ -711,6 +711,7 @@ class PDSAController extends Controller
         if (!$isMutu && (!$user->hasUnit((int) $assignment->unit_id) || $assignment->status_pdsa === 'approved')) {
             abort(403);
         }
+        PeriodeLockService::abortIfLocked((int) $assignment->tahun, null, $user);
 
         $rules = [
             'plan' => $isDraft ? 'nullable|string' : 'required|string',

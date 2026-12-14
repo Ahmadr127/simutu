@@ -8,6 +8,7 @@ use App\Models\ManajemenRisiko\RiskMonitoring;
 use App\Models\ManajemenRisiko\RiskProposal;
 use App\Models\ManajemenRisiko\RiskRegister;
 use App\Models\ManajemenRisiko\SpiAudit;
+use App\Services\MasterCacheService;
 use Illuminate\Support\Facades\DB;
 
 class ManajemenRisikoService
@@ -104,7 +105,7 @@ class ManajemenRisikoService
         $spiPersen = $spiTotal > 0 ? (int) round(($spiTerpenuhi / $spiTotal) * 100) : 0;
 
         // Kotak 6: Pelaporan Eksternal (hanya hitung laporan yang terjadwal pada bulan berjalan; PPRA khusus bulan 1, 4, 7, 10)
-        $activeMasters = PelaporanEksternalMaster::query()->where('is_aktif', true)->get();
+        $activeMasters = MasterCacheService::pelaporanEksternalMasters();
         $scheduledMasterIds = $activeMasters
             ->filter(fn (PelaporanEksternalMaster $m) => $m->isScheduledForMonth($bulan))
             ->pluck('id')

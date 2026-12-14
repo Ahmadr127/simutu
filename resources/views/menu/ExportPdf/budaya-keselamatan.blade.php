@@ -311,6 +311,27 @@
     $years = $data['years'] ?? [];
     $averages = $data['averages'] ?? [];
     $dimensi = $data['dimensi'] ?? [];
+    $th = $data['thresholds'] ?? [
+        'batas_tinggi' => 75.0,
+        'batas_rendah' => 60.0,
+        'label_tinggi' => 'Budaya Tinggi',
+        'label_rendah' => 'Budaya Rendah',
+        'label_fokus' => 'Fokus Perbaikan',
+        'warna_tinggi' => '#007774',
+        'warna_rendah' => '#eab308',
+        'warna_fokus' => '#ef4444',
+    ];
+    $batasTinggi = (float) ($th['batas_tinggi'] ?? 75.0);
+    $batasRendah = (float) ($th['batas_rendah'] ?? 60.0);
+    $labelTinggi = (string) ($th['label_tinggi'] ?? 'Budaya Tinggi');
+    $labelRendah = (string) ($th['label_rendah'] ?? 'Budaya Rendah');
+    $labelFokus = (string) ($th['label_fokus'] ?? 'Fokus Perbaikan');
+    $warnaTinggi = (string) ($th['warna_tinggi'] ?? '#007774');
+    $warnaRendah = (string) ($th['warna_rendah'] ?? '#eab308');
+    $warnaFokus = (string) ($th['warna_fokus'] ?? '#ef4444');
+    $fmtTh = fn (float $n): string => rtrim(rtrim(number_format($n, 2, ',', '.'), '0'), ',');
+    $upperRendah = max(0.0, round($batasTinggi - 0.01, 2));
+
     $yearCount = count($years);
     $periodeLabel = $yearCount >= 2
         ? 'Tahun ' . min($years) . ' – ' . max($years)
@@ -424,7 +445,7 @@
                 </td>
                 @foreach ($years as $yr)
                     @php $val = $d['scores'][$yr] ?? null; @endphp
-                    <td class="text-center nowrap {{ $val !== null && $val < 60 ? 'score-low' : '' }}">
+                    <td class="text-center nowrap" style="{{ $val !== null && $val < $batasRendah ? 'color: ' . $warnaFokus . '; font-weight: bold;' : '' }}">
                         {{ $val !== null ? number_format($val, 2, ',', '.') . '%' : '-' }}
                     </td>
                 @endforeach
@@ -488,17 +509,17 @@
                 @php
                     $latest = $s['latest'];
                     if ($latest === null) {
-                        $ket = '-';
-                        $pillClass = '';
-                    } elseif ($latest < 60) {
-                        $ket = 'Fokus Perbaikan';
-                        $pillClass = 'pill pill-fokus';
-                    } elseif ($latest < 75) {
-                        $ket = 'Cukup';
-                        $pillClass = 'pill pill-cukup';
+                        $ket = '—';
+                        $pillStyle = '';
+                    } elseif ($latest < $batasRendah) {
+                        $ket = $labelFokus;
+                        $pillStyle = 'background: #ffffff; color: ' . $warnaFokus . '; border: 1px solid ' . $warnaFokus . ';';
+                    } elseif ($latest < $batasTinggi) {
+                        $ket = $labelRendah;
+                        $pillStyle = 'background: #fefce8; color: #854d0e; border: 1px solid ' . $warnaRendah . ';';
                     } else {
-                        $ket = 'Baik';
-                        $pillClass = 'pill pill-baik';
+                        $ket = $labelTinggi;
+                        $pillStyle = 'background: #ffffff; color: ' . $warnaTinggi . '; border: 1px solid ' . $warnaTinggi . ';';
                     }
                 @endphp
                 <tr>
@@ -506,13 +527,13 @@
                     <td>{{ $s['nama'] }}</td>
                     @foreach ($years as $yr)
                         @php $sv = $s['scores'][$yr] ?? null; @endphp
-                        <td class="text-center nowrap {{ $sv !== null && $sv < 60 ? 'score-low' : '' }}">
-                            {{ $sv !== null ? number_format($sv, 2, ',', '.') . '%' : '-' }}
+                        <td class="text-center nowrap" style="{{ $sv !== null && $sv < $batasRendah ? 'color: ' . $warnaFokus . '; font-weight: bold;' : '' }}">
+                            {{ $sv !== null ? number_format($sv, 2, ',', '.') . '%' : '—' }}
                         </td>
                     @endforeach
                     <td class="text-center">
-                        @if ($pillClass)
-                            <span class="{{ $pillClass }}">{{ $ket }}</span>
+                        @if ($pillStyle)
+                            <span class="pill" style="{{ $pillStyle }}">{{ $ket }}</span>
                         @else
                             -
                         @endif
@@ -524,17 +545,48 @@
 </table>
 <table class="legend-table">
     <tr>
-        <td><strong>Ambang Kategori (Skor Tahun Terakhir):</strong></td>
-        <td><span class="pill pill-baik">Baik</span></td>
-        <td>&ge; 75%</td>
+        <td><strong>Ambang Kategori (Standar {{ $labelTinggi }} &ge; {{ $fmtTh($batasTinggi) }}%):</strong></td>
+        <td><span class="pill" style="background: #ffffff; color: {{ $warnaTinggi }}; border: 1px solid {{ $warnaTinggi }};">{{ $labelTinggi }}</span></td>
+        <td>&ge; {{ $fmtTh($batasTinggi) }}%</td>
         <td class="legend-sep">&middot;</td>
-        <td><span class="pill pill-cukup">Cukup</span></td>
-        <td>60% &ndash; 74,99%</td>
+        <td><span class="pill" style="background: #fefce8; color: #854d0e; border: 1px solid {{ $warnaRendah }};">{{ $labelRendah }}</span></td>
+        <td>{{ $fmtTh($batasRendah) }}% &ndash; {{ $fmtTh($upperRendah) }}%</td>
         <td class="legend-sep">&middot;</td>
-        <td><span class="pill pill-fokus">Fokus Perbaikan</span></td>
-        <td>&lt; 60%</td>
+        <td><span class="pill" style="background: #ffffff; color: {{ $warnaFokus }}; border: 1px solid {{ $warnaFokus }};">{{ $labelFokus }}</span></td>
+        <td>&lt; {{ $fmtTh($batasRendah) }}%</td>
     </tr>
 </table>
+
+{{-- Catatan Analisis (Key Insights) per Dimensi --}}
+@php
+    $dimInsights = array_filter($dimensi, fn ($d) => !empty($d['latest_catatan']));
+@endphp
+@if (!empty($dimInsights))
+    <div class="section-heading">{{ $secNo++ }}. Catatan Analisis (Key Insights) per Dimensi</div>
+    @foreach ($dimInsights as $di)
+        @php
+            $insightLines = array_values(array_filter(array_map(
+                fn ($l) => trim(preg_replace('/^\s*[-•*]\s*/u', '', $l)),
+                preg_split('/\r?\n/', (string) $di['latest_catatan'])
+            )));
+        @endphp
+        @if (!empty($insightLines))
+            <div class="note-box">
+                <div class="note-header">
+                    {{ $di['nama'] }}
+                    @if (!empty($di['latest_catatan_year']))
+                        <span class="note-meta">&mdash; Survei {{ $di['latest_catatan_year'] }}</span>
+                    @endif
+                </div>
+                <ul style="margin: 2px 0 0 14px; padding: 0; font-size: 8.3pt; color: #334155;">
+                    @foreach ($insightLines as $il)
+                        <li style="margin-bottom: 2px;">{{ $il }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+    @endforeach
+@endif
 
 {{-- Catatan & Program Tindak Lanjut Tahunan --}}
 @php

@@ -85,4 +85,17 @@ class SpiAudit extends Model
     {
         return in_array($this->status_verifikasi, [self::STATUS_BELUM_UPLOAD, self::STATUS_REVISI], true);
     }
+
+    /**
+     * Unit diperbolehkan menambah, mengganti, atau menghapus dokumen bukti
+     * selama status belum diverifikasi final (Belum Upload, Menunggu Verifikasi, atau Revisi).
+     */
+    public function unitBisaKelolaBukti(): bool
+    {
+        return in_array($this->status_verifikasi, [
+            self::STATUS_BELUM_UPLOAD,
+            self::STATUS_MENUNGGU,
+            self::STATUS_REVISI,
+        ], true);
+    }
 }

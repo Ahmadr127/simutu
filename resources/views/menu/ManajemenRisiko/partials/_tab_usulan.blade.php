@@ -1,6 +1,7 @@
 {{-- Tab Usulan Risk Register (Form + 8 Jenis Risiko + Filter Multi-Bulan + Export PDF) --}}
 @php
-    $nextYear = (int) now()->year + 1;
+    $currentYear = \App\Services\PeriodeLockService::getActiveYear();
+    $nextYear = $currentYear + 1;
     $currentMonth = (int) now()->month;
     $bulanSingkat = [
         1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr',
@@ -65,8 +66,14 @@
                     <div class="row g-3">
                         <div class="col-6 col-md-5">
                             <label class="form-label small fw-semibold text-dark">Tahun Usulan <span class="text-danger">*</span></label>
-                            <input type="number" name="tahun_usulan" class="form-control form-control-sm @error('tahun_usulan') is-invalid @enderror"
-                                   value="{{ old('tahun_usulan', $nextYear) }}" min="2020" max="2100" required>
+                            <select name="tahun_usulan" class="form-select form-select-sm @error('tahun_usulan') is-invalid @enderror" required>
+                                <option value="{{ $currentYear }}" {{ (int) old('tahun_usulan', $nextYear) === (int) $currentYear ? 'selected' : '' }}>
+                                    {{ $currentYear }} (Tahun Berjalan)
+                                </option>
+                                <option value="{{ $nextYear }}" {{ (int) old('tahun_usulan', $nextYear) === (int) $nextYear ? 'selected' : '' }}>
+                                    {{ $nextYear }} (Tahun Depan)
+                                </option>
+                            </select>
                             @error('tahun_usulan')<div class="invalid-feedback">{{ $message }}</div>@enderror
                         </div>
 
@@ -296,9 +303,19 @@
                                         <span>&middot;</span>
                                         <span>{{ $prop->pembuat?->nama_lengkap ?: ($prop->pembuat?->username ?? '-') }}</span>
                                         @if ($prop->file_path)
-                                            <a href="{{ route('manajemen-risiko.usulan.file', $prop) }}" target="_blank" class="mr-doc-chip">
+                                            <a href="{{ route('manajemen-risiko.usulan.file', $prop) }}" target="_blank" class="mr-doc-chip" title="Lihat Lampiran">
                                                 <i class="bi bi-paperclip text-primary"></i> {{ Str::limit($prop->file_name ?: 'Lampiran', 22) }}
                                             </a>
+                                            @if ($canEditProp)
+                                                <form action="{{ route('manajemen-risiko.usulan.file.destroy', $prop) }}" method="POST" class="d-inline"
+                                                      onsubmit="return confirm('Hapus lampiran file {{ addslashes($prop->file_name ?: 'usulan ini') }}?');">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button type="submit" class="btn btn-link btn-sm text-danger p-0" style="font-size: 0.78rem;" title="Hapus Lampiran">
+                                                        <i class="bi bi-x-circle"></i>
+                                                    </button>
+                                                </form>
+                                            @endif
                                         @endif
                                     </div>
                                     @if ($prop->catatan_mutu)
@@ -367,7 +384,10 @@
                 <div class="row g-3">
                     <div class="col-6 col-md-4">
                         <label class="form-label small fw-semibold text-dark">Tahun Usulan <span class="text-danger">*</span></label>
-                        <input type="number" name="tahun_usulan" id="editUsulanTahun" class="form-control form-control-sm" min="2020" max="2100" required>
+                        <select name="tahun_usulan" id="editUsulanTahun" class="form-select form-select-sm" required>
+                            <option value="{{ $currentYear }}">{{ $currentYear }} (Tahun Berjalan)</option>
+                            <option value="{{ $nextYear }}">{{ $nextYear }} (Tahun Depan)</option>
+                        </select>
                     </div>
                     <div class="col-6 col-md-4">
                         <label class="form-label small fw-semibold text-dark">Bulan <span class="text-danger">*</span></label>
@@ -473,7 +493,19 @@ document.addEventListener('DOMContentLoaded', function () {
             if (!f) return;
             f.action = d.update_url || '';
             const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v ?? ''; };
-            setVal('editUsulanTahun', d.tahun_usulan);
+            const thSel = document.getElementById('editUsulanTahun');
+            if (thSel) {
+                thSel.querySelectorAll('option.js-legacy-year-opt').forEach(opt => opt.remove());
+                const thVal = String(d.tahun_usulan ?? '');
+                if (thVal && !Array.from(thSel.options).some(o => o.value === thVal)) {
+                    const legacyOpt = document.createElement('option');
+                    legacyOpt.value = thVal;
+                    legacyOpt.textContent = thVal + ' (Data Lama)';
+                    legacyOpt.className = 'js-legacy-year-opt';
+                    thSel.insertBefore(legacyOpt, thSel.firstChild);
+                }
+                thSel.value = thVal;
+            }
             setVal('editUsulanBulan', d.bulan);
             setVal('editUsulanUnit', d.unit_id || '');
             setVal('editUsulanJudul', d.judul_risiko);

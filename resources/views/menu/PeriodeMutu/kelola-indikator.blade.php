@@ -12,8 +12,9 @@
             </a>
 
             <div class="d-flex flex-wrap align-items-center gap-2">
-                <span class="badge {{ $periode->status === 'aktif' ? 'bg-success' : 'bg-secondary' }} px-3 py-2">
-                    Periode {{ $periode->tahun }}: {{ $periode->status === 'aktif' ? 'Aktif' : 'Non Aktif' }}
+                <span class="badge {{ $periode->status === 'aktif' ? 'bg-success' : 'text-white' }} px-3 py-2 fw-semibold"
+                      style="{{ $periode->status === 'aktif' ? '' : 'background-color: #dc2626;' }}">
+                    Periode {{ $periode->tahun }}: {{ $periode->status === 'aktif' ? 'Aktif' : 'Non-Aktif' }}
                 </span>
                 <span class="badge bg-primary px-3 py-2">
                     {{ $indikatorAktifCount }} / {{ $indikators->count() }} Indikator Aktif

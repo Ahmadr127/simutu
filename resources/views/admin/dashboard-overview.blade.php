@@ -411,6 +411,48 @@
                             </div>
                         </div>
                     @endforeach
+
+                    {{-- Kartu Audit Akreditasi (STARKES) mengisi slot col-12 col-md-8 sejajar SPM --}}
+                    @php
+                        $st = $overviewStarkes ?? [];
+                        $stStatus = $st['status'] ?? ['key' => 'belum', 'label' => 'Belum Diaudit', 'color' => '#94a3b8', 'bg' => '#f1f5f9', 'text' => '#475569', 'border' => '#cbd5e1'];
+                        $stCapaian = $st['capaian_persen'] ?? null;
+                        $stEpTerisi = (int) ($st['ep_terisi'] ?? 0);
+                        $stEpAktif = (int) ($st['ep_aktif'] ?? 0);
+                        $stTemuanOpen = (int) ($st['temuan_open'] ?? 0);
+                        $stProgres = (float) ($st['progres_persen'] ?? 0);
+                        $stUrl = route('starkes.dashboard', array_filter(['periode_id' => $st['periode_id'] ?? null]));
+                    @endphp
+                    <div class="col-12 col-md-8">
+                        <div class="cat-card h-100 d-flex flex-column justify-content-between"
+                             id="starkesOverviewCard"
+                             role="button" tabindex="0"
+                             title="Buka Audit Akreditasi (STARKES) — 16 Bab Kemenkes"
+                             onclick="event.stopPropagation(); window.location.href='{{ $stUrl }}'"
+                             onkeydown="if(event.key==='Enter'||event.key===' '){event.stopPropagation(); window.location.href='{{ $stUrl }}'}"
+                             style="background-color: #f0fdfa; border-color: #99f6e4;">
+                            <div class="d-flex justify-content-between align-items-start gap-2 mb-2 flex-wrap">
+                                <div>
+                                    <span class="cat-card-title d-block" style="color: #007774;">Audit Akreditasi (STARKES)</span>
+                                    <span class="js-st-badge d-inline-block mt-1 px-2 py-0 rounded-pill fw-semibold"
+                                          style="font-size: 0.68rem; background: {{ $stStatus['bg'] }}; color: {{ $stStatus['text'] }}; border: 1px solid {{ $stStatus['border'] }};">
+                                        {{ $stStatus['label'] }}
+                                    </span>
+                                </div>
+                                <span class="cat-card-pct js-st-capaian" style="color: {{ $stStatus['color'] === '#94a3b8' ? '#475569' : $stStatus['color'] }}; font-size: 1.05rem;">
+                                    {{ $stCapaian !== null ? number_format($stCapaian, 1, ',', '.') . '%' : '—' }}
+                                </span>
+                            </div>
+                            <div class="progress mb-2" style="height: 6px; background-color: #ccfbf1; border-radius: 999px;">
+                                <div class="progress-bar js-st-bar" role="progressbar"
+                                     style="width: {{ $stCapaian !== null ? min(100, $stCapaian) : $stProgres }}%; background-color: {{ $stStatus['color'] }}; border-radius: 999px;"></div>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap cat-card-meta">
+                                <span>EP Terisi: <strong class="text-dark js-st-ep">{{ $stEpTerisi }}/{{ $stEpAktif }} EP</strong></span>
+                                <span>Temuan Open: <strong class="js-st-temuan {{ $stTemuanOpen > 0 ? 'text-danger' : 'text-success' }}">{{ $stTemuanOpen }}</strong></span>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="d-flex justify-content-end mt-3">
@@ -465,15 +507,8 @@
                 </div>
             </div>
             @php
-                $pitaBiru = (int) ($ikpPeta['biru'] ?? 0);
-                $pitaHijau = (int) ($ikpPeta['hijau'] ?? 0);
-                $pitaKuning = (int) ($ikpPeta['kuning'] ?? 0);
-                $pitaMerah = (int) ($ikpPeta['merah'] ?? 0);
-                $pitaTotal = $pitaBiru + $pitaHijau + $pitaKuning + $pitaMerah;
-                $pctBiru = $pitaTotal > 0 ? round(($pitaBiru / $pitaTotal) * 100, 2) : 0;
-                $pctHijau = $pitaTotal > 0 ? round(($pitaHijau / $pitaTotal) * 100, 2) : 0;
-                $pctKuning = $pitaTotal > 0 ? round(($pitaKuning / $pitaTotal) * 100, 2) : 0;
-                $pctMerah = $pitaTotal > 0 ? round(($pitaMerah / $pitaTotal) * 100, 2) : 0;
+                $petaItems = $overviewIkp['peta_risiko_items'] ?? [];
+                $pitaTotal = array_sum(array_map(fn ($it) => (int) ($it['jumlah'] ?? 0), $petaItems));
 
                 $rtData = $overviewIkp['response_time'] ?? [];
                 $rtTepat = (int) ($rtData['tepat_waktu'] ?? 0);
@@ -557,72 +592,39 @@
                             </span>
                         </div>
                         <div class="ikp-risk-bar" id="ikpPitaRisikoBar" title="{{ $pitaTotal > 0 ? "Total {$pitaTotal} insiden ter-grade" : 'Belum ada insiden' }}">
-                            @if ($pitaBiru > 0)
-                                <div class="ikp-risk-seg ikp-risk-seg-biru" style="width: {{ $pctBiru }}%;"
-                                     role="button" onclick="openIkpFiltered(event, { grade_risiko: 'biru' })"
-                                     title="Grade Biru: {{ $pitaBiru }} kasus ({{ round($pctBiru) }}%) — Klik untuk filter">
-                                    {{ $pctBiru >= 8 ? $pitaBiru : '' }}
-                                </div>
-                            @endif
-                            @if ($pitaHijau > 0)
-                                <div class="ikp-risk-seg ikp-risk-seg-hijau" style="width: {{ $pctHijau }}%;"
-                                     role="button" onclick="openIkpFiltered(event, { grade_risiko: 'hijau' })"
-                                     title="Grade Hijau: {{ $pitaHijau }} kasus ({{ round($pctHijau) }}%) — Klik untuk filter">
-                                    {{ $pctHijau >= 8 ? $pitaHijau : '' }}
-                                </div>
-                            @endif
-                            @if ($pitaKuning > 0)
-                                <div class="ikp-risk-seg ikp-risk-seg-kuning" style="width: {{ $pctKuning }}%;"
-                                     role="button" onclick="openIkpFiltered(event, { grade_risiko: 'kuning' })"
-                                     title="Grade Kuning: {{ $pitaKuning }} kasus ({{ round($pctKuning) }}%) — Klik untuk filter">
-                                    {{ $pctKuning >= 8 ? $pitaKuning : '' }}
-                                </div>
-                            @endif
-                            @if ($pitaMerah > 0)
-                                <div class="ikp-risk-seg ikp-risk-seg-merah" style="width: {{ $pctMerah }}%;"
-                                     role="button" onclick="openIkpFiltered(event, { grade_risiko: 'merah' })"
-                                     title="Grade Merah: {{ $pitaMerah }} kasus ({{ round($pctMerah) }}%) — Klik untuk filter">
-                                    {{ $pctMerah >= 8 ? $pitaMerah : '' }}
-                                </div>
-                            @endif
+                            @foreach ($petaItems as $pi)
+                                @php
+                                    $piCount = (int) ($pi['jumlah'] ?? 0);
+                                    $piPct = $pitaTotal > 0 ? round(($piCount / $pitaTotal) * 100, 2) : 0;
+                                    $piHex = $pi['warna_hex'] ?? '#64748b';
+                                    $piText = $pi['text_color'] ?? '#ffffff';
+                                @endphp
+                                @if ($piCount > 0)
+                                    <div class="ikp-risk-seg" style="width: {{ $piPct }}%; background: {{ $piHex }}; color: {{ $piText }};"
+                                         role="button" onclick="openIkpFiltered(event, { grade_risiko: '{{ e($pi['grade']) }}' })"
+                                         title="Grade {{ $pi['label'] }}: {{ $piCount }} kasus ({{ round($piPct) }}%) — Klik untuk filter">
+                                        {{ $piPct >= 8 ? $piCount : '' }}
+                                    </div>
+                                @endif
+                            @endforeach
                         </div>
                         <div class="ikp-risk-legend" id="ikpPitaRisikoLegend">
-                            <div class="ikp-risk-legend-item" role="button" tabindex="0"
-                                 onclick="openIkpFiltered(event, { grade_risiko: 'biru' })"
-                                 onkeydown="if(event.key==='Enter'||event.key===' '){openIkpFiltered(event, { grade_risiko: 'biru' })}"
-                                 title="Filter Pita Risiko Biru">
-                                <span class="ikp-risk-dot" style="background:#2563eb;"></span>
-                                <span>Biru</span>
-                                <strong>{{ $pitaBiru }}</strong>
-                                <span class="ikp-risk-legend-pct">({{ round($pctBiru) }}%)</span>
-                            </div>
-                            <div class="ikp-risk-legend-item" role="button" tabindex="0"
-                                 onclick="openIkpFiltered(event, { grade_risiko: 'hijau' })"
-                                 onkeydown="if(event.key==='Enter'||event.key===' '){openIkpFiltered(event, { grade_risiko: 'hijau' })}"
-                                 title="Filter Pita Risiko Hijau">
-                                <span class="ikp-risk-dot" style="background:#16a34a;"></span>
-                                <span>Hijau</span>
-                                <strong>{{ $pitaHijau }}</strong>
-                                <span class="ikp-risk-legend-pct">({{ round($pctHijau) }}%)</span>
-                            </div>
-                            <div class="ikp-risk-legend-item" role="button" tabindex="0"
-                                 onclick="openIkpFiltered(event, { grade_risiko: 'kuning' })"
-                                 onkeydown="if(event.key==='Enter'||event.key===' '){openIkpFiltered(event, { grade_risiko: 'kuning' })}"
-                                 title="Filter Pita Risiko Kuning">
-                                <span class="ikp-risk-dot" style="background:#eab308;"></span>
-                                <span>Kuning</span>
-                                <strong>{{ $pitaKuning }}</strong>
-                                <span class="ikp-risk-legend-pct">({{ round($pctKuning) }}%)</span>
-                            </div>
-                            <div class="ikp-risk-legend-item" role="button" tabindex="0"
-                                 onclick="openIkpFiltered(event, { grade_risiko: 'merah' })"
-                                 onkeydown="if(event.key==='Enter'||event.key===' '){openIkpFiltered(event, { grade_risiko: 'merah' })}"
-                                 title="Filter Pita Risiko Merah">
-                                <span class="ikp-risk-dot" style="background:#dc2626;"></span>
-                                <span>Merah</span>
-                                <strong>{{ $pitaMerah }}</strong>
-                                <span class="ikp-risk-legend-pct">({{ round($pctMerah) }}%)</span>
-                            </div>
+                            @foreach ($petaItems as $pi)
+                                @php
+                                    $piCount = (int) ($pi['jumlah'] ?? 0);
+                                    $piPct = $pitaTotal > 0 ? round(($piCount / $pitaTotal) * 100) : 0;
+                                    $piHex = $pi['warna_hex'] ?? '#64748b';
+                                @endphp
+                                <div class="ikp-risk-legend-item" role="button" tabindex="0"
+                                     onclick="openIkpFiltered(event, { grade_risiko: '{{ e($pi['grade']) }}' })"
+                                     onkeydown="if(event.key==='Enter'||event.key===' '){openIkpFiltered(event, { grade_risiko: '{{ e($pi['grade']) }}' })}"
+                                     title="Filter Pita Risiko {{ $pi['label'] }}">
+                                    <span class="ikp-risk-dot" style="background:{{ $piHex }};"></span>
+                                    <span>{{ $pi['label'] }}</span>
+                                    <strong>{{ $piCount }}</strong>
+                                    <span class="ikp-risk-legend-pct">({{ $piPct }}%)</span>
+                                </div>
+                            @endforeach
                         </div>
                     </div>
                 </div>
@@ -996,6 +998,46 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (catTerisiEl) catTerisiEl.textContent = `${cat.terisi}/${cat.total}`;
                 if (catPdsaEl && cat.has_pdsa) catPdsaEl.textContent = `${cat.pdsa_terisi}/${cat.pdsa_total}`;
             });
+
+            if (data.starkes) {
+                const stCard = document.getElementById('starkesOverviewCard');
+                if (stCard) {
+                    const st = data.starkes;
+                    const stStatus = st.status || {};
+                    const capEl = stCard.querySelector('.js-st-capaian');
+                    const badgeEl = stCard.querySelector('.js-st-badge');
+                    const barEl = stCard.querySelector('.js-st-bar');
+                    const epEl = stCard.querySelector('.js-st-ep');
+                    const tmEl = stCard.querySelector('.js-st-temuan');
+
+                    if (capEl) {
+                        capEl.textContent = st.capaian_persen !== null && st.capaian_persen !== undefined
+                            ? Number(st.capaian_persen).toFixed(1).replace('.', ',') + '%'
+                            : '—';
+                        capEl.style.color = stStatus.color === '#94a3b8' ? '#475569' : (stStatus.color || '#007774');
+                    }
+                    if (badgeEl && stStatus.label) {
+                        badgeEl.textContent = stStatus.label;
+                        badgeEl.style.background = stStatus.bg || '#f1f5f9';
+                        badgeEl.style.color = stStatus.text || '#475569';
+                        badgeEl.style.borderColor = stStatus.border || '#cbd5e1';
+                    }
+                    if (barEl) {
+                        const w = st.capaian_persen !== null && st.capaian_persen !== undefined
+                            ? Math.min(100, Number(st.capaian_persen))
+                            : Number(st.progres_persen || 0);
+                        barEl.style.width = `${w}%`;
+                        barEl.style.backgroundColor = stStatus.color || '#94a3b8';
+                    }
+                    if (epEl) epEl.textContent = `${st.ep_terisi ?? 0}/${st.ep_aktif ?? 0} EP`;
+                    if (tmEl) {
+                        const openCnt = Number(st.temuan_open || 0);
+                        tmEl.textContent = openCnt;
+                        tmEl.classList.toggle('text-danger', openCnt > 0);
+                        tmEl.classList.toggle('text-success', openCnt <= 0);
+                    }
+                }
+            }
         } catch (err) {
             console.error(err);
         } finally {
@@ -1040,29 +1082,32 @@ document.addEventListener('DOMContentLoaded', function () {
             const total = Number(data.total || 0);
             if (ikpTotalEl) ikpTotalEl.textContent = total;
 
-            const pita = data.pita_risiko || data.peta_risiko || {};
-            const nBiru = Number(pita.biru || 0);
-            const nHijau = Number(pita.hijau || 0);
-            const nKuning = Number(pita.kuning || 0);
-            const nMerah = Number(pita.merah || 0);
-            const nTotalPita = nBiru + nHijau + nKuning + nMerah;
-            const grades = [
-                { key: 'biru', label: 'Biru', color: '#2563eb', count: nBiru },
-                { key: 'hijau', label: 'Hijau', color: '#16a34a', count: nHijau },
-                { key: 'kuning', label: 'Kuning', color: '#eab308', count: nKuning },
-                { key: 'merah', label: 'Merah', color: '#dc2626', count: nMerah },
-            ];
+            const grades = Array.isArray(data.peta_risiko_items)
+                ? data.peta_risiko_items.map(it => ({
+                    key: String(it.grade || ''),
+                    label: String(it.label || it.grade || ''),
+                    color: String(it.warna_hex || '#64748b'),
+                    textColor: String(it.text_color || '#ffffff'),
+                    count: Number(it.jumlah || 0),
+                }))
+                : [];
+            const nTotalPita = grades.reduce((acc, g) => acc + g.count, 0);
 
             if (ikpPitaTotalLabelEl) {
                 ikpPitaTotalLabelEl.textContent = nTotalPita > 0 ? `${nTotalPita} Kasus` : 'Belum ada data';
             }
 
+            const escAttr = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
             if (ikpPitaLegendEl) {
                 ikpPitaLegendEl.innerHTML = grades.map(g => {
                     const pct = nTotalPita > 0 ? Math.round((g.count / nTotalPita) * 100) : 0;
-                    return `<div class="ikp-risk-legend-item" role="button" tabindex="0" onclick="openIkpFiltered(event, { grade_risiko: '${g.key}' })" title="Filter Pita Risiko ${g.label}">` +
-                        `<span class="ikp-risk-dot" style="background:${g.color};"></span>` +
-                        `<span>${g.label}</span>` +
+                    const safeKey = escAttr(g.key);
+                    const safeLbl = escAttr(g.label);
+                    const safeCol = escAttr(g.color);
+                    return `<div class="ikp-risk-legend-item" role="button" tabindex="0" onclick="openIkpFiltered(event, { grade_risiko: '${safeKey}' })" title="Filter Pita Risiko ${safeLbl}">` +
+                        `<span class="ikp-risk-dot" style="background:${safeCol};"></span>` +
+                        `<span>${safeLbl}</span>` +
                         `<strong>${g.count}</strong>` +
                         `<span class="ikp-risk-legend-pct">(${pct}%)</span>` +
                         `</div>`;
@@ -1074,7 +1119,11 @@ document.addEventListener('DOMContentLoaded', function () {
                 ikpPitaBarEl.innerHTML = grades.filter(s => s.count > 0).map(s => {
                     const pct = (s.count / nTotalPita) * 100;
                     const text = pct >= 8 ? s.count : '';
-                    return `<div class="ikp-risk-seg ikp-risk-seg-${s.key}" style="width: ${pct.toFixed(2)}%;" role="button" onclick="openIkpFiltered(event, { grade_risiko: '${s.key}' })" title="Grade ${s.label}: ${s.count} kasus (${Math.round(pct)}%) — Klik untuk filter">${text}</div>`;
+                    const safeKey = escAttr(s.key);
+                    const safeLbl = escAttr(s.label);
+                    const safeCol = escAttr(s.color);
+                    const safeTxt = escAttr(s.textColor);
+                    return `<div class="ikp-risk-seg" style="width: ${pct.toFixed(2)}%; background: ${safeCol}; color: ${safeTxt};" role="button" onclick="openIkpFiltered(event, { grade_risiko: '${safeKey}' })" title="Grade ${safeLbl}: ${s.count} kasus (${Math.round(pct)}%) — Klik untuk filter">${text}</div>`;
                 }).join('');
             }
 

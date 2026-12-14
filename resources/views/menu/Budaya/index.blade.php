@@ -93,6 +93,23 @@
     .bk-score-low  { background: #fef2f2; color: #b91c1c; }
     .bk-score-mid  { background: #fefce8; color: #a16207; }
     .bk-score-high { background: #ecfdf5; color: #047857; }
+    .bk-insight-card {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-left: 4px solid #007774;
+        border-radius: 10px;
+        padding: 1rem 1.2rem;
+    }
+    .bk-insight-list {
+        margin: 0;
+        padding-left: 1.15rem;
+        color: #334155;
+        font-size: 0.86rem;
+        line-height: 1.55;
+    }
+    .bk-insight-list li + li {
+        margin-top: 0.35rem;
+    }
 </style>
 @endpush
 
@@ -100,6 +117,17 @@
 @php
     $allYears = $initialData['all_years'] ?? [];
     $activeYears = $initialData['years'] ?? [];
+    $th = $thresholds ?? ($initialData['thresholds'] ?? [
+        'batas_tinggi' => 75.0,
+        'batas_rendah' => 60.0,
+        'label_tinggi' => 'Budaya Tinggi',
+        'label_rendah' => 'Budaya Rendah',
+        'label_fokus' => 'Fokus Perbaikan',
+        'warna_tinggi' => '#007774',
+        'warna_rendah' => '#eab308',
+        'warna_fokus' => '#ef4444',
+    ]);
+    $fmtTh = fn ($n) => rtrim(rtrim(number_format((float) $n, 2, ',', '.'), '0'), ',');
 @endphp
 
 <section class="section">
@@ -142,9 +170,17 @@
                     <i class="bi bi-file-earmark-pdf me-1"></i> Export PDF (Renstra)
                 </button>
                 @if ($isAdmin)
+                    <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold px-3"
+                            data-bs-toggle="modal" data-bs-target="#modalMasterDimensi">
+                        <i class="bi bi-diagram-3 me-1"></i> Kelola Dimensi
+                    </button>
                     <button type="button" class="btn btn-sm btn-outline-primary fw-semibold px-3"
                             data-bs-toggle="modal" data-bs-target="#modalMasterSubIndikator">
                         <i class="bi bi-sliders me-1"></i> Kelola Sub-Indikator
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-dark fw-semibold px-3"
+                            data-bs-toggle="modal" data-bs-target="#modalBudayaThreshold">
+                        <i class="bi bi-speedometer2 me-1"></i> Ambang Batas
                     </button>
                     <a href="{{ route('budaya-keselamatan.create') }}" class="btn btn-sm btn-success fw-semibold px-3">
                         <i class="bi bi-plus-lg me-1"></i> Input Survei Tahunan
@@ -198,8 +234,8 @@
                             <h6 class="mb-0 fw-bold" style="color: #25396f;">Drill-Down Sub-Indikator per Dimensi</h6>
                             <div class="small text-muted" id="bkDrilldownDesc">Pilih dimensi untuk melihat rincian sub-indikator dan fokus perbaikan.</div>
                         </div>
-                        <span class="badge bg-light text-secondary border" style="font-size: 0.74rem;">
-                            Skor &lt; 60% ditandai sebagai Fokus Perbaikan
+                        <span id="bkThresholdLegend" class="badge bg-light text-secondary border" style="font-size: 0.74rem;">
+                            Standar {{ $th['label_tinggi'] }} &ge; {{ $fmtTh($th['batas_tinggi']) }}% &middot; Skor &lt; {{ $fmtTh($th['batas_rendah']) }}% = {{ $th['label_fokus'] }}
                         </span>
                     </div>
                     <div class="d-flex flex-wrap gap-2" id="bkDimensiTabs"></div>
@@ -208,7 +244,7 @@
                 <div class="p-4">
                     <div class="row g-4 align-items-center">
                         <div class="col-12 col-lg-5">
-                            <div style="height: 240px; position: relative;">
+                            <div id="bkSubChartWrap" style="height: 250px; position: relative;">
                                 <canvas id="bkSubChart"></canvas>
                             </div>
                         </div>
@@ -223,6 +259,25 @@
                             </div>
                             <div id="bkNaNote" class="small text-muted mt-2 d-none" style="font-size: 0.76rem;"></div>
                         </div>
+                    </div>
+
+                    {{-- Kartu Catatan Analisis (Key Insights) Dinamis per Dimensi --}}
+                    <div id="bkInsightCard" class="bk-insight-card mt-4">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                            <div class="d-flex align-items-center gap-2">
+                                <i class="bi bi-journal-text" style="color: #007774;"></i>
+                                <span class="fw-bold text-dark" style="font-size: 0.88rem;" id="bkInsightTitle">Catatan Analisis</span>
+                                <span class="badge bg-white text-secondary border" style="font-size: 0.7rem;" id="bkInsightYearBadge"></span>
+                            </div>
+                            @if ($isAdmin)
+                                <button type="button" id="btnBkEditInsight"
+                                        class="btn btn-sm btn-outline-secondary py-0 px-2 fw-semibold"
+                                        style="font-size: 0.74rem;">
+                                    <i class="bi bi-pencil-square me-1"></i> Edit Catatan Analisis
+                                </button>
+                            @endif
+                        </div>
+                        <div id="bkInsightBody"></div>
                     </div>
                 </div>
             </div>
@@ -429,15 +484,227 @@
                 </div>
             </div>
         </div>
+
+        {{-- Modal Kelola Master Dimensi Utama Budaya Keselamatan --}}
+        <div class="modal fade" id="modalMasterDimensi" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+                <div class="modal-content border-0 shadow-lg" style="border-radius: 14px; overflow: hidden;">
+                    <div class="modal-header bg-white border-bottom py-3 px-4">
+                        <div>
+                            <h5 class="modal-title fw-bold mb-0" style="color: #25396f;">Kelola Dimensi Utama Budaya Keselamatan</h5>
+                            <div class="small text-muted">Tambah, ubah, atau aktif/nonaktifkan dimensi utama. Dimensi nonaktif disembunyikan dari form survei baru namun tetap utuh pada data historis.</div>
+                        </div>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                    </div>
+                    <div class="modal-body p-4">
+                        {{-- Form Tambah Dimensi Baru --}}
+                        <form method="POST" action="{{ route('budaya-keselamatan.dimensi.store') }}" class="p-3 rounded-3 mb-4" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                            @csrf
+                            <div class="fw-bold small text-dark mb-2">
+                                <i class="bi bi-plus-circle me-1 text-success"></i> Tambah Dimensi Baru
+                            </div>
+                            <div class="row g-2 align-items-end">
+                                <div class="col-md-2">
+                                    <label class="form-label small fw-semibold text-secondary mb-1">Kode <span class="text-danger">*</span></label>
+                                    <input type="text" name="kode" class="form-control form-control-sm" maxlength="30" placeholder="Mis. D6" required>
+                                </div>
+                                <div class="col-md-5">
+                                    <label class="form-label small fw-semibold text-secondary mb-1">Nama Dimensi <span class="text-danger">*</span></label>
+                                    <input type="text" name="nama" class="form-control form-control-sm" maxlength="180" placeholder="Mis. Budaya Kepemimpinan" required>
+                                </div>
+                                <div class="col-md-2">
+                                    <label class="form-label small fw-semibold text-secondary mb-1">Urutan</label>
+                                    <input type="number" name="urutan" class="form-control form-control-sm" min="0" max="999" placeholder="Auto">
+                                </div>
+                                <div class="col-md-3">
+                                    <button type="submit" class="btn btn-sm btn-success w-100 fw-semibold">
+                                        <i class="bi bi-plus-lg me-1"></i> Tambah Dimensi
+                                    </button>
+                                </div>
+                            </div>
+                        </form>
+
+                        {{-- Daftar Seluruh Dimensi --}}
+                        <div class="table-responsive border rounded-3">
+                            <table class="table table-sm table-hover align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th class="px-3" style="width: 110px;">Kode</th>
+                                        <th>Nama Dimensi</th>
+                                        <th class="text-center" style="width: 85px;">Urutan</th>
+                                        <th class="text-center" style="width: 95px;">Status</th>
+                                        <th class="text-end px-3" style="width: 210px;">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @forelse (($allDimensiList ?? collect()) as $dimRow)
+                                        @php $dimEditFormId = 'formEditDim_' . $dimRow->id; @endphp
+                                        <tr class="{{ $dimRow->is_aktif ? '' : 'table-light text-muted' }}">
+                                            <td class="px-3">
+                                                <form id="{{ $dimEditFormId }}" action="{{ route('budaya-keselamatan.dimensi.update', $dimRow) }}" method="POST" class="d-none">
+                                                    @csrf
+                                                    @method('PUT')
+                                                </form>
+                                                <input type="text" name="kode" value="{{ $dimRow->kode }}" maxlength="30" required
+                                                       form="{{ $dimEditFormId }}"
+                                                       class="form-control form-control-sm {{ $dimRow->is_aktif ? '' : 'text-muted' }}">
+                                            </td>
+                                            <td>
+                                                <input type="text" name="nama" value="{{ $dimRow->nama }}" maxlength="180" required
+                                                       form="{{ $dimEditFormId }}"
+                                                       class="form-control form-control-sm {{ $dimRow->is_aktif ? '' : 'text-muted' }}">
+                                            </td>
+                                            <td class="text-center">
+                                                <input type="number" name="urutan" value="{{ $dimRow->urutan }}" min="0" max="999"
+                                                       form="{{ $dimEditFormId }}"
+                                                       class="form-control form-control-sm text-center">
+                                            </td>
+                                            <td class="text-center">
+                                                @if ($dimRow->is_aktif)
+                                                    <span class="badge rounded-pill" style="background: #dcfce7; color: #166534;">Aktif</span>
+                                                @else
+                                                    <span class="badge rounded-pill" style="background: #fee2e2; color: #991b1b;">Nonaktif</span>
+                                                @endif
+                                            </td>
+                                            <td class="text-end px-3 text-nowrap">
+                                                <button type="submit" form="{{ $dimEditFormId }}" class="btn btn-sm btn-outline-primary py-0 px-2" title="Simpan perubahan dimensi">
+                                                    <i class="bi bi-save me-1"></i> Simpan
+                                                </button>
+                                                <form action="{{ route('budaya-keselamatan.dimensi.toggle', $dimRow) }}" method="POST" class="d-inline">
+                                                    @csrf
+                                                    @method('PATCH')
+                                                    <button type="submit"
+                                                            class="btn btn-sm {{ $dimRow->is_aktif ? 'btn-outline-danger' : 'btn-outline-success' }} py-0 px-2"
+                                                            title="{{ $dimRow->is_aktif ? 'Nonaktifkan dimensi' : 'Aktifkan kembali dimensi' }}">
+                                                        {{ $dimRow->is_aktif ? 'Nonaktifkan' : 'Aktifkan' }}
+                                                    </button>
+                                                </form>
+                                            </td>
+                                        </tr>
+                                    @empty
+                                        <tr>
+                                            <td colspan="5" class="text-center text-muted py-3 small">Belum ada data dimensi.</td>
+                                        </tr>
+                                    @endforelse
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="modal-footer bg-light border-top py-2 px-4">
+                        <button type="button" class="btn btn-sm btn-secondary px-3" data-bs-dismiss="modal">Tutup</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {{-- Modal Pengaturan Ambang Batas & Warna Budaya Keselamatan --}}
+        <div class="modal fade" id="modalBudayaThreshold" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-lg modal-dialog-centered">
+                <form method="POST" action="{{ route('budaya-keselamatan.thresholds.update') }}" class="modal-content border-0 shadow-lg" style="border-radius: 14px; overflow: hidden;">
+                    @csrf
+                    @method('PUT')
+                    <div class="modal-header bg-white border-bottom py-3 px-4">
+                        <div>
+                            <h5 class="modal-title fw-bold mb-0" style="color: #25396f;">Pengaturan Ambang Batas &amp; Warna</h5>
+                            <div class="small text-muted">Aturan klasifikasi skor otomatis untuk grafik, tabel drill-down, dan laporan PDF Budaya Keselamatan.</div>
+                        </div>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                    </div>
+                    <div class="modal-body p-4">
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold text-dark">Batas Tinggi (&ge; %) <span class="text-danger">*</span></label>
+                                <input type="number" name="batas_tinggi" step="0.01" min="0.01" max="100"
+                                       class="form-control form-control-sm" value="{{ old('batas_tinggi', $th['batas_tinggi']) }}" required>
+                                <div class="form-text small">Skor &ge; nilai ini masuk kategori Tinggi.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold text-dark">Batas Rendah (&ge; %) <span class="text-danger">*</span></label>
+                                <input type="number" name="batas_rendah" step="0.01" min="0.01" max="99.99"
+                                       class="form-control form-control-sm" value="{{ old('batas_rendah', $th['batas_rendah']) }}" required>
+                                <div class="form-text small">Skor di bawah nilai ini masuk kategori Fokus Perbaikan.</div>
+                            </div>
+                        </div>
+
+                        <div class="row g-3">
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold text-dark">Label Tinggi <span class="text-danger">*</span></label>
+                                <input type="text" name="label_tinggi" maxlength="60" class="form-control form-control-sm mb-2"
+                                       value="{{ old('label_tinggi', $th['label_tinggi']) }}" required>
+                                <label class="form-label small fw-semibold text-secondary">Warna Tinggi</label>
+                                <input type="color" name="warna_tinggi" class="form-control form-control-color w-100"
+                                       value="{{ old('warna_tinggi', $th['warna_tinggi']) }}" required>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold text-dark">Label Rendah <span class="text-danger">*</span></label>
+                                <input type="text" name="label_rendah" maxlength="60" class="form-control form-control-sm mb-2"
+                                       value="{{ old('label_rendah', $th['label_rendah']) }}" required>
+                                <label class="form-label small fw-semibold text-secondary">Warna Rendah</label>
+                                <input type="color" name="warna_rendah" class="form-control form-control-color w-100"
+                                       value="{{ old('warna_rendah', $th['warna_rendah']) }}" required>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold text-dark">Label Fokus Perbaikan <span class="text-danger">*</span></label>
+                                <input type="text" name="label_fokus" maxlength="60" class="form-control form-control-sm mb-2"
+                                       value="{{ old('label_fokus', $th['label_fokus']) }}" required>
+                                <label class="form-label small fw-semibold text-secondary">Warna Fokus</label>
+                                <input type="color" name="warna_fokus" class="form-control form-control-color w-100"
+                                       value="{{ old('warna_fokus', $th['warna_fokus']) }}" required>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer bg-light border-top py-2 px-4">
+                        <button type="button" class="btn btn-sm btn-secondary px-3" data-bs-dismiss="modal">Batal</button>
+                        <button type="submit" class="btn btn-sm btn-success fw-semibold px-4">
+                            <i class="bi bi-save me-1"></i> Simpan Ambang Batas
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        {{-- Modal Edit Catatan Analisis (Key Insights) per Dimensi --}}
+        <div class="modal fade" id="modalEditDimensiCatatan" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <form method="POST" action="{{ route('budaya-keselamatan.dimensi-catatan.save') }}" class="modal-content border-0 shadow-lg" style="border-radius: 14px; overflow: hidden;">
+                    @csrf
+                    <input type="hidden" name="survei_id" id="bkEditInsightSurveiId">
+                    <input type="hidden" name="dimensi_id" id="bkEditInsightDimensiId">
+                    <div class="modal-header bg-white border-bottom py-3 px-4">
+                        <div>
+                            <h6 class="modal-title fw-bold mb-0" style="color: #25396f;" id="bkEditInsightModalTitle">Edit Catatan Analisis</h6>
+                            <div class="small text-muted" id="bkEditInsightModalSub"></div>
+                        </div>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                    </div>
+                    <div class="modal-body p-4">
+                        <label class="form-label small fw-semibold text-dark" for="bkEditInsightTextarea">
+                            Poin Catatan Analisis (tulis 1 poin per baris)
+                        </label>
+                        <textarea name="catatan" id="bkEditInsightTextarea" rows="6"
+                                  class="form-control form-control-sm"
+                                  placeholder="Tulis tiap poin temuan / analisis pada baris terpisah..."></textarea>
+                        <div class="form-text small">Setiap baris otomatis ditampilkan sebagai poin pada kartu Catatan Analisis dimensi ini.</div>
+                    </div>
+                    <div class="modal-footer bg-light border-top py-2 px-4">
+                        <button type="button" class="btn btn-sm btn-secondary px-3" data-bs-dismiss="modal">Batal</button>
+                        <button type="submit" class="btn btn-sm btn-success fw-semibold px-3">
+                            <i class="bi bi-save me-1"></i> Simpan Catatan
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
     @endif
 </section>
 @endsection
 
 @push('js')
-@if ($isAdmin && session('open_sub_modal'))
+@if ($isAdmin && (session('open_sub_modal') || session('open_dim_modal')))
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    const modalEl = document.getElementById('modalMasterSubIndikator');
+    const targetId = @json(session('open_dim_modal') ? 'modalMasterDimensi' : 'modalMasterSubIndikator');
+    const modalEl = document.getElementById(targetId);
     if (modalEl && window.bootstrap) {
         bootstrap.Modal.getOrCreateInstance(modalEl).show();
     }
@@ -449,8 +716,10 @@ document.addEventListener('DOMContentLoaded', function () {
     window.BudayaConfig = {
         dataUrl: @json(route('budaya-keselamatan.data')),
         initialData: @json($initialData),
+        thresholds: @json($th),
         activePreset: @json($activePreset),
         focusDimensiId: @json($focusDimensiId),
+        isAdmin: @json($isAdmin),
     };
 </script>
 <script src="{{ asset('js/budaya-keselamatan.js') }}?v={{ file_exists(public_path('js/budaya-keselamatan.js')) ? filemtime(public_path('js/budaya-keselamatan.js')) : time() }}"></script>

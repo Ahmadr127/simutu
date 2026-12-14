@@ -21,29 +21,49 @@ class IndikatorMutuService
     }
 
     /**
-     * Ambil daftar indikator berdasarkan user, kategori, dan opsional filter unit.
+     * Ambil daftar indikator berdasarkan user, kategori, opsional filter unit, dan opsional tahun arsip.
      */
-    public function getIndikator($user, $kategori = null, ?int $filterUnitId = null)
+    public function getIndikator($user, $kategori = null, ?int $filterUnitId = null, ?int $tahun = null)
     {
         $isAdmin = method_exists($user, 'isKomiteMutu')
-            ? $user->isKomiteMutu()
+            ? ($user->isKomiteMutu() || (method_exists($user, 'isTimMutuOrAdmin') && $user->isTimMutuOrAdmin()))
             : in_array($user->unit_id, [1, 2]);
         $userUnitIds = method_exists($user, 'unitIds')
             ? $user->unitIds()
             : ($user->unit_id ? [(int) $user->unit_id] : []);
 
-        return DB::table('tbl_indikator as i')
+        $targetPeriode = null;
+        if ($tahun !== null) {
+            $targetPeriode = DB::table('tbl_periode')
+                ->where('tahun', $tahun)
+                ->orderByRaw("CASE WHEN status = 'aktif' THEN 0 ELSE 1 END")
+                ->orderByDesc('id')
+                ->first();
+        }
+
+        $query = DB::table('tbl_indikator as i')
             ->join('tbl_kamus_indikator as k', 'k.id', '=', 'i.kamus_indikator_id')
             ->leftJoin('tbl_periode_pengumpulan_data as f', 'f.id', '=', 'k.periode_pengumpulan_data_id')
             ->leftJoin('tbl_unit as u', 'u.id', '=', 'i.unit_id')
             ->join('tbl_indikator_periode as ip', 'ip.indikator_id', '=', 'i.id')
             ->join('tbl_periode as p', 'p.id', '=', 'ip.periode_id')
-            ->where('p.status', 'aktif')
-            ->where('ip.status', 'aktif')
-            ->where('i.status_indikator', 'aktif')
+            ->where('ip.status', 'aktif');
+
+        if ($targetPeriode) {
+            $query->where('p.id', $targetPeriode->id);
+            if (strtolower((string) $targetPeriode->status) === 'aktif') {
+                $query->where('i.status_indikator', 'aktif');
+            }
+        } else {
+            $query->where('p.status', 'aktif')
+                ->where('i.status_indikator', 'aktif');
+        }
+
+        return $query
             ->select(
                 'i.id',
                 'i.nama_indikator',
+                'i.nama_spk_mou',
                 'i.unit_id',
                 'i.target_indikator',
                 'p.tanggal_mulai',

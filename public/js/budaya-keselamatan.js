@@ -22,6 +22,64 @@
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[m]));
 
+    const DEFAULT_THRESHOLDS = {
+        batas_tinggi: 75,
+        batas_rendah: 60,
+        label_tinggi: 'Budaya Tinggi',
+        label_rendah: 'Budaya Rendah',
+        label_fokus: 'Fokus Perbaikan',
+        warna_tinggi: '#007774',
+        warna_rendah: '#eab308',
+        warna_fokus: '#ef4444',
+    };
+
+    function getThresholds(data) {
+        const src = (data && data.thresholds) || cfg.thresholds || {};
+        return {
+            batas_tinggi: Number(src.batas_tinggi ?? DEFAULT_THRESHOLDS.batas_tinggi),
+            batas_rendah: Number(src.batas_rendah ?? DEFAULT_THRESHOLDS.batas_rendah),
+            label_tinggi: String(src.label_tinggi || DEFAULT_THRESHOLDS.label_tinggi),
+            label_rendah: String(src.label_rendah || DEFAULT_THRESHOLDS.label_rendah),
+            label_fokus: String(src.label_fokus || DEFAULT_THRESHOLDS.label_fokus),
+            warna_tinggi: String(src.warna_tinggi || DEFAULT_THRESHOLDS.warna_tinggi),
+            warna_rendah: String(src.warna_rendah || DEFAULT_THRESHOLDS.warna_rendah),
+            warna_fokus: String(src.warna_fokus || DEFAULT_THRESHOLDS.warna_fokus),
+        };
+    }
+
+    function hexToRgba(hex, alpha) {
+        const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+        if (!m) return `rgba(100, 116, 139, ${alpha})`;
+        const n = parseInt(m[1], 16);
+        return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+    }
+
+    function classifyScore(val, th) {
+        if (val === null || val === undefined) {
+            return { label: '—', color: '#cbd5e1', badgeStyle: 'background:#f1f5f9; color:#64748b;' };
+        }
+        const num = Number(val);
+        if (num < th.batas_rendah) {
+            return {
+                label: th.label_fokus,
+                color: th.warna_fokus,
+                badgeStyle: `background:${hexToRgba(th.warna_fokus, 0.12)}; color:${th.warna_fokus}; border:1px solid ${hexToRgba(th.warna_fokus, 0.3)};`,
+            };
+        }
+        if (num < th.batas_tinggi) {
+            return {
+                label: th.label_rendah,
+                color: th.warna_rendah,
+                badgeStyle: `background:${hexToRgba(th.warna_rendah, 0.14)}; color:#854d0e; border:1px solid ${hexToRgba(th.warna_rendah, 0.4)};`,
+            };
+        }
+        return {
+            label: th.label_tinggi,
+            color: th.warna_tinggi,
+            badgeStyle: `background:${hexToRgba(th.warna_tinggi, 0.12)}; color:${th.warna_tinggi}; border:1px solid ${hexToRgba(th.warna_tinggi, 0.3)};`,
+        };
+    }
+
     function paletteForYears(count) {
         if (count <= 1) return ['#007774'];
         if (count === 2) return ['#94a3b8', '#007774'];
@@ -232,22 +290,27 @@
         });
         let hasAnyNa = false;
 
+        const th = getThresholds(data);
+        const legendEl = document.getElementById('bkThresholdLegend');
+        if (legendEl) {
+            legendEl.innerHTML = `Standar ${esc(th.label_tinggi)} &ge; ${fmtShort(th.batas_tinggi)}% &middot; Skor &lt; ${fmtShort(th.batas_rendah)}% = ${esc(th.label_fokus)}`;
+        }
+
         if (bodyEl) {
             if (subs.length === 0) {
                 bodyEl.innerHTML = `<tr><td colspan="${years.length + 2}" class="text-center text-muted py-4">Belum ada sub-indikator pada dimensi ini.</td></tr>`;
             } else {
                 bodyEl.innerHTML = subs.map(s => {
                     const latest = s.latest;
-                    const badgeCls = latest === null ? 'bg-light text-muted' : (latest < 60 ? 'bk-score-low' : (latest < 75 ? 'bk-score-mid' : 'bk-score-high'));
-                    const statusLabel = latest === null ? 'N/A' : (latest < 60 ? 'Fokus Perbaikan' : (latest < 75 ? 'Cukup' : 'Baik'));
+                    const clsInfo = classifyScore(latest, th);
 
                     const yearCells = years.map((y, i) => {
                         const val = s.scores ? s.scores[y] : null;
                         const isLast = i === years.length - 1;
                         if (val === null || val === undefined) {
                             hasAnyNa = true;
-                            const vNote = versionByYear[y] ? `Tidak tersedia pada versi kuesioner ${versionByYear[y]} (${y})` : `Data sub-indikator belum tersedia untuk tahun ${y}`;
-                            return `<td class="text-center ${isLast ? 'fw-bold text-dark' : 'text-secondary'}"><span class="text-muted" title="${esc(vNote)}">N/A</span></td>`;
+                            const vNote = versionByYear[y] ? `Tidak tersedia pada versi kuesioner ${versionByYear[y]} (${y})` : `Rincian sub-indikator belum tersedia untuk tahun ${y}`;
+                            return `<td class="text-center ${isLast ? 'fw-bold text-dark' : 'text-secondary'}"><span class="text-muted" title="${esc(vNote)}">&mdash;</span></td>`;
                         }
                         return `<td class="text-center ${isLast ? 'fw-bold text-dark' : 'text-secondary'}">${fmtId(val)}%</td>`;
                     }).join('');
@@ -259,7 +322,7 @@
                                 <div class="text-muted" style="font-size:0.72rem;">${esc(s.kode)}</div>
                             </td>
                             ${yearCells}
-                            <td class="text-center"><span class="bk-score-badge ${badgeCls}">${statusLabel}</span></td>
+                            <td class="text-center"><span class="bk-score-badge" style="${clsInfo.badgeStyle}">${esc(clsInfo.label)}</span></td>
                         </tr>`;
                 }).join('');
             }
@@ -272,14 +335,68 @@
                     .filter(y => versionByYear[y])
                     .map(y => `${y}: ${versionByYear[y]}`);
                 const verText = verPairs.length > 0 ? ` (${verPairs.join(', ')})` : '';
-                naNoteEl.innerHTML = `<i class="bi bi-info-circle me-1"></i><strong>Keterangan N/A:</strong> Sub-indikator tidak tersedia pada versi kuesioner tahun terkait${esc(verText)}.`;
+                naNoteEl.innerHTML = `<i class="bi bi-info-circle me-1"></i><strong>Keterangan (&mdash;):</strong> Rincian sub-indikator tidak tersedia pada survei tahun terkait${esc(verText)}.`;
                 naNoteEl.classList.remove('d-none');
             } else {
                 naNoteEl.classList.add('d-none');
             }
         }
 
+        // Kartu Catatan Analisis (Key Insights) per Dimensi
+        const insightTitleEl = document.getElementById('bkInsightTitle');
+        const insightYearEl = document.getElementById('bkInsightYearBadge');
+        const insightBodyEl = document.getElementById('bkInsightBody');
+        const btnEditInsight = document.getElementById('btnBkEditInsight');
+
+        const latestSelectedYear = years.length > 0 ? years[years.length - 1] : null;
+        const catatanText = activeDim.latest_catatan || '';
+        const catatanYear = activeDim.latest_catatan_year || latestSelectedYear;
+        const surveiIdsByYear = data.survei_ids_by_year || {};
+        const editTargetYear = latestSelectedYear;
+        const editTargetSurveiId = editTargetYear ? (surveiIdsByYear[editTargetYear] || null) : null;
+        const editTargetText = (activeDim.catatan_by_year && editTargetYear)
+            ? (activeDim.catatan_by_year[editTargetYear] || '')
+            : catatanText;
+
+        if (insightTitleEl) {
+            insightTitleEl.textContent = `Catatan Analisis — ${activeDim.nama}`;
+        }
+        if (insightYearEl) {
+            insightYearEl.textContent = catatanYear ? `Survei ${catatanYear}` : '';
+            insightYearEl.classList.toggle('d-none', !catatanYear);
+        }
+        if (insightBodyEl) {
+            const lines = String(catatanText)
+                .split(/\r?\n/)
+                .map(l => l.replace(/^\s*[-•*]\s*/, '').trim())
+                .filter(Boolean);
+
+            if (lines.length > 0) {
+                insightBodyEl.innerHTML = `<ul class="bk-insight-list">${lines.map(line => `<li>${esc(line)}</li>`).join('')}</ul>`;
+            } else {
+                insightBodyEl.innerHTML = `<div class="small text-muted fst-italic">Belum ada catatan analisis untuk dimensi ${esc(activeDim.nama)}.</div>`;
+            }
+        }
+        if (btnEditInsight) {
+            btnEditInsight.classList.toggle('d-none', !editTargetSurveiId);
+            btnEditInsight.onclick = () => {
+                const modalEl = document.getElementById('modalEditDimensiCatatan');
+                if (!modalEl || !editTargetSurveiId) return;
+                document.getElementById('bkEditInsightSurveiId').value = String(editTargetSurveiId);
+                document.getElementById('bkEditInsightDimensiId').value = String(activeDim.id);
+                document.getElementById('bkEditInsightModalTitle').textContent = `Edit Catatan Analisis — ${activeDim.nama}`;
+                document.getElementById('bkEditInsightModalSub').textContent = `Tahun Survei ${editTargetYear}`;
+                document.getElementById('bkEditInsightTextarea').value = editTargetText;
+                bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            };
+        }
+
         // Sub-indikator horizontal bar chart (tahun terakhir terpilih)
+        const subWrap = document.getElementById('bkSubChartWrap');
+        if (subWrap) {
+            const h = Math.max(190, Math.min(340, subs.length * 52 + 65));
+            subWrap.style.height = `${h}px`;
+        }
         const subCanvas = document.getElementById('bkSubChart');
         if (subCanvas && typeof Chart !== 'undefined') {
             if (subChart) {
@@ -289,7 +406,7 @@
             const latestYr = years.length > 0 ? years[years.length - 1] : '';
             const subLabels = subs.map(s => s.nama.length > 26 ? s.nama.slice(0, 26) + '...' : s.nama);
             const subVals = subs.map(s => s.latest);
-            const subColors = subVals.map(v => v === null || v === undefined ? '#cbd5e1' : (v < 60 ? '#dc2626' : (v < 75 ? '#eab308' : '#007774')));
+            const subColors = subVals.map(v => classifyScore(v, th).color);
 
             subChart = new Chart(subCanvas, {
                 type: 'bar',

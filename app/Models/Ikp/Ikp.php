@@ -66,6 +66,7 @@ class Ikp extends Model
         'tgl_waktu_insiden', 'waktu_submit', 'response_time_hours', 'response_time_category',
         'insiden', 'kronologis', 'jenis_insiden_kode', 'spesialisasi_kode',
         'dampak_kode', 'probabilitas_kode', 'skor_risiko', 'grade_risiko',
+        'grade_label_snapshot', 'grade_warna_snapshot',
         'pelapor_pertama_kode', 'kategori_pasien_kode', 'tempat_insiden_kode', 'tempat_insiden_detail',
         'tindak_lanjut_segera', 'tindak_lanjut_oleh_kode', 'insiden_sama_pelayanan_lain_kode',
         // C. Hasil investigasi dan analisa
@@ -107,12 +108,25 @@ class Ikp extends Model
 
     protected static function booted(): void
     {
-        // Skor, grade, dan respon time selalu dihitung backend, input dari klien diabaikan.
+        // Skor, grade, snapshot pita, dan respon time dihitung otomatis dari Matriks 5x5 (menghormati override manual bila dipilih).
         static::saving(function (Ikp $ikp) {
             if ($ikp->isDirty(['dampak_kode', 'probabilitas_kode']) || $ikp->skor_risiko === null) {
                 $hasil = app(RisikoIkpService::class)->hitungDariKode($ikp->dampak_kode, $ikp->probabilitas_kode);
                 $ikp->skor_risiko = $hasil['skor_risiko'] ?? null;
-                $ikp->grade_risiko = $hasil['grade_risiko'] ?? null;
+
+                if (!$ikp->isDirty('grade_risiko') || !$ikp->grade_risiko) {
+                    $ikp->grade_risiko = $hasil['grade_risiko'] ?? null;
+                    $ikp->grade_label_snapshot = $hasil['label'] ?? null;
+                    $ikp->grade_warna_snapshot = $hasil['warna_hex'] ?? null;
+                }
+            }
+
+            if ($ikp->grade_risiko && (!$ikp->grade_label_snapshot || !$ikp->grade_warna_snapshot)) {
+                $gradeMaster = \App\Services\MasterCacheService::ikpGradesByKey()->get($ikp->grade_risiko);
+                if ($gradeMaster) {
+                    $ikp->grade_label_snapshot = $ikp->grade_label_snapshot ?: $gradeMaster->label;
+                    $ikp->grade_warna_snapshot = $ikp->grade_warna_snapshot ?: $gradeMaster->hexColor('#64748b');
+                }
             }
 
             if (!$ikp->waktu_submit) {
@@ -149,6 +163,69 @@ class Ikp extends Model
             : ($hours <= 48.0 ? self::RT_24_48H : self::RT_GT_48H);
 
         return ['hours' => $hours, 'category' => $category];
+    }
+
+    /**
+     * Label pita risiko terkunci (prioritas snapshot historis, fallback ke master saat ini).
+     */
+    public function resolvedGradeLabel(string $fallback = 'Belum Digraded'): string
+    {
+        $snap = trim((string) ($this->grade_label_snapshot ?? ''));
+        if ($snap !== '') {
+            return $snap;
+        }
+
+        if ($this->relationLoaded('gradeRisiko') && $this->gradeRisiko?->label) {
+            return (string) $this->gradeRisiko->label;
+        }
+
+        if ($this->grade_risiko) {
+            $m = \App\Services\MasterCacheService::ikpGradesByKey()->get($this->grade_risiko);
+            if ($m?->label) {
+                return (string) $m->label;
+            }
+        }
+
+        return $fallback;
+    }
+
+    /**
+     * Warna hex pita risiko terkunci (prioritas snapshot historis, fallback ke master saat ini).
+     */
+    public function resolvedGradeHex(string $fallback = '#cbd5e1'): string
+    {
+        $snap = trim((string) ($this->grade_warna_snapshot ?? ''));
+        if (preg_match('/^#[0-9a-fA-F]{6}$/', $snap)) {
+            return strtolower($snap);
+        }
+
+        if ($this->relationLoaded('gradeRisiko') && $this->gradeRisiko) {
+            return $this->gradeRisiko->hexColor($fallback);
+        }
+
+        if ($this->grade_risiko) {
+            $m = \App\Services\MasterCacheService::ikpGradesByKey()->get($this->grade_risiko);
+            if ($m) {
+                return $m->hexColor($fallback);
+            }
+        }
+
+        return $fallback;
+    }
+
+    public function resolvedGradeTextColor(string $fallbackHex = '#64748b'): string
+    {
+        return IkpGradeRisiko::contrastForHex($this->resolvedGradeHex($fallbackHex));
+    }
+
+    public function resolvedGradeSoftBg(float $alpha = 0.11, string $fallbackHex = '#64748b'): string
+    {
+        return IkpGradeRisiko::hexToRgba($this->resolvedGradeHex($fallbackHex), $alpha);
+    }
+
+    public function resolvedGradeSoftBorder(float $alpha = 0.38, string $fallbackHex = '#64748b'): string
+    {
+        return IkpGradeRisiko::hexToRgba($this->resolvedGradeHex($fallbackHex), $alpha);
     }
 
     /**

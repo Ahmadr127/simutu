@@ -291,7 +291,7 @@
 
     $umurStr = sprintf('%d Tahun %d Bulan %d Hari', $ikp->umur_tahun ?? 0, $ikp->umur_bulan ?? 0, $ikp->umur_hari ?? 0);
     $gradeKey = $ikp->grade_risiko ?: 'none';
-    $gradeLabel = $ikp->gradeRisiko?->label ?? 'Belum Digraded';
+    $gradeLabel = $ikp->resolvedGradeLabel('Belum Digraded');
     $unitTerkaitList = $ikp->unitTerkait->pluck('nama')->all();
     $tempatText = trim(($ikp->tempatInsiden?->nama ?? '') . ($ikp->tempat_insiden_detail ? ' (' . $ikp->tempat_insiden_detail . ')' : '')) ?: '-';
 
@@ -468,7 +468,11 @@
                 {{ $ikp->gradeRisiko?->tindak_lanjut ?? 'Skor dihitung otomatis dari Dampak x Probabilitas.' }}
             </div>
         </div>
-        <div class="grading-right g-{{ $gradeKey }}">
+        @php
+            $pdfGradeHex = $ikp->resolvedGradeHex('#94a3b8');
+            $pdfGradeText = $ikp->resolvedGradeTextColor('#94a3b8');
+        @endphp
+        <div class="grading-right" style="background: {{ $pdfGradeHex }}; color: {{ $pdfGradeText }};">
             {{ $gradeLabel }}
             @if ($ikp->skor_risiko !== null)
                 <div style="font-size: 8.5px; font-weight: normal; margin-top: 2px;">Skor: {{ $ikp->skor_risiko }}</div>

@@ -228,6 +228,11 @@
         width: 1.05em;
         height: 1.05em;
         margin-top: 0.22em;
+        margin-left: 0;
+        float: none;
+    }
+    #ikpForm .form-check > .form-check-input {
+        float: left;
         margin-left: -1.6em;
     }
     #ikpForm .form-check-label {
@@ -554,14 +559,27 @@
                         @error('spesialisasi_kode')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
 
-                    {{-- Dampak, Probabilitas & Kalkulator Risiko --}}
+                    {{-- Dampak, Probabilitas & Pemetaan Matriks Risiko 5x5 Permenkes --}}
                     <div class="col-md-6">
-                        <label class="ikp-field-label">Dampak Insiden terhadap Pasien <span class="text-danger">*</span></label>
+                        <label class="ikp-field-label">Probabilitas / Frekuensi <span class="text-danger">*</span></label>
+                        <select name="probabilitas_kode" id="probabilitas_kode" class="form-select @error('probabilitas_kode') is-invalid @enderror" required>
+                            <option value="">-- Pilih Level Probabilitas --</option>
+                            @foreach ($probabilitasList as $p)
+                                <option value="{{ $p->kode }}" {{ old('probabilitas_kode', $ikp->probabilitas_kode) === $p->kode ? 'selected' : '' }}>
+                                    [Level {{ $p->skor }}] {{ $p->kategori }} — {{ $p->keterangan_frekuensi }}
+                                </option>
+                            @endforeach
+                        </select>
+                        @error('probabilitas_kode')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="ikp-field-label">Dampak Klinis terhadap Pasien <span class="text-danger">*</span></label>
                         <select name="dampak_kode" id="dampak_kode" class="form-select @error('dampak_kode') is-invalid @enderror" required>
-                            <option value="">-- Pilih Skala Dampak --</option>
+                            <option value="">-- Pilih Level Dampak --</option>
                             @foreach ($dampakList as $d)
                                 <option value="{{ $d->kode }}" {{ old('dampak_kode', $ikp->dampak_kode) === $d->kode ? 'selected' : '' }}>
-                                    [Skor {{ $d->skor }}] {{ $d->kategori }} — {{ Str::limit($d->definisi, 65) }}
+                                    [Level {{ $d->skor }}] {{ $d->kategori }} — {{ Str::limit($d->definisi, 65) }}
                                 </option>
                             @endforeach
                         </select>
@@ -569,45 +587,40 @@
                         @error('dampak_kode')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
 
-                    <div class="col-md-6">
-                        <label class="ikp-field-label">Probabilitas <span class="text-danger">*</span></label>
-                        <select name="probabilitas_kode" id="probabilitas_kode" class="form-select @error('probabilitas_kode') is-invalid @enderror" required>
-                            <option value="">-- Pilih Skala Probabilitas --</option>
-                            @foreach ($probabilitasList as $p)
-                                <option value="{{ $p->kode }}" {{ old('probabilitas_kode', $ikp->probabilitas_kode) === $p->kode ? 'selected' : '' }}>
-                                    [Skor {{ $p->skor }}] {{ $p->kategori }}
-                                </option>
-                            @endforeach
-                        </select>
-                        @error('probabilitas_kode')<div class="invalid-feedback">{{ $message }}</div>@enderror
-                    </div>
-
                     <div class="col-12">
-                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-1">
-                            <label class="ikp-field-label mb-0">Pita Risiko &amp; Skor (Otomatis)</label>
-                            @if ($mode === 'edit' && $isTimMutu)
-                                <span class="badge" style="background: #e6f4f3; color: #007774; border: 1px solid #99d6d2; font-size: 0.72rem;">
-                                    <i class="bi bi-arrow-repeat me-1"></i> Re-grading Tim Mutu aktif (ubah Dampak / Probabilitas di atas untuk hitung ulang)
-                                </span>
-                            @endif
-                        </div>
+                        <label class="ikp-field-label">Risk Grading Matrix 5&times;5 Permenkes (Otomatis)</label>
                         <div id="ikpRiskPanel" class="ikp-risk-panel">
                             <div class="row g-2 align-items-center">
                                 <div class="col-md-3">
-                                    <label class="small text-muted d-block mb-1">Skor (Dampak &times; Probabilitas)</label>
+                                    <label class="small text-muted d-block mb-1">Skor Risiko</label>
                                     <input type="text" id="riskScoreReadonly" class="form-control form-control-sm fw-bold bg-white"
                                            value="{{ $ikp->skor_risiko ?? '-' }}" readonly>
                                 </div>
                                 <div class="col-md-3">
-                                    <label class="small text-muted d-block mb-1">Pita Risiko</label>
-                                    <div id="riskGradeBadgeWrap">
-                                        <span class="ikp-risk-badge bg-secondary text-white">Pilih Dampak & Probabilitas</span>
-                                    </div>
+                                    <label class="small text-muted d-block mb-1" for="grade_risiko_select">Pita Risiko</label>
+                                    <select name="grade_risiko" id="grade_risiko_select"
+                                            class="form-select form-select-sm fw-bold @error('grade_risiko') is-invalid @enderror"
+                                            style="transition: background-color 0.15s ease, color 0.15s ease;">
+                                        <option value="" style="background: #ffffff; color: #0f172a;">-- Pilih Pita Risiko --</option>
+                                        @foreach ($gradeList as $gOpt)
+                                            <option value="{{ $gOpt->grade }}"
+                                                    style="background: #ffffff; color: #0f172a;"
+                                                    {{ old('grade_risiko', $ikp->grade_risiko) === $gOpt->grade ? 'selected' : '' }}>
+                                                {{ $gOpt->label }}
+                                            </option>
+                                        @endforeach
+                                        @if ($ikp->grade_risiko && !$gradeList->contains('grade', $ikp->grade_risiko) && isset($gradesByKey[$ikp->grade_risiko]))
+                                            <option value="{{ $ikp->grade_risiko }}" style="background: #ffffff; color: #0f172a;" selected>
+                                                {{ $gradesByKey[$ikp->grade_risiko]->label }} (Nonaktif)
+                                            </option>
+                                        @endif
+                                    </select>
+                                    @error('grade_risiko')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
                                 </div>
                                 <div class="col-md-6">
                                     <label class="small text-muted d-block mb-1">Rekomendasi Tindak Lanjut</label>
                                     <div id="riskTindakLanjutText" class="small text-dark">
-                                        Skor dan rekomendasi tindak lanjut akan muncul otomatis setelah Dampak dan Probabilitas dipilih.
+                                        Skor, pita risiko, dan rekomendasi tindak lanjut akan muncul otomatis setelah Probabilitas dan Dampak dipilih.
                                     </div>
                                 </div>
                             </div>

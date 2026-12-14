@@ -7,36 +7,6 @@
 {{-- Bagian Konten Utama --}}
 @section('content')
     <div class="page-content">
-        @if (in_array($roleId, [1, 2]))
-            <style>
-                .dash-back-link {
-                    display: inline-flex;
-                    align-items: center;
-                    gap: 6px;
-                    padding: 6px 14px;
-                    background-color: #ffffff;
-                    border: 1px solid #e2e8f0;
-                    border-radius: 8px;
-                    color: #334155;
-                    font-size: 0.82rem;
-                    font-weight: 600;
-                    text-decoration: none;
-                    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-                    transition: all 0.18s ease;
-                }
-                .dash-back-link:hover {
-                    border-color: #007774;
-                    color: #007774;
-                    background-color: #f0fdfa;
-                }
-            </style>
-            <div class="mb-3">
-                <a href="{{ route('dashboard') }}" class="dash-back-link">
-                    <i class="bi bi-arrow-left"></i>
-                    <span>Kembali ke Ringkasan 4 Pilar</span>
-                </a>
-            </div>
-        @endif
         <section class="row">
             <div class="col-12 col-lg-12">
                 {{-- ===== CHART UNIFIED ===== --}}

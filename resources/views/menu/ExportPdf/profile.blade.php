@@ -232,6 +232,12 @@
                 </span>
             </td>
         </tr>
+        @if (!empty($data->nama_spk_mou))
+        <tr>
+            <td class="label">Nama SPK / MoU / Mitra</td>
+            <td class="value"><strong>{{ $data->nama_spk_mou }}</strong></td>
+        </tr>
+        @endif
         <tr>
             <td class="label">Dimensi Mutu</td>
             <td class="value">{{ $data->nama_dimensi_mutu }}</td>

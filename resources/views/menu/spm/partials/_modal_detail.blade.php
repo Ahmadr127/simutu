@@ -65,14 +65,16 @@
 
             <div class="modal-footer border-0">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Tutup</button>
-                @if($isAdminMutu || (isset($isValidatorPage) && $isValidatorPage))
-                     <button type="button" class="btn btn-warning" onclick="openEditModal()">
-                        <i class="bi bi-pencil"></i> Edit
-                    </button>
-                @elseif(isset($isAnalisPage) && $isAnalisPage)
-                     <button type="button" class="btn btn-warning" onclick="openEditModal()">
-                        <i class="bi bi-pencil"></i> Edit
-                    </button>
+                @if(empty($isPeriodeLocked))
+                    @if($isAdminMutu || (isset($isValidatorPage) && $isValidatorPage))
+                         <button type="button" class="btn btn-warning" onclick="openEditModal()">
+                            <i class="bi bi-pencil"></i> Edit
+                        </button>
+                    @elseif(isset($isAnalisPage) && $isAnalisPage)
+                         <button type="button" class="btn btn-warning" onclick="openEditModal()">
+                            <i class="bi bi-pencil"></i> Edit
+                        </button>
+                    @endif
                 @endif
             </div>
         </div>

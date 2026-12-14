@@ -105,6 +105,14 @@
 @endphp
 
 <section class="section">
+    @if (!empty($lockBanner) && !empty($isPeriodeLocked))
+        <div class="alert d-flex align-items-center gap-2 mb-3 py-2 px-3 border-0 shadow-sm"
+             style="border-radius: 10px; background: #fef2f2; color: #991b1b; border-left: 4px solid #dc2626 !important;">
+            <i class="bi bi-lock-fill fs-5 flex-shrink-0"></i>
+            <span class="small fw-semibold">{{ $lockBanner }}</span>
+        </div>
+    @endif
+
     {{-- Ringkasan Grade Risiko --}}
     <div class="row g-3 mb-4">
         <div class="col-6 col-md-4 col-lg">
@@ -116,50 +124,25 @@
                 <i class="bi bi-clipboard2-pulse fs-3" style="color: #007774;"></i>
             </div>
         </div>
-        <div class="col-6 col-md-4 col-lg">
-            <div class="ikp-summary-card"
-                 title="{{ $gradeTooltips['biru'] ?? 'Grade Biru (Skor 1-3): Risiko rendah' }}">
-                <div>
-                    <div class="ikp-summary-label">Grade Biru</div>
-                    <div class="ikp-summary-value" style="color: #1d4ed8;">{{ $ringkasanGrade['biru'] }}</div>
+        @foreach ($gradeList as $g)
+            @php
+                $gHex = $g->hexColor('#64748b');
+                $gText = $g->contrastTextColor();
+                $gCount = (int) ($ringkasanGrade[$g->grade] ?? 0);
+                $gTooltip = "Pita Risiko {$g->label}" . ($g->tindak_lanjut ? ': ' . $g->tindak_lanjut : '');
+            @endphp
+            <div class="col-6 col-md-4 col-lg">
+                <div class="ikp-summary-card" title="{{ $gTooltip }}">
+                    <div>
+                        <div class="ikp-summary-label">{{ $g->label }}</div>
+                        <div class="ikp-summary-value" style="color: {{ $gHex }};">{{ $gCount }}</div>
+                    </div>
+                    <span class="grade-pill"
+                          style="background-color: {{ $gHex }}; color: {{ $gText }};"
+                          title="{{ $gTooltip }}">{{ $g->shortCode() }}</span>
                 </div>
-                <span class="grade-pill grade-biru"
-                      title="{{ $gradeTooltips['biru'] ?? 'Grade Biru (Skor 1-3): Risiko rendah' }}">1-3</span>
             </div>
-        </div>
-        <div class="col-6 col-md-4 col-lg">
-            <div class="ikp-summary-card"
-                 title="{{ $gradeTooltips['hijau'] ?? 'Grade Hijau (Skor 4-7): Risiko moderat' }}">
-                <div>
-                    <div class="ikp-summary-label">Grade Hijau</div>
-                    <div class="ikp-summary-value" style="color: #15803d;">{{ $ringkasanGrade['hijau'] }}</div>
-                </div>
-                <span class="grade-pill grade-hijau"
-                      title="{{ $gradeTooltips['hijau'] ?? 'Grade Hijau (Skor 4-7): Risiko moderat' }}">4-7</span>
-            </div>
-        </div>
-        <div class="col-6 col-md-6 col-lg">
-            <div class="ikp-summary-card"
-                 title="{{ $gradeTooltips['kuning'] ?? 'Grade Kuning (Skor 8-14): Risiko tinggi' }}">
-                <div>
-                    <div class="ikp-summary-label">Grade Kuning</div>
-                    <div class="ikp-summary-value" style="color: #a16207;">{{ $ringkasanGrade['kuning'] }}</div>
-                </div>
-                <span class="grade-pill grade-kuning"
-                      title="{{ $gradeTooltips['kuning'] ?? 'Grade Kuning (Skor 8-14): Risiko tinggi' }}">8-14</span>
-            </div>
-        </div>
-        <div class="col-6 col-md-6 col-lg">
-            <div class="ikp-summary-card"
-                 title="{{ $gradeTooltips['merah'] ?? 'Grade Merah (Skor 15-25): Risiko ekstrem' }}">
-                <div>
-                    <div class="ikp-summary-label">Grade Merah</div>
-                    <div class="ikp-summary-value" style="color: #b91c1c;">{{ $ringkasanGrade['merah'] }}</div>
-                </div>
-                <span class="grade-pill grade-merah"
-                      title="{{ $gradeTooltips['merah'] ?? 'Grade Merah (Skor 15-25): Risiko ekstrem' }}">15-25</span>
-            </div>
-        </div>
+        @endforeach
     </div>
 
     {{-- Filter & Pencarian --}}
@@ -176,9 +159,9 @@
                 <div class="col-6 col-md-3 col-lg-2">
                     <label class="form-label small fw-semibold text-secondary mb-1">Tahun</label>
                     <select name="tahun" class="form-select form-select-sm" onchange="this.form.submit()">
-                        <option value="">Semua Tahun</option>
+                        <option value="all" {{ ($selectedTahun ?? null) === null ? 'selected' : '' }}>Semua Tahun</option>
                         @foreach ($tahunList as $th)
-                            <option value="{{ $th }}" {{ (string) request('tahun') === (string) $th ? 'selected' : '' }}>
+                            <option value="{{ $th }}" {{ (string) ($selectedTahun ?? '') === (string) $th ? 'selected' : '' }}>
                                 {{ $th }}
                             </option>
                         @endforeach
@@ -440,13 +423,14 @@
                                 </td>
                                 <td class="text-center">
                                     @php
-                                        $gradeRange = $item->gradeRisiko
-                                            ? "Skor {$item->skor_risiko} (Rentang {$item->gradeRisiko->skor_min}-{$item->gradeRisiko->skor_max})"
-                                            : ($item->skor_risiko !== null ? "Skor {$item->skor_risiko}" : 'Belum dihitung');
+                                        $gradeModel = $item->gradeRisiko ?? ($gradesByKey[$gradeKey] ?? null);
+                                        $snapLabel = $item->resolvedGradeLabel('Belum Digraded');
+                                        $gradeHex = $item->resolvedGradeHex('#cbd5e1');
                                     @endphp
-                                    <span class="grade-swatch grade-swatch-{{ $gradeKey }}"
-                                          title="Grade {{ $gradeLabel }} — {{ $gradeRange }}{{ $item->gradeRisiko?->tindak_lanjut ? ' | ' . $item->gradeRisiko->tindak_lanjut : '' }}"
-                                          aria-label="Grade {{ $gradeLabel }}"></span>
+                                    <span class="grade-swatch"
+                                          style="background-color: {{ $gradeHex }};"
+                                          title="Pita Risiko {{ $snapLabel }}{{ $gradeModel?->tindak_lanjut ? ' — ' . $gradeModel->tindak_lanjut : '' }}"
+                                          aria-label="Pita Risiko {{ $snapLabel }}"></span>
                                 </td>
                                 <td class="text-center">
                                     <span class="status-pill status-{{ $statusKey }}">

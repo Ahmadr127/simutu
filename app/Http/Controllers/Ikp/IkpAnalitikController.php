@@ -7,6 +7,7 @@ use App\Models\Ikp\IkpOpsi;
 use App\Models\tbl_unit;
 use App\Services\Ikp\IkpAksesService;
 use App\Services\Ikp\IkpAnalitikService;
+use App\Services\PeriodeLockService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -30,10 +31,8 @@ class IkpAnalitikController extends Controller
             ->orderByDesc('tahun')
             ->pluck('tahun')
             ->toArray();
-        $tahunBerjalan = (int) now()->year;
-        if (!in_array($tahunBerjalan, $tahunList, true)) {
-            array_unshift($tahunList, $tahunBerjalan);
-        }
+        $tahunBerjalan = PeriodeLockService::getActiveYear();
+        $tahunList = array_values(array_unique(array_merge($tahunList, PeriodeLockService::getPeriodeYears())));
         rsort($tahunList);
 
         $tahun = $request->has('tahun')

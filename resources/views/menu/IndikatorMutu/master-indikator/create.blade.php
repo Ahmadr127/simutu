@@ -149,6 +149,25 @@
 
                             </div>
 
+                            {{-- ================= NAMA SPK / MOU / MITRA ================= --}}
+                            <div class="row mb-3 align-items-start">
+                                <div class="col-md-4 pt-1">
+                                    <label>Nama SPK / MoU / Mitra Vendor</label>
+                                </div>
+                                <div class="col-md-8">
+                                    <input type="text" name="nama_spk_mou" maxlength="255"
+                                        class="form-control @error('nama_spk_mou') is-invalid @enderror"
+                                        value="{{ old('nama_spk_mou') }}"
+                                        placeholder="Opsional — contoh: SPK Lab Rujukan PT Prodia / MoU Laundry PT Mitra Sejahtera">
+                                    <small class="text-muted d-block mt-1">
+                                        Isi judul SPK/MoU atau nama mitra jika termasuk kategori Mutu Kontrak Klinis / Mutu Kontrak Manajemen.
+                                    </small>
+                                    @error('nama_spk_mou')
+                                        <small class="text-danger d-block mt-1">{{ $message }}</small>
+                                    @enderror
+                                </div>
+                            </div>
+
                             {{-- ================= KETERANGAN ================= --}}
 <div class="row mb-3 align-items-start">
     <div class="col-md-4">

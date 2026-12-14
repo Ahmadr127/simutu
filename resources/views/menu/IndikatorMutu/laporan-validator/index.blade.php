@@ -15,6 +15,14 @@
 
 @section('content')
     <section class="section">
+        @if (!empty($isPeriodeLocked) && !empty($lockBanner))
+            <div class="alert d-flex align-items-center gap-2 mb-3 py-2 px-3 border-0 shadow-sm"
+                 style="border-radius: 10px; background: #fef2f2; color: #991b1b; border-left: 4px solid #dc2626 !important;">
+                <i class="bi bi-lock-fill fs-5 flex-shrink-0"></i>
+                <span class="small fw-semibold">{{ $lockBanner }}</span>
+            </div>
+        @endif
+
         {{-- Filter & Legend Section --}}
         <div class="table-filter-section mb-4">
             <div class="row align-items-end">
@@ -68,26 +76,35 @@
                             </select>
                         </div>
 
-                        @if($availableMonths->count() > 1)
+                        <div class="col-md-2">
+                            <label class="filter-label">Tahun</label>
+                            <select name="tahun" class="form-select" onchange="document.getElementById('filterForm').submit()">
+                                @foreach (($tahunList ?? $tahunAktif) as $t)
+                                    <option value="{{ $t }}" {{ (int) $tahun === (int) $t ? 'selected' : '' }}>
+                                        {{ $t }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+
                         <div class="col-md-3">
                             <label class="filter-label">Bulan</label>
                             <select name="bulan" class="form-select"
                                 onchange="document.getElementById('filterForm').submit()">
                                 @forelse ($availableMonths as $m)
                                     <option value="{{ $m->bulan }}"
-                                        {{ (int) request('bulan', $bulan) == $m->bulan && (int) request('tahun', $tahun) == $m->tahun ? 'selected' : '' }}>
+                                        {{ (int) $bulan == (int) $m->bulan ? 'selected' : '' }}>
                                         {{ $m->nama }}
                                     </option>
                                 @empty
-                                    <option value="">-- Tidak ada data --</option>
+                                    @for ($b = 1; $b <= 12; $b++)
+                                        <option value="{{ $b }}" {{ (int) $bulan === $b ? 'selected' : '' }}>
+                                            {{ Carbon::create()->month($b)->translatedFormat('F') }}
+                                        </option>
+                                    @endfor
                                 @endforelse
                             </select>
-                            <input type="hidden" name="tahun" id="tahun_hidden" value="{{ request('tahun', $tahun) }}">
                         </div>
-                        @else
-                            <input type="hidden" name="bulan" value="{{ $bulan }}">
-                            <input type="hidden" name="tahun" value="{{ $tahun }}">
-                        @endif
                     </form>
                 </div>
 
@@ -176,7 +193,23 @@
                                                     </a>
                                                 </td>
                                                 <td class="{{ $colColor }} fw-semibold">
-                                                    {{ $indikator->nama_indikator }}
+                                                    <div class="d-flex flex-wrap align-items-center gap-1">
+                                                        <span>{{ $indikator->nama_indikator }}</span>
+                                                        @if (str_contains($jenisDb, 'mutu kontrak klinis'))
+                                                            <span class="badge" style="background: #dbeafe; color: #1d4ed8; border: 1px solid #93c5fd; font-size: 0.68rem;">
+                                                                Kontrak Klinis
+                                                            </span>
+                                                        @elseif (str_contains($jenisDb, 'mutu kontrak manajemen'))
+                                                            <span class="badge" style="background: #f3e8ff; color: #6b21a8; border: 1px solid #d8b4fe; font-size: 0.68rem;">
+                                                                Kontrak Manajemen
+                                                            </span>
+                                                        @endif
+                                                    </div>
+                                                    @if (!empty($indikator->nama_spk_mou))
+                                                        <div class="fw-normal mt-1" style="font-size: 0.76rem; color: #334155;">
+                                                            <i class="bi bi-file-earmark-text me-1 text-primary"></i>SPK/MoU: <strong>{{ $indikator->nama_spk_mou }}</strong>
+                                                        </div>
+                                                    @endif
                                                 </td>
                                                 @if ($isAdminMutu)
                                                     <td class="text-center">{{ $indikator->nama_unit }}</td>
@@ -312,9 +345,15 @@
 
                         <div class="modal-footer border-0">
                             <button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button>
-                            <button type="submit" class="btn btn-success">
-                                <i class="bi bi-check-circle"></i> Simpan
-                            </button>
+                            @if (empty($isPeriodeLocked))
+                                <button type="submit" class="btn btn-success">
+                                    <i class="bi bi-check-circle"></i> Simpan
+                                </button>
+                            @else
+                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1">
+                                    <i class="bi bi-lock-fill me-1"></i>Terkunci (Baca Saja)
+                                </span>
+                            @endif
                         </div>
                     </form>
                 </div>
@@ -360,9 +399,15 @@
 
                         <div class="modal-footer border-0">
                             <button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button>
-                            <button type="submit" class="btn btn-warning">
-                                <i class="bi bi-save"></i> Simpan Perubahan
-                            </button>
+                            @if (empty($isPeriodeLocked))
+                                <button type="submit" class="btn btn-warning">
+                                    <i class="bi bi-save"></i> Simpan Perubahan
+                                </button>
+                            @else
+                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1">
+                                    <i class="bi bi-lock-fill me-1"></i>Terkunci (Baca Saja)
+                                </span>
+                            @endif
                         </div>
                     </form>
                 </div>

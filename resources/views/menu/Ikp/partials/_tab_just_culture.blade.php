@@ -28,9 +28,21 @@
 
     $savedPengesahan = is_array($savedJc['pengesahan'] ?? null) ? $savedJc['pengesahan'] : [];
     $pengesahanDefs = [
-        'ketua_1' => ['slot' => 'Penandatangan 1', 'placeholder_jabatan' => 'Jabatan / Unit penandatangan...'],
-        'ketua_2' => ['slot' => 'Penandatangan 2', 'placeholder_jabatan' => 'Jabatan / Unit penandatangan...'],
-        'kepala_unit' => ['slot' => 'Penandatangan 3', 'placeholder_jabatan' => 'Jabatan / Unit penandatangan...'],
+        'mengetahui_2' => [
+            'slot' => 'Mengetahui 2',
+            'legacy_key' => 'ketua_2',
+            'placeholder_jabatan' => 'Jabatan / Unit...',
+        ],
+        'mengetahui_1' => [
+            'slot' => 'Mengetahui 1',
+            'legacy_key' => 'ketua_1',
+            'placeholder_jabatan' => 'Jabatan / Unit...',
+        ],
+        'dibuat_oleh' => [
+            'slot' => 'Dibuat oleh',
+            'legacy_key' => 'kepala_unit',
+            'placeholder_jabatan' => 'Jabatan / Unit...',
+        ],
     ];
 
     $jcEvalInitial = \App\Http\Controllers\Ikp\IkpController::evaluateJustCultureDecisionTree(is_array($jcKunci) ? $jcKunci : []);
@@ -44,9 +56,6 @@
         <div>
             <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
                 <h5 class="fw-bold text-dark mb-0">Formulir Evaluasi Just Culture — Rumah Sakit Azra</h5>
-                <span class="badge px-2 py-1 fw-semibold" style="background: #fef3c7; color: #92400e; border: 1px solid #fde68a; font-size: 0.72rem;">
-                    <i class="bi bi-lock-fill me-1"></i> Internal Tim Mutu
-                </span>
             </div>
             <p class="text-muted small mb-0">
                 Evaluasi perilaku berbasis <em>Decision Tree</em> (bukan <em>scoring system</em>) mengacu pada Algoritme Just Culture RS Azra. Tidak terlihat oleh akun Unit.
@@ -285,6 +294,7 @@
                             <input class="form-check-input mt-1 flex-shrink-0 jc-kat-radio" type="radio"
                                    name="just_culture_kategori"
                                    id="{{ $katId }}" value="{{ $katKey }}"
+                                   style="margin-left: 0; float: none;"
                                    {{ $isChecked ? 'checked' : '' }}>
                             <div>
                                 <div class="fw-bold" style="font-size: 0.86rem; color: {{ $kat['badge_color'] }};">
@@ -348,22 +358,23 @@
         <div class="row g-3">
             @foreach ($pengesahanDefs as $pKey => $pMeta)
                 @php
-                    $pRow = $savedPengesahan[$pKey] ?? [];
+                    $legacyKey = $pMeta['legacy_key'] ?? null;
+                    $pRow = $savedPengesahan[$pKey] ?? ($legacyKey ? ($savedPengesahan[$legacyKey] ?? []) : []);
                     $valJab = old("just_culture_data.pengesahan.{$pKey}.jabatan", $pRow['jabatan'] ?? '');
                     $valNama = old("just_culture_data.pengesahan.{$pKey}.nama", $pRow['nama'] ?? '');
                     $valTgl = old("just_culture_data.pengesahan.{$pKey}.tanggal", $pRow['tanggal'] ?? '');
                 @endphp
                 <div class="col-md-4">
                     <div class="p-3 rounded border h-100" style="background: #fafbfc; border-color: #e2e8f0 !important;">
-                        <div class="fw-bold small text-secondary mb-2">{{ $pMeta['slot'] }}</div>
+                        <div class="fw-bold text-dark mb-2 pb-1 border-bottom" style="font-size: 0.86rem; color: #25396f !important;">{{ $pMeta['slot'] }}</div>
                         <div class="mb-2">
-                            <label class="form-label small text-muted mb-1">Nama Penandatangan</label>
+                            <label class="form-label small text-muted mb-1">Nama</label>
                             <input type="text" name="just_culture_data[pengesahan][{{ $pKey }}][nama]"
                                    class="form-control form-control-sm" value="{{ $valNama }}"
                                    placeholder="Nama lengkap &amp; gelar">
                         </div>
                         <div class="mb-2">
-                            <label class="form-label small text-muted mb-1">Jabatan / Unit</label>
+                            <label class="form-label small text-muted mb-1">Jabatan</label>
                             <input type="text" name="just_culture_data[pengesahan][{{ $pKey }}][jabatan]"
                                    class="form-control form-control-sm" value="{{ $valJab }}"
                                    placeholder="{{ $pMeta['placeholder_jabatan'] }}">

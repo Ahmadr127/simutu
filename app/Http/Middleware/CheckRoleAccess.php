@@ -2,11 +2,9 @@
 
 namespace App\Http\Middleware;
 
-use App\Models\tbl_hak_akses;
 use Auth;
 use Closure;
 use Illuminate\Http\Request;
-use Symfony\Component\HttpFoundation\Response;
 
 class CheckRoleAccess
 {
@@ -28,7 +26,7 @@ class CheckRoleAccess
         }
 
         // super admin bebas akses
-        if ($user->role_id == 1) {
+        if ((int) $user->role_id === 1) {
             return $next($request);
         }
 
@@ -37,12 +35,8 @@ class CheckRoleAccess
             return $next($request);
         }
 
-        // cek di tbl_hak_akses
-        $hasAccess = tbl_hak_akses::where('role_id', $user->role_id)
-            ->where('menu_key', $menuKey)
-            ->exists();
-
-        if (!$hasAccess) {
+        // cek hak akses via cache User::hasPermission() (tanpa query SQL berulang)
+        if (!$user->hasPermission($menuKey)) {
             return redirect()->route('unauthorized');
         }
 

@@ -186,6 +186,9 @@
                     <strong>Kategori:</strong> {{ $indicator->kategori_indikator }} &nbsp; | &nbsp;
                     <strong>Standar:</strong> {{ $indicator->arah_target === 'lebih_kecil' ? '≤' : '≥' }}
                     {{ round($indicator->target_indikator) }}%
+                    @if (!empty($indicator->nama_spk_mou))
+                        <br><strong>SPK / MoU / Mitra:</strong> {{ $indicator->nama_spk_mou }}
+                    @endif
                 </div>
             </div>
 

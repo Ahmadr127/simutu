@@ -84,7 +84,7 @@
                 Jenis Sasaran Keselamatan Pasien (SKP)
             </label>
             <select name="skp_kode" id="skp_kode" class="form-select @error('skp_kode') is-invalid @enderror">
-                <option value="">-- Belum Ditentukan (Fallback Mapping Otomatis) --</option>
+                <option value="">-- Belum Ditentukan --</option>
                 @foreach ($skpOptions as $num => $namaSkp)
                     @php $optVal = "SKP {$num}"; @endphp
                     <option value="{{ $optVal }}" {{ $skpVal === $optVal ? 'selected' : '' }}>
@@ -103,11 +103,11 @@
 
         <div class="col-12">
             <label class="ikp-field-label" for="rekomendasi_mutu">
-                Rekomendasi Perbaikan (Tim Mutu)
+                Rekomendasi Perbaikan
             </label>
             <textarea name="rekomendasi_mutu" id="rekomendasi_mutu" rows="4"
                       class="form-control @error('rekomendasi_mutu') is-invalid @enderror"
-                      placeholder="Tuliskan rekomendasi perbaikan sistem, SOP, pelatihan, atau langkah korektif dari Tim Mutu...">{{ $rekVal }}</textarea>
+                      placeholder="Tuliskan rekomendasi perbaikan sistem, SOP, pelatihan, atau langkah korektif...">{{ $rekVal }}</textarea>
             @error('rekomendasi_mutu')<div class="invalid-feedback">{{ $message }}</div>@enderror
         </div>
 
@@ -125,7 +125,7 @@
     @if ($standaloneForm)
             <div class="d-flex justify-content-end mt-4 pt-3 border-top">
                 <button type="submit" class="btn btn-primary fw-semibold px-4">
-                    <i class="bi bi-save me-1"></i> Simpan Rekomendasi &amp; SKP
+                    <i class="bi bi-save me-1"></i> Simpan Rekomendasi
                 </button>
             </div>
         </form>

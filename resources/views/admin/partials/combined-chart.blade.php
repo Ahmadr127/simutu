@@ -16,7 +16,6 @@
                 <div class="d-flex align-items-center">
                     <i class="bi bi-bar-chart-line-fill me-2 text-primary"></i>
                     <h4 class="mb-0 fw-bold" id="multiChartTitle" style="line-height:1;">Indikator Nasional Mutu (INM) — Tahun {{ $tahunAktif }}</h4>
-                    <span class="badge bg-primary text-white ms-3 rounded-pill px-3 py-1 fw-semibold shadow-sm" style="font-size: 0.85rem;" id="totalIndikatorBadge">Total: 0 Indikator</span>
                 </div>
             </div>
 

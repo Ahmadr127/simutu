@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\tbl_hak_akses;
 use App\Models\tbl_role;
+use App\Models\User;
 use DB;
 use Illuminate\Http\Request;
 
@@ -59,6 +60,8 @@ class HakAksesController extends Controller
                 'menu_key' => $key
             ]);
         }
+
+        User::clearRolePermissionsCache((int) $roleId);
 
         return redirect()->back()->with('success', 'Hak akses berhasil diperbarui!');
     }

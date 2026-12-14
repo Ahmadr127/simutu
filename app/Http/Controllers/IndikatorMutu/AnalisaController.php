@@ -8,6 +8,7 @@ use Auth;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
 use App\Services\IndikatorMutuService;
+use App\Services\PeriodeLockService;
 
 class AnalisaController extends Controller
 {
@@ -27,10 +28,9 @@ class AnalisaController extends Controller
         $periodeMulai = Carbon::parse($periode->tanggal_mulai);
         $periodeSelesai = Carbon::parse($periode->tanggal_selesai);
 
-        $tahunAktif = range(
-            $periodeMulai->year,
-            $periodeSelesai->year
-        );
+        $tahunAktif = PeriodeLockService::getPeriodeYears();
+        $defaultActiveYear = PeriodeLockService::getActiveYear();
+
         // Reset filters if coming from a different page
         $prevPath = parse_url(url()->previous(), PHP_URL_PATH);
         $currPath = $request->getPathInfo();
@@ -40,15 +40,24 @@ class AnalisaController extends Controller
 
         $filters = session('simmutu_filters', []);
 
-        if (!$request->has('bulan')) {
-            $bulan = $filters['bulan'] ?? $periodeMulai->month;
-            $tahun = $filters['tahun'] ?? $periodeMulai->year;
+        if ($request->filled('tahun')) {
+            $tahun = (int) $request->tahun;
+        } elseif (!empty($filters['tahun'])) {
+            $tahun = (int) $filters['tahun'];
         } else {
-            $bulan = (int)$request->bulan;
-            $tahun = (int)$request->tahun;
+            $tahun = $defaultActiveYear;
         }
 
-        $isAdminMutu = $user->isKomiteMutu() || in_array($roleId, [1, 2]);
+        if (!$request->has('bulan')) {
+            $bulan = (int) ($filters['bulan'] ?? now()->month);
+        } else {
+            $bulan = max(1, min(12, (int) $request->bulan));
+        }
+
+        $isPeriodeLocked = PeriodeLockService::isMonthClosed($tahun, $bulan, $user);
+        $lockBanner = PeriodeLockService::lockBannerMessage($tahun, $bulan);
+
+        $isAdminMutu = $user->isKomiteMutu() || $user->isTimMutuOrAdmin();
         $unitIdFilter = $request->unit_id ?? ($filters['unit_id'] ?? null);
         if ($isAdminMutu) {
             if ($request->has('unit_id')) {
@@ -80,7 +89,8 @@ class AnalisaController extends Controller
         $indikators = $this->indikatorService->getIndikator(
             $user,
             $kategori,
-            $unitIdFilter ? (int) $unitIdFilter : null
+            $unitIdFilter ? (int) $unitIdFilter : null,
+            $tahun
         );
         $indikatorIds = $indikators->pluck('id')->toArray();
 
@@ -127,6 +137,8 @@ class AnalisaController extends Controller
             'kategoriDipilih' => $kategori,
             'units' => $units,
             'selectedUnitId' => (int)$unitIdFilter,
+            'isPeriodeLocked' => $isPeriodeLocked,
+            'lockBanner' => $lockBanner,
         ]);
     }
 
@@ -135,8 +147,10 @@ class AnalisaController extends Controller
         $user = Auth::user();
 
         // Ambil bulan & tahun dari request
-        $tahun = $request->tahun;
-        $bulan = $request->bulan;
+        $tahun = (int) $request->tahun;
+        $bulan = (int) $request->bulan;
+
+        PeriodeLockService::abortIfLocked($tahun, $bulan, $user);
 
         // Buat tanggal sesuai filter (tanggal 1 saja cukup)
         $tanggalAnalisa = Carbon::createFromDate($tahun, $bulan, 1);

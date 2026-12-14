@@ -312,6 +312,7 @@ class ExportPdfController extends Controller
             ->select(
                 'k.*',
                 'i.nama_indikator',
+                'i.nama_spk_mou',
                 'u.nama_unit',
                 'j.nama_jenis_indikator',
                 'pp.nama_periode_pengumpulan_data',
@@ -324,6 +325,7 @@ class ExportPdfController extends Controller
             ->groupBy(
                 'k.id',
                 'i.nama_indikator',
+                'i.nama_spk_mou',
                 'u.nama_unit',
                 'j.nama_jenis_indikator',
                 'pp.nama_periode_pengumpulan_data',
@@ -352,6 +354,25 @@ class ExportPdfController extends Controller
         $unitName = $request->input('unit_name', '');
         $months = json_decode($request->input('months', '[]'), true) ?: [];
         $rows = json_decode($request->input('rows', '[]'), true) ?: [];
+
+        // Enrich nama_spk_mou otomatis untuk indikator yang memiliki SPK/MoU
+        if (!empty($rows)) {
+            $names = array_values(array_unique(array_filter(array_column($rows, 'nama'))));
+            if (!empty($names)) {
+                $spkMap = DB::table('tbl_indikator')
+                    ->whereIn('nama_indikator', $names)
+                    ->whereNotNull('nama_spk_mou')
+                    ->where('nama_spk_mou', '!=', '')
+                    ->pluck('nama_spk_mou', 'nama_indikator');
+
+                foreach ($rows as &$r) {
+                    if (empty($r['nama_spk_mou']) && !empty($r['nama']) && isset($spkMap[$r['nama']])) {
+                        $r['nama_spk_mou'] = $spkMap[$r['nama']];
+                    }
+                }
+                unset($r);
+            }
+        }
 
         $orientation = count($months) > 5 ? 'landscape' : 'portrait';
 

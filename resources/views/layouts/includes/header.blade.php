@@ -1,8 +1,8 @@
 @php
     $authUser = $headerUser ?? Auth::user();
     $displayNama = $authUser?->nama_lengkap ?: ($authUser?->username ?? 'Pengguna');
-    $displayUnit = $authUser?->unit?->nama_unit ?? 'Sistem';
-    $displayRole = $authUser?->role?->nama_role ?? '';
+    $displayUnit = $headerDisplayUnit ?? ($authUser?->unit?->nama_unit ?? 'Sistem');
+    $displayRole = $headerDisplayRole ?? ($authUser?->role?->nama_role ?? '');
     $initials = collect(preg_split('/\s+/', trim((string) $displayNama)))
         ->filter()
         ->take(2)
@@ -119,12 +119,6 @@
                                 </div>
                             @endforelse
                         </div>
-
-                        @if ($ikpNotifCount > 0)
-                            <div class="px-3 py-2 bg-light small text-muted" style="font-size: 0.72rem;">
-                                Notifikasi tetap aktif hingga unit mengunggah bukti di Tab 6 atau Tim Mutu menandai Selesai.
-                            </div>
-                        @endif
                     </div>
                 </div>
 

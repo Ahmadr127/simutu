@@ -81,6 +81,12 @@ class RiskProposal extends Model
 
     public function jenisRisikoDeskripsi(): ?string
     {
-        return $this->jenis_risiko ? (self::JENIS_RISIKO_DESCRIPTIONS[$this->jenis_risiko] ?? null) : null;
+        if (!$this->jenis_risiko) {
+            return null;
+        }
+
+        $dynamic = \App\Services\MasterCacheService::jenisRisikoDescriptions();
+
+        return $dynamic[$this->jenis_risiko] ?? (self::JENIS_RISIKO_DESCRIPTIONS[$this->jenis_risiko] ?? null);
     }
 }

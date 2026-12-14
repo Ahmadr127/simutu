@@ -79,37 +79,28 @@
         </div>
     @endif
 
-    {{-- Kontrol Tahapan Status Khusus Tim Mutu (Tugaskan ke Unit & Tandai Selesai) --}}
+    {{-- Kontrol Tahapan Status Khusus Tim Mutu (Penugasan Unit & Tandai Selesai) --}}
     @if ($isTimMutu)
         <div class="p-3 rounded-3 mb-4" style="background: #f8fafc; border: 1px solid #e2e8f0;">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div>
                     <div class="fw-bold small text-dark">Kontrol Alur Tindak Lanjut Tim Mutu</div>
                     <div class="text-muted" style="font-size: 0.76rem;">
-                        Setelah mengunggah UMAN/notulen rapat, klik <strong>Tugaskan ke Unit</strong> untuk mengirim notifikasi persisten, lalu klik <strong>Tandai Selesai</strong> setelah bukti unit lengkap.
+                        Setelah mengunggah UMAN/notulen rapat, isi catatan tugas &amp; tenggat lalu klik <strong>Kirim Tugas</strong> untuk menugaskan unit, kemudian klik <strong>Tandai Selesai</strong> setelah bukti unit lengkap.
                     </div>
                 </div>
-                <div class="d-flex flex-wrap align-items-center gap-2">
-                    <button type="button" class="btn btn-sm fw-semibold px-3"
-                            style="background: #6d28d9; color: #ffffff;"
-                            data-bs-toggle="collapse" data-bs-target="#collapseTugaskanUnit" aria-expanded="false">
-                        <i class="bi bi-send-check me-1"></i>
-                        {{ $statusNow === \App\Models\Ikp\Ikp::STATUS_DITUGASKAN ? 'Perbarui Penugasan Unit' : 'Tugaskan ke Unit' }}
-                    </button>
-
-                    @if ($statusNow !== \App\Models\Ikp\Ikp::STATUS_SELESAI)
-                        <form action="{{ route('ikp.selesai', $ikp) }}" method="POST" class="d-inline"
-                              onsubmit="return confirm('Tandai laporan IKP ini sebagai Selesai? Seluruh notifikasi penugasan aktif pada laporan ini akan diselesaikan.');">
-                            @csrf
-                            <button type="submit" class="btn btn-sm btn-success fw-semibold px-3">
-                                <i class="bi bi-check-circle me-1"></i> Tandai Selesai
-                            </button>
-                        </form>
-                    @endif
-                </div>
+                @if ($statusNow !== \App\Models\Ikp\Ikp::STATUS_SELESAI)
+                    <form action="{{ route('ikp.selesai', $ikp) }}" method="POST" class="d-inline"
+                          onsubmit="return confirm('Tandai laporan IKP ini sebagai Selesai? Seluruh notifikasi penugasan aktif pada laporan ini akan diselesaikan.');">
+                        @csrf
+                        <button type="submit" class="btn btn-sm btn-success fw-semibold px-3">
+                            <i class="bi bi-check-circle me-1"></i> Tandai Selesai
+                        </button>
+                    </form>
+                @endif
             </div>
 
-            <div class="collapse mt-3 pt-3 border-top" id="collapseTugaskanUnit">
+            <div class="mt-3 pt-3 border-top">
                 <form action="{{ route('ikp.tugaskan', $ikp) }}" method="POST">
                     @csrf
                     <div class="row g-2 align-items-end">
@@ -126,7 +117,7 @@
                         </div>
                         <div class="col-md-2">
                             <button type="submit" class="btn btn-sm btn-primary w-100 fw-semibold">
-                                <i class="bi bi-bell me-1"></i> Kirim Tugas
+                                <i class="bi bi-bell me-1"></i> {{ $statusNow === \App\Models\Ikp\Ikp::STATUS_DITUGASKAN ? 'Perbarui Tugas' : 'Kirim Tugas' }}
                             </button>
                         </div>
                     </div>
@@ -146,7 +137,7 @@
             @foreach ($existingAttachments as $att)
                 @php
                     $isMutuUpload = $att->uploader_role === \App\Models\Ikp\IkpAttachment::ROLE_MUTU;
-                    $canManageAtt = $isTimMutu || ((int) $att->uploaded_by === (int) Auth::id() && $statusNow !== \App\Models\Ikp\Ikp::STATUS_SELESAI);
+                    $canManageAtt = ($isTimMutu || ((int) $att->uploaded_by === (int) Auth::id() && $statusNow !== \App\Models\Ikp\Ikp::STATUS_SELESAI)) && empty($isPeriodeLocked);
                     $uploaderName = $att->uploader ? ($att->uploader->nama_lengkap ?: $att->uploader->username) : '-';
                     $uploaderUnitName = $att->uploader?->unit?->nama_unit ?? $ikp->unit?->nama_unit ?? 'Unit';
                 @endphp
@@ -200,20 +191,20 @@
                                         data-replace-url="{{ route('ikp.attachment.replace', $att) }}"
                                         data-file-name="{{ $att->file_name }}"
                                         title="Ganti file (jika salah upload)">
-                                    <i class="bi bi-arrow-repeat"></i>
+                                    <i class="bi bi-arrow-repeat me-1"></i> Ganti File
                                 </button>
                                 <form action="{{ route('ikp.attachment.destroy', $att) }}" method="POST" class="d-inline"
                                       onsubmit="return confirm('Hapus lampiran bukti {{ addslashes($att->file_name) }} secara permanen?');">
                                     @csrf
                                     @method('DELETE')
                                     <button type="submit" class="btn btn-sm btn-outline-danger py-1 px-2" title="Hapus file">
-                                        <i class="bi bi-trash"></i>
+                                        <i class="bi bi-trash me-1"></i> Hapus
                                     </button>
                                 </form>
                             @else
                                 <button type="button" class="btn btn-sm btn-outline-danger py-1 px-2 js-ikp-toggle-del-att"
                                         data-att-id="{{ $att->id }}" title="Tandai untuk dihapus saat simpan">
-                                    <i class="bi bi-trash"></i>
+                                    <i class="bi bi-trash me-1"></i> Hapus
                                 </button>
                             @endif
                         @endif
@@ -232,6 +223,11 @@
 </div>
 
 {{-- Area Dropzone Multi-Upload Berkelanjutan --}}
+@php
+    $canUploadNewIkp = (!$standaloneForm || $isTimMutu || $statusNow !== \App\Models\Ikp\Ikp::STATUS_SELESAI) && empty($isPeriodeLocked);
+@endphp
+
+@if ($canUploadNewIkp)
 @if ($standaloneForm)
     <form action="{{ route('ikp.attachments.upload', $ikp) }}" method="POST" enctype="multipart/form-data" id="ikpStandaloneUploadForm">
         @csrf
@@ -291,7 +287,15 @@
 
 @if ($standaloneForm)
     </form>
+@endif
+@else
+    <div class="p-3 rounded border small text-muted" style="background: #f8fafc;">
+        <i class="bi bi-lock-fill me-1"></i>
+        Laporan IKP sudah berstatus <strong>Selesai</strong>. Perubahan dan penambahan dokumen bukti terkunci untuk akun Unit; hubungi Tim Mutu atau Administrator jika diperlukan revisi.
+    </div>
+@endif
 
+@if ($standaloneForm)
     {{-- Modal Ganti File Lampiran IKP --}}
     <div class="modal fade" id="modalReplaceIkpAtt" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
@@ -331,6 +335,20 @@ document.addEventListener('DOMContentLoaded', function () {
     const clientErr = document.getElementById(`ikpClientErr_${prefix}`);
     const uploadBtn = document.getElementById(`ikpBtnUpload_${prefix}`);
     const deleteContainer = document.getElementById('ikpDeleteAttachmentsInputs');
+
+    // Modal Ganti File (Standalone Show) — selalu aktif meskipun area upload baru disembunyikan
+    document.querySelectorAll('.js-ikp-replace-att').forEach(btn => {
+        btn.addEventListener('click', function () {
+            const form = document.getElementById('formReplaceIkpAtt');
+            const nameEl = document.getElementById('replaceIkpOldName');
+            if (!form) return;
+            form.action = this.dataset.replaceUrl || '';
+            if (nameEl) nameEl.textContent = this.dataset.fileName || '-';
+            const inp = form.querySelector('input[type="file"]');
+            if (inp) inp.value = '';
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('modalReplaceIkpAtt')).show();
+        });
+    });
 
     if (!dropzone || !fileInput) return;
 
@@ -449,18 +467,6 @@ document.addEventListener('DOMContentLoaded', function () {
             syncInputFiles();
         });
     }
-
-    // Modal Ganti File (Standalone Show)
-    document.querySelectorAll('.js-ikp-replace-att').forEach(btn => {
-        btn.addEventListener('click', function () {
-            const form = document.getElementById('formReplaceIkpAtt');
-            const nameEl = document.getElementById('replaceIkpOldName');
-            if (!form) return;
-            form.action = this.dataset.replaceUrl || '';
-            if (nameEl) nameEl.textContent = this.dataset.fileName || '-';
-            bootstrap.Modal.getOrCreateInstance(document.getElementById('modalReplaceIkpAtt')).show();
-        });
-    });
 
     // Mode edit: toggle tanda hapus pada lampiran lama
     if (deleteContainer) {

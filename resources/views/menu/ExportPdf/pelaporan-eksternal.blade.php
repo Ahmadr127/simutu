@@ -4,7 +4,8 @@
     <meta charset="UTF-8">
     <title>Laporan Matriks Pelaporan Eksternal Tahun {{ $tahun }}</title>
     <style>
-        @page { margin: 14mm 11mm 15mm 11mm; }
+        @page { margin: 12mm 9mm 14mm 9mm; }
+        * { box-sizing: border-box; }
         body {
             font-family: 'DejaVu Sans', Arial, sans-serif;
             font-size: 8.2pt;
@@ -42,27 +43,31 @@
         .meta-lbl { color: #64748b; font-weight: bold; font-size: 7pt; text-transform: uppercase; display: block; }
         .meta-val { color: #0f172a; font-weight: bold; }
 
-        .data-table { width: 100%; border-collapse: collapse; }
+        .data-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
         .data-table th {
             background-color: #25396f;
             color: #ffffff;
-            font-size: 7.3pt;
+            font-size: 7pt;
             font-weight: bold;
-            padding: 5px 3px;
+            padding: 5px 2px;
             border: 1px solid #1e2d57;
             text-align: center;
+            word-wrap: break-word;
         }
         .data-table td {
             border: 1px solid #cbd5e1;
-            padding: 4px 4px;
+            padding: 3.5px 2px;
             vertical-align: middle;
-            font-size: 7.4pt;
+            font-size: 7pt;
+            word-wrap: break-word;
         }
+        .data-table td.col-text { padding: 3.5px 4px; }
         .data-table tr:nth-child(even) td { background-color: #fafbfc; }
 
-        .b-tepat { display: inline-block; background: #dcfce7; color: #166534; font-weight: bold; font-size: 6.7pt; padding: 1px 4px; border-radius: 3px; }
-        .b-telat { display: inline-block; background: #fef3c7; color: #92400e; font-weight: bold; font-size: 6.7pt; padding: 1px 4px; border-radius: 3px; }
-        .b-belum { display: inline-block; background: #fef2f2; color: #b91c1c; font-weight: bold; font-size: 6.5pt; padding: 1px 4px; border-radius: 3px; }
+        .b-tepat { display: inline-block; background: #dcfce7; color: #166534; font-weight: bold; font-size: 5.8pt; padding: 1px 2.5px; border-radius: 3px; white-space: nowrap; }
+        .b-telat { display: inline-block; background: #ffedd5; color: #9a3412; font-weight: bold; font-size: 5.4pt; padding: 1px 2.5px; border-radius: 3px; white-space: nowrap; }
+        .b-overdue { display: inline-block; background: #fef2f2; color: #b91c1c; border: 0.6px solid #fecaca; font-weight: bold; font-size: 5pt; padding: 1px 2px; border-radius: 3px; white-space: nowrap; }
+        .b-belum { display: inline-block; background: #f1f5f9; color: #475569; font-weight: bold; font-size: 5.8pt; padding: 1px 2.5px; border-radius: 3px; white-space: nowrap; }
         .b-na { color: #94a3b8; }
 
         .legend-bar { margin-top: 8px; font-size: 7.5pt; color: #475569; }
@@ -98,30 +103,34 @@
         </td>
         <td class="kop-doc-box">
             <div class="kop-doc-title">Matriks Riwayat Pelaporan Eksternal</div>
-            <div>Tahun {{ $tahun }} (11 Bulanan &amp; PPRA Triwulan &middot; Bulan 1 s.d. 12)</div>
+            <div>Tahun {{ $tahun }} ({{ $summary['bulanan_count'] ?? 0 }} Bulanan@if (($summary['triwulan_count'] ?? 0) > 0) &amp; {{ $summary['triwulan_count'] }} Triwulan@endif &middot; Bulan 1 s.d. 12)</div>
         </td>
     </tr>
 </table>
 
 <table class="meta-table">
     <tr>
-        <td style="width: 18%;">
-            <span class="meta-lbl">Tahun Pelaporan</span>
+        <td style="width: 13%;">
+            <span class="meta-lbl">Tahun</span>
             <span class="meta-val">{{ $tahun }}</span>
         </td>
-        <td style="width: 24%;">
+        <td style="width: 21%;">
             <span class="meta-lbl">Akumulasi Realisasi</span>
             <span class="meta-val">{{ $summary['total_log_tahun'] }}/{{ $summary['target_tahun'] }} ({{ $pctTahun }}%)</span>
         </td>
-        <td style="width: 20%;">
+        <td style="width: 16%;">
             <span class="meta-lbl">Tepat Waktu</span>
             <span class="meta-val" style="color: #166534;">{{ $summary['total_tepat_tahun'] }} Laporan</span>
         </td>
-        <td style="width: 18%;">
+        <td style="width: 15%;">
             <span class="meta-lbl">Terlambat</span>
-            <span class="meta-val" style="color: #92400e;">{{ $summary['total_telat_tahun'] }} Laporan</span>
+            <span class="meta-val" style="color: #9a3412;">{{ $summary['total_telat_tahun'] }} Laporan</span>
         </td>
-        <td style="width: 20%;">
+        <td style="width: 16%;">
+            <span class="meta-lbl">Tidak Lapor</span>
+            <span class="meta-val" style="color: #b91c1c;">{{ $summary['total_overdue_tahun'] ?? 0 }} Laporan</span>
+        </td>
+        <td style="width: 19%;">
             <span class="meta-lbl">Tanggal Cetak</span>
             <span class="meta-val">{{ $printedAt }} WIB</span>
         </td>
@@ -131,14 +140,14 @@
 <table class="data-table">
     <thead>
         <tr>
-            <th style="width: 20px;">No</th>
-            <th style="width: 150px; text-align: left; padding-left: 6px;">Laporan Wajib</th>
-            <th style="width: 96px; text-align: left; padding-left: 6px;">Penanggung Jawab</th>
-            <th style="width: 36px;">Batas</th>
+            <th style="width: 2.5%;">No</th>
+            <th style="width: 15.3%; text-align: left; padding-left: 5px;">Laporan Wajib</th>
+            <th style="width: 9.4%; text-align: left; padding-left: 5px;">Penanggung Jawab</th>
+            <th style="width: 4.2%;">Batas</th>
             @for ($b = 1; $b <= 12; $b++)
-                <th style="width: 36px;">{{ $b }}</th>
+                <th style="width: 5.25%;">{{ $b }}</th>
             @endfor
-            <th style="width: 54px;">Progres</th>
+            <th style="width: 5.6%;">Progres</th>
         </tr>
     </thead>
     <tbody>
@@ -146,12 +155,12 @@
             @php $m = $c['master']; @endphp
             <tr>
                 <td style="text-align: center;">{{ $idx + 1 }}</td>
-                <td>
-                    <strong>{{ $m->kode }}</strong>@if ($c['is_triwulan']) <span style="font-size: 6.3pt; color: #3730a3;">(TW)</span>@endif
-                    <div style="font-size: 6.6pt; color: #475569;">{{ $m->nama }}</div>
+                <td class="col-text">
+                    <strong>{{ $m->kode }}</strong>@if ($c['is_triwulan']) <span style="font-size: 6pt; color: #3730a3;">(TW)</span>@endif
+                    <div style="font-size: 6.2pt; color: #475569; line-height: 1.25;">{{ $m->displayNama() }}</div>
                 </td>
-                <td>{{ $m->penanggung_jawab ?: '-' }}</td>
-                <td style="text-align: center; font-size: 6.8pt; color: #475569;">Tgl {{ $m->deadline_tanggal }}</td>
+                <td class="col-text" style="font-size: 6.6pt;">{{ $m->penanggung_jawab ?: '-' }}</td>
+                <td style="text-align: center; font-size: 6.4pt; color: #475569; white-space: nowrap;">Tgl {{ $m->deadline_tanggal }}</td>
                 @for ($b = 1; $b <= 12; $b++)
                     @php
                         $cell = $c['months_map'][$b] ?? ['log' => null, 'status' => 'belum'];
@@ -163,9 +172,11 @@
                             <span class="b-na">&mdash;</span>
                         @elseif ($bLog)
                             <span class="{{ $bSt === 'terlambat' ? 'b-telat' : 'b-tepat' }}">
-                                {{ $bSt === 'terlambat' ? 'Telat' : 'Tepat' }}
+                                {{ $bSt === 'terlambat' ? 'Terlambat' : 'Tepat' }}
                             </span>
                             <div style="font-size: 5.9pt; color: #64748b;">{{ $bLog->tanggal_lapor?->format('d/m') }}</div>
+                        @elseif ($bSt === 'belum_terlambat')
+                            <span class="b-overdue">Tidak Lapor</span>
                         @else
                             <span class="b-belum">Belum</span>
                         @endif
@@ -190,9 +201,10 @@
 <div class="legend-bar">
     <strong>Keterangan:</strong>
     <span class="b-tepat">Tepat</span> Dilaporkan &le; batas tanggal &nbsp;&middot;&nbsp;
-    <span class="b-telat">Telat</span> Dilaporkan &gt; batas tanggal &nbsp;&middot;&nbsp;
-    <span class="b-belum">Belum</span> Belum dilaporkan &nbsp;&middot;&nbsp;
-    <span class="b-na">&mdash;</span> Non-jadwal (PPRA Triwulan: bulan 1, 4, 7, 10)
+    <span class="b-telat">Terlambat</span> Dilaporkan &gt; batas tanggal &nbsp;&middot;&nbsp;
+    <span class="b-overdue">Tidak Lapor</span> Tidak melapor melewati batas tanggal &nbsp;&middot;&nbsp;
+    <span class="b-belum">Belum</span> Belum dilaporkan (dalam tenggat) &nbsp;&middot;&nbsp;
+    <span class="b-na">&mdash;</span> Non-jadwal{{ !empty($summary['triwulan_summary']) ? ' (' . $summary['triwulan_summary'] . ')' : '' }}
 </div>
 
 <div class="footer">

@@ -187,7 +187,23 @@
                                                     </a>
                                                 </td>
                                                 <td class="{{ $colColor }} fw-semibold">
-                                                    {{ $indikator->nama_indikator }}
+                                                    <div class="d-flex flex-wrap align-items-center gap-1">
+                                                        <span>{{ $indikator->nama_indikator }}</span>
+                                                        @if (str_contains($jenisDb, 'mutu kontrak klinis'))
+                                                            <span class="badge" style="background: #dbeafe; color: #1d4ed8; border: 1px solid #93c5fd; font-size: 0.68rem;">
+                                                                Kontrak Klinis
+                                                            </span>
+                                                        @elseif (str_contains($jenisDb, 'mutu kontrak manajemen'))
+                                                            <span class="badge" style="background: #f3e8ff; color: #6b21a8; border: 1px solid #d8b4fe; font-size: 0.68rem;">
+                                                                Kontrak Manajemen
+                                                            </span>
+                                                        @endif
+                                                    </div>
+                                                    @if (!empty($indikator->nama_spk_mou))
+                                                        <div class="fw-normal mt-1" style="font-size: 0.76rem; color: #334155;">
+                                                            <i class="bi bi-file-earmark-text me-1 text-primary"></i>SPK/MoU: <strong>{{ $indikator->nama_spk_mou }}</strong>
+                                                        </div>
+                                                    @endif
                                                 </td>
 
                                                 @if ($isAdminMutu)

@@ -186,12 +186,6 @@
             </div>
 
             <div class="d-flex flex-wrap align-items-center gap-2">
-                @if (auth()->user()->hasPermission('manajemen_risiko'))
-                    <a href="{{ route('manajemen-risiko.index', ['tahun' => $selectedTahun]) }}"
-                       class="btn btn-sm btn-outline-secondary fw-semibold px-3">
-                        <i class="bi bi-clipboard2-pulse me-1"></i> Ke Pemantauan
-                    </a>
-                @endif
                 <button type="button" class="btn btn-sm btn-primary fw-semibold px-3 shadow-sm"
                         data-bs-toggle="modal" data-bs-target="#modalCreateMasterRisk">
                     <i class="bi bi-plus-lg me-1"></i> Tambah Data

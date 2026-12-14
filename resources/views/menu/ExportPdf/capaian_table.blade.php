@@ -443,7 +443,8 @@
                     $rowCls = $isRowBad ? 'row-bad' : ($isRowMet ? ('row-met' . ($isEven ? ' is-even' : '')) : '');
                     $avgBadgeCls = $isNa ? 'is-na' : ($isRowBad ? 'is-not-met' : 'is-met');
                     $targetClean = !empty($r['target_bracket']) ? 'Target ' . trim($r['target_bracket'], '()') : '';
-                    $metaParts = array_filter([$targetClean, $r['unit'] ?? '']);
+                    $spkClean = !empty($r['nama_spk_mou']) ? 'SPK/MoU: ' . $r['nama_spk_mou'] : '';
+                    $metaParts = array_filter([$targetClean, $r['unit'] ?? '', $spkClean]);
                 @endphp
                 <tr class="{{ $rowCls }}">
                     <td class="cell-center col-no {{ $isNa ? $baseClass : '' }}" style="font-weight: bold; color: #64748b;">{{ $r['no'] }}</td>

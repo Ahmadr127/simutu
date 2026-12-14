@@ -5,16 +5,24 @@
 @php
     use Carbon\Carbon;
     
-    $isAdminMutu = in_array(auth()->user()->unit_id, [1, 2]);
-    $periodeMulai = Carbon::parse($periodeAktif->tanggal_mulai ?? now());
-    $periodeSelesai = Carbon::parse($periodeAktif->tanggal_selesai ?? now());
-    $tahunAktif = range($periodeMulai->year, $periodeSelesai->year);
+    $isAdminMutu = auth()->user()->isKomiteMutu() || auth()->user()->isTimMutuOrAdmin();
+    $periodeMulai = $periodeMulai ?? Carbon::parse($periodeAktif->tanggal_mulai ?? now());
+    $periodeSelesai = $periodeSelesai ?? Carbon::parse($periodeAktif->tanggal_selesai ?? now());
+    $tahunAktif = !empty($tahunAktif) ? $tahunAktif : range($periodeMulai->year, $periodeSelesai->year);
 @endphp
 
 @section('subtitle', 'Visualisasi capaian indikator, pengisian analisa data, dan rencana tindak lanjut')
 
 @section('content')
     <section class="section">
+        @if (!empty($isPeriodeLocked) && !empty($lockBanner))
+            <div class="alert d-flex align-items-center gap-2 mb-3 py-2 px-3 border-0 shadow-sm"
+                 style="border-radius: 10px; background: #fef2f2; color: #991b1b; border-left: 4px solid #dc2626 !important;">
+                <i class="bi bi-lock-fill fs-5 flex-shrink-0"></i>
+                <span class="small fw-semibold">{{ $lockBanner }}</span>
+            </div>
+        @endif
+
         {{-- Filter & Legend Section --}}
         <div class="table-filter-section mb-4">
             <div class="row align-items-end">
@@ -151,16 +159,40 @@
                                                 style="cursor: pointer;">
                                                 <td class="text-center">{{ $i + 1 }}</td>
                                                 <td class="text-center" onclick="event.stopPropagation()">
-                                                    <button class="btn btn-sm btn-warning"
-                                                        onclick="openModal({{ $ind->id }}, '{{ addslashes($ind->nama_indikator) }}', '{{ addslashes(data_get($analisaData, $ind->id.'.analisa', '-')) }}', '{{ addslashes(data_get($analisaData, $ind->id.'.tindak_lanjut', '-')) }}', '{{ $ind->unit_id }}')">
-                                                        <i class="bi bi-pencil"></i>
-                                                    </button>
+                                                    @if (empty($isPeriodeLocked))
+                                                        <button class="btn btn-sm btn-warning"
+                                                            onclick="openModal({{ $ind->id }}, '{{ addslashes($ind->nama_indikator) }}', '{{ addslashes(data_get($analisaData, $ind->id.'.analisa', '-')) }}', '{{ addslashes(data_get($analisaData, $ind->id.'.tindak_lanjut', '-')) }}', '{{ $ind->unit_id }}')">
+                                                            <i class="bi bi-pencil"></i>
+                                                        </button>
+                                                    @else
+                                                        <span class="btn btn-sm btn-outline-secondary disabled" title="Periode/bulan terkunci (Mode Baca Saja)">
+                                                            <i class="bi bi-lock-fill"></i>
+                                                        </span>
+                                                    @endif
                                                     <button class="btn btn-sm btn-info"
                                                         onclick="loadChart({{ $ind->id }}, '{{ addslashes($ind->nama_indikator) }}', '{{ addslashes($ind->nama_unit ?? '-') }}', '{{ $ind->kategori_indikator }}', '{{ $ind->unit_id }}')">
                                                         <i class="bi bi-bar-chart"></i>
                                                     </button>
                                                 </td>
-                                                <td class="{{ $colColor }}">{{ $ind->nama_indikator }}</td>
+                                                <td class="{{ $colColor }}">
+                                                    <div class="d-flex flex-wrap align-items-center gap-1 fw-semibold">
+                                                        <span>{{ $ind->nama_indikator }}</span>
+                                                        @if (str_contains($jenisDb, 'mutu kontrak klinis'))
+                                                            <span class="badge" style="background: #dbeafe; color: #1d4ed8; border: 1px solid #93c5fd; font-size: 0.68rem;">
+                                                                Kontrak Klinis
+                                                            </span>
+                                                        @elseif (str_contains($jenisDb, 'mutu kontrak manajemen'))
+                                                            <span class="badge" style="background: #f3e8ff; color: #6b21a8; border: 1px solid #d8b4fe; font-size: 0.68rem;">
+                                                                Kontrak Manajemen
+                                                            </span>
+                                                        @endif
+                                                    </div>
+                                                    @if (!empty($ind->nama_spk_mou))
+                                                        <div class="fw-normal mt-1" style="font-size: 0.76rem; color: #334155;">
+                                                            <i class="bi bi-file-earmark-text me-1 text-primary"></i>SPK/MoU: <strong>{{ $ind->nama_spk_mou }}</strong>
+                                                        </div>
+                                                    @endif
+                                                </td>
 
                                                 <td class="text-center">
                                                     {{ $ind->nama_unit ?? '-' }}

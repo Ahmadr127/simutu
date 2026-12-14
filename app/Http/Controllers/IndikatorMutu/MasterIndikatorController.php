@@ -61,6 +61,7 @@ class MasterIndikatorController extends Controller
                 'tbl_indikator.id',
                 'tbl_indikator.root_indikator_id',
                 'tbl_indikator.nama_indikator',
+                'tbl_indikator.nama_spk_mou',
                 'tbl_indikator.target_indikator',
                 'tbl_indikator.keterangan',
                 'tbl_indikator.status_indikator',
@@ -72,6 +73,16 @@ class MasterIndikatorController extends Controller
                 'tbl_indikator.target_min',
                 'tbl_indikator.target_max',
             );
+
+        if ($request->filled('q')) {
+            $like = '%' . trim((string) $request->input('q')) . '%';
+            $query->where(function ($sub) use ($like) {
+                $sub->where('tbl_indikator.nama_indikator', 'ILIKE', $like)
+                    ->orWhere('tbl_indikator.nama_spk_mou', 'ILIKE', $like)
+                    ->orWhere('tbl_indikator.keterangan', 'ILIKE', $like)
+                    ->orWhere('tbl_kamus_indikator.kategori_indikator', 'ILIKE', $like);
+            });
+        }
 
         $isAdminMutu = $user->isKomiteMutu();
         $userUnitIds = $user->unitIds();
@@ -170,6 +181,7 @@ class MasterIndikatorController extends Controller
 
         $request->validate([
             'nama_indikator' => 'required|string',
+            'nama_spk_mou' => 'nullable|string|max:255',
             'unit_id' => 'required|exists:tbl_unit,id',
 
             'keterangan' => 'nullable|string',
@@ -216,6 +228,7 @@ class MasterIndikatorController extends Controller
         try {
             $indikatorId = DB::table('tbl_indikator')->insertGetId([
                 'nama_indikator' => $request->nama_indikator,
+                'nama_spk_mou' => trim((string) $request->input('nama_spk_mou', '')) ?: null,
                 'unit_id' => $request->unit_id,
 
                 'arah_target' => $request->arah_target,
@@ -296,6 +309,7 @@ class MasterIndikatorController extends Controller
     {
         $request->validate([
             'nama_indikator' => 'required|string',
+            'nama_spk_mou' => 'nullable|string|max:255',
             'unit_id' => 'required|exists:tbl_unit,id',
 
             'keterangan' => 'nullable|string',
@@ -347,6 +361,7 @@ class MasterIndikatorController extends Controller
 
         $newData = [
             'nama_indikator' => $request->nama_indikator,
+            'nama_spk_mou' => trim((string) $request->input('nama_spk_mou', '')) ?: null,
             'unit_id' => $request->unit_id,
             'arah_target' => $request->arah_target,
             'target_indikator' => $request->arah_target !== 'range' ? $request->target_indikator : null,

@@ -22,7 +22,7 @@ class IkpAksesService
 
         $timMutuUnitIds = array_map('intval', config('ikp.tim_mutu_unit_ids', []));
 
-        return in_array((int) $user->role_id, config('ikp.tim_mutu_role_ids', []), true)
+        return $user->isTimMutuOrAdmin()
             || !empty(array_intersect($user->unitIds(), $timMutuUnitIds));
     }
 

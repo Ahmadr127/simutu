@@ -40,6 +40,9 @@ class IndikatorVersioningService
         if (trim((string) $old->nama_indikator) !== trim((string) ($newData['nama_indikator'] ?? ''))) {
             return true;
         }
+        if (trim((string) ($old->nama_spk_mou ?? '')) !== trim((string) ($newData['nama_spk_mou'] ?? ''))) {
+            return true;
+        }
         if ((int) $old->unit_id !== (int) ($newData['unit_id'] ?? $old->unit_id)) {
             return true;
         }
@@ -123,6 +126,9 @@ class IndikatorVersioningService
             $newIndikatorId = DB::table('tbl_indikator')->insertGetId([
                 'root_indikator_id' => $rootId,
                 'nama_indikator' => $masterOverrides['nama_indikator'] ?? $oldIndikator->nama_indikator,
+                'nama_spk_mou' => array_key_exists('nama_spk_mou', $masterOverrides)
+                    ? $masterOverrides['nama_spk_mou']
+                    : ($oldIndikator->nama_spk_mou ?? null),
                 'unit_id' => $masterOverrides['unit_id'] ?? $oldIndikator->unit_id,
                 'arah_target' => $masterOverrides['arah_target'] ?? $oldIndikator->arah_target,
                 'target_indikator' => array_key_exists('target_indikator', $masterOverrides)

@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
 use App\Models\SpmHasilAnalisa;
+use App\Services\PeriodeLockService;
 use Carbon\Carbon;
 
 class AnalisaSpmController extends Controller
@@ -25,10 +26,8 @@ class AnalisaSpmController extends Controller
         $periodeMulai = Carbon::parse($periode->tanggal_mulai);
         $periodeSelesai = Carbon::parse($periode->tanggal_selesai);
 
-        $tahunAktif = range(
-            $periodeMulai->year,
-            $periodeSelesai->year
-        );
+        $tahunAktif = PeriodeLockService::getPeriodeYears();
+        $defaultActiveYear = PeriodeLockService::getActiveYear();
         
         // Reset filters if coming from a different page
         $prevPath = parse_url(url()->previous(), PHP_URL_PATH);
@@ -40,20 +39,30 @@ class AnalisaSpmController extends Controller
         // Use structured session for filters
         $filters = session('simmutu_filters', []);
 
-        if (!$request->has('bulan')) {
-            $bulan = $filters['bulan'] ?? null;
-            $tahun = $filters['tahun'] ?? null;
-            
-            if (!$bulan || !$tahun) {
-                $bulan = $periodeMulai->month;
-                $tahun = $periodeMulai->year;
-            }
+        if ($request->filled('tahun')) {
+            $tahun = (int) $request->tahun;
+        } elseif (!empty($filters['tahun'])) {
+            $tahun = (int) $filters['tahun'];
         } else {
-            $bulan = (int)$request->bulan;
-            $tahun = (int)$request->tahun;
+            $tahun = $defaultActiveYear;
         }
 
-        $isAdminMutu = $user->isKomiteMutu() || in_array($roleId, [1, 2]);
+        if (!$request->has('bulan')) {
+            $bulan = (int) ($filters['bulan'] ?? now()->month);
+        } else {
+            $bulan = max(1, min(12, (int) $request->bulan));
+        }
+
+        $periodeDipilih = DB::table('tbl_periode')
+            ->where('tahun', $tahun)
+            ->orderByRaw("CASE WHEN status = 'aktif' THEN 0 ELSE 1 END")
+            ->orderByDesc('id')
+            ->first() ?? $periode;
+
+        $isPeriodeLocked = PeriodeLockService::isMonthClosed($tahun, $bulan, $user);
+        $lockBanner = PeriodeLockService::lockBannerMessage($tahun, $bulan);
+
+        $isAdminMutu = $user->isKomiteMutu() || $user->isTimMutuOrAdmin();
         $unitIdFilter = $request->unit_id ?? ($filters['unit_id'] ?? null);
         if ($isAdminMutu) {
             if ($request->has('unit_id')) {
@@ -86,13 +95,15 @@ class AnalisaSpmController extends Controller
 
         $spmsQuery = DB::table('tbl_spm')
             ->leftJoin('tbl_unit', 'tbl_unit.id', '=', 'tbl_spm.unit_id')
-            ->join('tbl_spm_periode', function ($join) use ($periode) {
+            ->join('tbl_spm_periode', function ($join) use ($periodeDipilih) {
                 $join->on('tbl_spm.id', '=', 'tbl_spm_periode.spm_id')
-                     ->where('tbl_spm_periode.periode_id', $periode->id)
+                     ->where('tbl_spm_periode.periode_id', $periodeDipilih->id)
                      ->where('tbl_spm_periode.status', 'aktif');
             })
-            ->select('tbl_spm.*', 'tbl_unit.nama_unit')
-            ->where('tbl_spm.status_spm', 'aktif');
+            ->select('tbl_spm.*', 'tbl_unit.nama_unit');
+        if (strtolower((string) $periodeDipilih->status) === 'aktif') {
+            $spmsQuery->where('tbl_spm.status_spm', 'aktif');
+        }
             
         if ($unitIdFilter) {
             $spmsQuery->where('tbl_spm.unit_id', $unitIdFilter);
@@ -146,6 +157,8 @@ class AnalisaSpmController extends Controller
             'kategoriDipilih' => $kategori,
             'units' => $units,
             'selectedUnitId' => (int)$unitIdFilter,
+            'isPeriodeLocked' => $isPeriodeLocked,
+            'lockBanner' => $lockBanner,
         ]);
     }
 
@@ -153,8 +166,10 @@ class AnalisaSpmController extends Controller
     {
         $user = Auth::user();
 
-        $tahun = $request->tahun;
-        $bulan = $request->bulan;
+        $tahun = (int) $request->tahun;
+        $bulan = (int) $request->bulan;
+
+        PeriodeLockService::abortIfLocked($tahun, $bulan, $user);
 
         $tanggalAnalisa = Carbon::createFromDate($tahun, $bulan, 1);
 

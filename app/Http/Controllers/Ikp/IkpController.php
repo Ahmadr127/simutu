@@ -25,6 +25,8 @@ use App\Services\Ikp\IkpAksesService;
 use App\Services\Ikp\IkpAnalitikService;
 use App\Services\Ikp\IkpNotificationService;
 use App\Services\Ikp\RisikoIkpService;
+use App\Services\MasterCacheService;
+use App\Services\PeriodeLockService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -47,8 +49,14 @@ class IkpController extends Controller
         $user = Auth::user();
         $isTimMutu = IkpAksesService::isTimMutu($user);
 
+        $activeYear = PeriodeLockService::getActiveYear();
         $q = trim((string) $request->input('q', ''));
-        $tahun = $request->filled('tahun') ? (int) $request->input('tahun') : null;
+        if ($request->has('tahun')) {
+            $rawTahun = trim((string) $request->input('tahun', ''));
+            $tahun = ($rawTahun === '' || strtolower($rawTahun) === 'all') ? null : (int) $rawTahun;
+        } else {
+            $tahun = $activeYear;
+        }
         $selectedMonths = IkpAnalitikService::parseMonths($request->input('bulan'));
         $jenisInsiden = $request->input('jenis_insiden');
         $gradeRisiko = $request->input('grade_risiko');
@@ -70,8 +78,34 @@ class IkpController extends Controller
             $skpFilter = (int) $rawSkp;
         }
 
+        $indexRelations = [
+            'jenisInsiden:kode,nama',
+            'gradeRisiko:grade,label,singkatan,skor_min,skor_max,tindak_lanjut,warna_hex,is_aktif',
+            'unitTerkait:tbl_ikp_opsi.kode,tbl_ikp_opsi.nama',
+        ];
+        if ($isTimMutu) {
+            $indexRelations[] = 'unit:id,nama_unit';
+        }
+
         $query = Ikp::query()
-            ->with(['unit', 'jenisInsiden', 'dampak', 'probabilitas', 'gradeRisiko', 'unitTerkait', 'pembuat'])
+            ->select([
+                'id',
+                'unit_id',
+                'status_laporan',
+                'tgl_waktu_insiden',
+                'waktu_submit',
+                'response_time_hours',
+                'response_time_category',
+                'insiden',
+                'tempat_insiden_detail',
+                'jenis_insiden_kode',
+                'skor_risiko',
+                'grade_risiko',
+                'grade_label_snapshot',
+                'grade_warna_snapshot',
+                'created_by',
+            ])
+            ->with($indexRelations)
             ->when(!$isTimMutu, fn ($qb) => $qb->whereIn('unit_id', $user->unitIds()))
             ->when($unitPelapor, fn ($qb) => $qb->where('unit_id', $unitPelapor))
             ->when($tahun, fn ($qb) => $qb->whereYear('tgl_waktu_insiden', $tahun))
@@ -161,48 +195,54 @@ class IkpController extends Controller
             ->orderByDesc('tgl_waktu_insiden')
             ->orderByDesc('id');
 
-        // Ringkasan cepat untuk filter aktif
+        // Ringkasan cepat untuk filter aktif (tanpa eager load & ganti select agar aman di PostgreSQL GROUP BY)
         $ringkasanQuery = clone $query;
         $ringkasanGrade = (clone $ringkasanQuery)
+            ->setEagerLoads([])
             ->reorder()
-            ->selectRaw('grade_risiko, COUNT(*) as total')
+            ->select(['grade_risiko', DB::raw('COUNT(*) as total')])
             ->groupBy('grade_risiko')
             ->pluck('total', 'grade_risiko')
             ->all();
 
         $laporan = $query->paginate(15)->withQueryString();
 
-        // Daftar tahun dari data aktual + tahun berjalan
+        // Daftar tahun dari data aktual + tahun periode terdaftar
         $tahunList = DB::table('tbl_ikp')
             ->selectRaw('DISTINCT EXTRACT(YEAR FROM tgl_waktu_insiden)::int as tahun')
             ->orderByDesc('tahun')
             ->pluck('tahun')
             ->toArray();
-        $tahunBerjalan = (int) now()->year;
-        if (!in_array($tahunBerjalan, $tahunList, true)) {
-            array_unshift($tahunList, $tahunBerjalan);
-        }
+        $tahunList = array_values(array_unique(array_merge($tahunList, PeriodeLockService::getPeriodeYears())));
         rsort($tahunList);
+
+        $isPeriodeLocked = $tahun !== null && PeriodeLockService::isYearLocked($tahun, $user);
+        $lockBanner = $tahun !== null ? PeriodeLockService::lockBannerMessage($tahun) : null;
+
+        $allGrades = MasterCacheService::ikpGrades(false);
+        $activeGrades = $allGrades->filter(fn ($g) => $g->is_aktif !== false)->values();
+        $ringkasanByGrade = ['total' => array_sum($ringkasanGrade)];
+        foreach ($allGrades as $g) {
+            $ringkasanByGrade[$g->grade] = (int) ($ringkasanGrade[$g->grade] ?? 0);
+        }
 
         return view('menu.Ikp.index', [
             'laporan' => $laporan,
             'isTimMutu' => $isTimMutu,
             'tahunList' => $tahunList,
+            'selectedTahun' => $tahun,
+            'isPeriodeLocked' => $isPeriodeLocked,
+            'lockBanner' => $lockBanner,
             'selectedMonths' => $selectedMonths,
-            'jenisInsidenList' => IkpOpsi::kelompok(IkpOpsi::JENIS_INSIDEN)->aktif()->get(),
-            'unitTerkaitList' => IkpOpsi::kelompok(IkpOpsi::UNIT_TERKAIT)->aktif()->get(),
-            'gradeList' => IkpGradeRisiko::orderBy('skor_min')->get(),
-            'units' => $isTimMutu ? tbl_unit::orderBy('nama_unit')->get() : collect(),
+            'jenisInsidenList' => MasterCacheService::ikpOpsiByKelompok(IkpOpsi::JENIS_INSIDEN),
+            'unitTerkaitList' => MasterCacheService::ikpOpsiByKelompok(IkpOpsi::UNIT_TERKAIT),
+            'gradeList' => $activeGrades,
+            'gradesByKey' => MasterCacheService::ikpGradesByKey(),
+            'units' => $isTimMutu ? MasterCacheService::units() : collect(),
             'statusLabels' => config('ikp.status', []),
             'skpList' => config('ikp.skp', []),
             'jenisSingkat' => config('ikp.jenis_insiden_singkat', []),
-            'ringkasanGrade' => [
-                'total' => array_sum($ringkasanGrade),
-                'biru' => (int) ($ringkasanGrade['biru'] ?? 0),
-                'hijau' => (int) ($ringkasanGrade['hijau'] ?? 0),
-                'kuning' => (int) ($ringkasanGrade['kuning'] ?? 0),
-                'merah' => (int) ($ringkasanGrade['merah'] ?? 0),
-            ],
+            'ringkasanGrade' => $ringkasanByGrade,
         ]);
     }
 
@@ -233,6 +273,11 @@ class IkpController extends Controller
         $user = Auth::user();
         $isTimMutu = IkpAksesService::isTimMutu($user);
         $data = $this->extractPayload($request, $isTimMutu, null);
+
+        if (!empty($data['tgl_waktu_insiden'])) {
+            $insDt = \Carbon\Carbon::parse($data['tgl_waktu_insiden']);
+            PeriodeLockService::abortIfLocked((int) $insDt->year, (int) $insDt->month, $user);
+        }
         $data['waktu_submit'] = now();
 
         $ikp = DB::transaction(function () use ($data, $request, $user) {
@@ -296,11 +341,21 @@ class IkpController extends Controller
 
         $ikp->load($this->detailRelations());
 
+        $insDt = $ikp->tgl_waktu_insiden;
+        $isPeriodeLocked = $insDt
+            ? PeriodeLockService::isMonthClosed((int) $insDt->year, (int) $insDt->month, $user)
+            : false;
+        $lockBanner = $insDt
+            ? PeriodeLockService::lockBannerMessage((int) $insDt->year, (int) $insDt->month)
+            : null;
+
         return view('menu.Ikp.show', [
             'ikp' => $ikp,
             'isTimMutu' => IkpAksesService::isTimMutu($user),
-            'bisaUbah' => IkpAksesService::bisaUbah($user, $ikp),
-            'bisaHapus' => IkpAksesService::bisaHapus($user, $ikp),
+            'bisaUbah' => IkpAksesService::bisaUbah($user, $ikp) && !$isPeriodeLocked,
+            'bisaHapus' => IkpAksesService::bisaHapus($user, $ikp) && !$isPeriodeLocked,
+            'isPeriodeLocked' => $isPeriodeLocked,
+            'lockBanner' => $lockBanner,
             'statusLabels' => config('ikp.status', []),
             'skpList' => config('ikp.skp', []),
             'justCultureConfig' => self::justCultureConfig(),
@@ -345,10 +400,18 @@ class IkpController extends Controller
             abort(403, 'Anda tidak berhak mengubah laporan IKP ini.');
         }
 
+        if ($ikp->tgl_waktu_insiden) {
+            PeriodeLockService::abortIfLocked((int) $ikp->tgl_waktu_insiden->year, (int) $ikp->tgl_waktu_insiden->month, $user);
+        }
+
         $isTimMutu = IkpAksesService::isTimMutu($user);
         $oldUnitId = (int) $ikp->unit_id;
         $oldUnitTerkait = $ikp->unitTerkait()->pluck('tbl_ikp_opsi.kode')->sort()->values()->all();
         $data = $this->extractPayload($request, $isTimMutu, $ikp);
+        if (!empty($data['tgl_waktu_insiden'])) {
+            $newInsDt = \Carbon\Carbon::parse($data['tgl_waktu_insiden']);
+            PeriodeLockService::abortIfLocked((int) $newInsDt->year, (int) $newInsDt->month, $user);
+        }
 
         DB::transaction(function () use ($ikp, $data, $request, $isTimMutu, $user, $oldUnitId, $oldUnitTerkait) {
             $ikp->fill($data);
@@ -472,6 +535,14 @@ class IkpController extends Controller
             abort(403, 'Anda tidak berhak mengunggah bukti tindak lanjut pada laporan IKP ini.');
         }
 
+        $isTimMutu = IkpAksesService::isTimMutu($user);
+        if (!$isTimMutu && $ikp->status_laporan === Ikp::STATUS_SELESAI) {
+            abort(403, 'Laporan IKP sudah berstatus Selesai. Unggah bukti tambahan terkunci untuk akun Unit.');
+        }
+        if ($ikp->tgl_waktu_insiden) {
+            PeriodeLockService::abortIfLocked((int) $ikp->tgl_waktu_insiden->year, (int) $ikp->tgl_waktu_insiden->month, $user);
+        }
+
         $request->validate([
             'lampiran_bukti' => ['required', 'array', 'min:1', 'max:10'],
             'lampiran_bukti.*' => ['file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
@@ -482,7 +553,6 @@ class IkpController extends Controller
             'lampiran_bukti.*.max' => 'Ukuran setiap file bukti maksimal 5 MB.',
         ]);
 
-        $isTimMutu = IkpAksesService::isTimMutu($user);
         $uploadedCount = $this->storeUploadedAttachments($ikp, $request, $isTimMutu);
 
         $msg = 'Bukti tindak lanjut berhasil diunggah.';
@@ -598,6 +668,9 @@ class IkpController extends Controller
         if (!$ikp || !$this->canDeleteAttachment($user, $ikp, $attachment)) {
             abort(403, 'Anda tidak berhak mengganti lampiran bukti ini.');
         }
+        if ($ikp->tgl_waktu_insiden) {
+            PeriodeLockService::abortIfLocked((int) $ikp->tgl_waktu_insiden->year, (int) $ikp->tgl_waktu_insiden->month, $user);
+        }
 
         $request->validate([
             'file_pengganti' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
@@ -672,6 +745,9 @@ class IkpController extends Controller
         if (!$ikp || !$this->canDeleteAttachment($user, $ikp, $attachment)) {
             abort(403, 'Anda tidak berhak menghapus lampiran bukti ini.');
         }
+        if ($ikp->tgl_waktu_insiden) {
+            PeriodeLockService::abortIfLocked((int) $ikp->tgl_waktu_insiden->year, (int) $ikp->tgl_waktu_insiden->month, $user);
+        }
 
         if ($attachment->file_path && Storage::disk('local')->exists($attachment->file_path)) {
             Storage::disk('local')->delete($attachment->file_path);
@@ -688,6 +764,9 @@ class IkpController extends Controller
         $user = Auth::user();
         if (!IkpAksesService::bisaHapus($user, $ikp)) {
             abort(403, 'Anda tidak berhak menghapus laporan IKP ini.');
+        }
+        if ($ikp->tgl_waktu_insiden) {
+            PeriodeLockService::abortIfLocked((int) $ikp->tgl_waktu_insiden->year, (int) $ikp->tgl_waktu_insiden->month, $user);
         }
 
         $affectedUnitIds = array_merge(
@@ -716,11 +795,13 @@ class IkpController extends Controller
         $user = Auth::user();
         $validated = $request->validated();
 
-        // Hitung ulang skor & grade risiko di backend (nilai dari klien selalu diabaikan)
-        $risiko = $this->risikoService->hitungDariKode(
-            $validated['dampak_kode'],
-            $validated['probabilitas_kode']
-        );
+        // Hitung skor, grade, dan snapshot pita di backend.
+        // Bila laporan lama diedit tanpa mengubah Dampak/Probabilitas, pertahankan snapshot historisnya.
+        $sameRiskInputs = $existing !== null
+            && $existing->dampak_kode === $validated['dampak_kode']
+            && $existing->probabilitas_kode === $validated['probabilitas_kode']
+            && $existing->skor_risiko !== null
+            && $existing->grade_risiko !== null;
 
         $baseFields = [
             'status_laporan',
@@ -736,8 +817,31 @@ class IkpController extends Controller
         ];
 
         $payload = collect($validated)->only($baseFields)->all();
-        $payload['skor_risiko'] = $risiko['skor_risiko'] ?? null;
-        $payload['grade_risiko'] = $risiko['grade_risiko'] ?? null;
+
+        $manualGradeKey = trim((string) ($validated['grade_risiko'] ?? ''));
+        $manualGradeObj = $manualGradeKey !== '' ? MasterCacheService::ikpGradesByKey()->get($manualGradeKey) : null;
+
+        if ($sameRiskInputs && (!$manualGradeObj || $manualGradeObj->grade === $existing->grade_risiko)) {
+            $payload['skor_risiko'] = $existing->skor_risiko;
+            $payload['grade_risiko'] = $existing->grade_risiko;
+            $payload['grade_label_snapshot'] = $existing->grade_label_snapshot ?: $existing->resolvedGradeLabel('');
+            $payload['grade_warna_snapshot'] = $existing->grade_warna_snapshot ?: $existing->resolvedGradeHex('#64748b');
+        } else {
+            $risiko = $this->risikoService->hitungDariKode(
+                $validated['dampak_kode'],
+                $validated['probabilitas_kode']
+            );
+            $payload['skor_risiko'] = $risiko['skor_risiko'] ?? null;
+            if ($manualGradeObj) {
+                $payload['grade_risiko'] = $manualGradeObj->grade;
+                $payload['grade_label_snapshot'] = $manualGradeObj->label;
+                $payload['grade_warna_snapshot'] = $manualGradeObj->hexColor('#64748b');
+            } else {
+                $payload['grade_risiko'] = $risiko['grade_risiko'] ?? null;
+                $payload['grade_label_snapshot'] = $risiko['label'] ?? null;
+                $payload['grade_warna_snapshot'] = $risiko['warna_hex'] ?? null;
+            }
+        }
 
         if ($isTimMutu) {
             $payload['unit_id'] = $validated['unit_id'] ?? ($existing?->unit_id ?? $user->unit_id);
@@ -896,10 +1000,12 @@ class IkpController extends Controller
 
     private function formMasterData(bool $isTimMutu): array
     {
-        $opsiGrouped = IkpOpsi::aktif()->orderBy('urutan')->get()->groupBy('kelompok');
+        $opsiGrouped = IkpOpsi::aktif()->orderBy('urutan')->orderBy('kode')->get()->groupBy('kelompok');
         $dampakList = IkpDampak::orderBy('skor')->get();
         $probabilitasList = IkpProbabilitas::orderBy('skor')->get();
-        $gradeList = IkpGradeRisiko::orderBy('skor_min')->get();
+        $gradeList = MasterCacheService::ikpGrades(true);
+        $allGradesForCalc = MasterCacheService::ikpGrades(false);
+        $matrixMap = RisikoIkpService::resolvedMatrixMap();
 
         $checklistGroups = [];
         if ($isTimMutu) {
@@ -914,7 +1020,10 @@ class IkpController extends Controller
             'spesialisasiList' => IkpSpesialisasi::aktif()->orderBy('urutan')->get(),
             'dampakList' => $dampakList,
             'probabilitasList' => $probabilitasList,
+            'probabilitasDescList' => $probabilitasList->sortByDesc('skor')->values(),
             'gradeList' => $gradeList,
+            'gradesByKey' => $allGradesForCalc->keyBy('grade'),
+            'matrixMap' => $matrixMap,
             'units' => $isTimMutu ? tbl_unit::orderBy('nama_unit')->get() : collect(),
             'statusLabels' => config('ikp.status', []),
 
@@ -937,15 +1046,20 @@ class IkpController extends Controller
                 'probabilitas' => $probabilitasList->mapWithKeys(fn ($p) => [$p->kode => [
                     'skor' => $p->skor,
                     'kategori' => $p->kategori,
+                    'keterangan_frekuensi' => $p->keterangan_frekuensi,
                 ]])->all(),
-                'grades' => $gradeList->map(fn ($g) => [
+                'grades' => $allGradesForCalc->map(fn ($g) => [
                     'grade' => $g->grade,
                     'label' => $g->label,
-                    'skor_min' => $g->skor_min,
-                    'skor_max' => $g->skor_max,
-                    'warna_hex' => $g->warna_hex,
+                    'singkatan' => $g->shortCode(),
+                    'warna_hex' => $g->hexColor('#64748b'),
+                    'text_color' => $g->contrastTextColor(),
+                    'soft_bg' => $g->softBgRgba(0.11),
+                    'soft_border' => $g->softBorderRgba(0.42),
                     'tindak_lanjut' => $g->tindak_lanjut,
+                    'is_aktif' => (bool) $g->is_aktif,
                 ])->values()->all(),
+                'matrix' => $matrixMap,
             ],
         ];
     }
@@ -1495,10 +1609,10 @@ class IkpController extends Controller
             $clean['respons_sistem'] = $respSis;
         }
 
-        // Bagian VI: Pengesahan (3 penandatangan: Ketua 1, Ketua 2, Kepala Unit)
+        // Bagian VI: Pengesahan (kiri -> kanan: Mengetahui 2, Mengetahui 1, Dibuat oleh; tetap kompatibel key lama)
         $pengesahan = [];
         if (isset($raw['pengesahan']) && is_array($raw['pengesahan'])) {
-            foreach (['ketua_1', 'ketua_2', 'kepala_unit'] as $roleKey) {
+            foreach (['mengetahui_2', 'mengetahui_1', 'dibuat_oleh', 'ketua_1', 'ketua_2', 'kepala_unit'] as $roleKey) {
                 if (isset($raw['pengesahan'][$roleKey]) && is_array($raw['pengesahan'][$roleKey])) {
                     $jabatan = trim((string) ($raw['pengesahan'][$roleKey]['jabatan'] ?? ''));
                     $nama = trim((string) ($raw['pengesahan'][$roleKey]['nama'] ?? ''));

@@ -437,24 +437,57 @@ document.addEventListener('DOMContentLoaded', function () {
     updateWizardButtons();
 
     // ------------------------------------------------------------------
-    // 6. Kalkulator Skor & Grade Risiko Real-Time (B6 x B7 -> B7a)
+    // 6. Penentu Pita Risiko Real-Time Berbasis Matriks 5x5 Permenkes + Dropdown Berwarna
     // ------------------------------------------------------------------
     const dampakSel = document.getElementById('dampak_kode');
     const probSel = document.getElementById('probabilitas_kode');
+    const gradeSel = document.getElementById('grade_risiko_select');
     const scoreInput = document.getElementById('riskScoreReadonly');
-    const gradeWrap = document.getElementById('riskGradeBadgeWrap');
     const tindakText = document.getElementById('riskTindakLanjutText');
     const riskPanel = document.getElementById('ikpRiskPanel');
     const dampakHint = document.getElementById('dampakDefinisiHint');
 
-    const gradeStyleMap = {
-        biru:   { bg: '#eff6ff', border: '#93c5fd', pillBg: '#2563eb', pillText: '#ffffff' },
-        hijau:  { bg: '#f0fdf4', border: '#86efac', pillBg: '#16a34a', pillText: '#ffffff' },
-        kuning: { bg: '#fefce8', border: '#fde047', pillBg: '#eab308', pillText: '#1f2937' },
-        merah:  { bg: '#fef2f2', border: '#fca5a5', pillBg: '#dc2626', pillText: '#ffffff' },
-    };
+    const gradesByKey = {};
+    (risikoCfg.grades || []).forEach(g => { gradesByKey[g.grade] = g; });
 
-    function updateRiskCalculator() {
+    function resolveGradeFromMatrix(dSkor, pSkor) {
+        const matrix = risikoCfg.matrix || {};
+        const row = matrix[dSkor] || matrix[String(dSkor)] || null;
+        const cellGradeKey = row ? (row[pSkor] || row[String(pSkor)] || null) : null;
+        if (cellGradeKey && gradesByKey[cellGradeKey]) {
+            return gradesByKey[cellGradeKey];
+        }
+        return (risikoCfg.grades || [])[0] || null;
+    }
+
+    function applyGradeAppearance(gradeObj) {
+        if (!gradeObj) {
+            if (gradeSel) {
+                gradeSel.style.backgroundColor = '#ffffff';
+                gradeSel.style.color = '#0f172a';
+                gradeSel.style.borderColor = '#ced4da';
+                gradeSel.style.backgroundImage = '';
+            }
+            if (tindakText) tindakText.textContent = 'Skor, pita risiko, dan rekomendasi tindak lanjut akan muncul otomatis setelah Probabilitas dan Dampak dipilih.';
+            if (riskPanel) { riskPanel.style.backgroundColor = '#f8fafc'; riskPanel.style.borderColor = '#cbd5e1'; }
+            return;
+        }
+        const pillBg = gradeObj.warna_hex || '#475569';
+        const pillText = gradeObj.text_color || '#ffffff';
+        const panelBg = gradeObj.soft_bg || '#f8fafc';
+        const panelBorder = gradeObj.soft_border || '#cbd5e1';
+        if (gradeSel) {
+            gradeSel.style.backgroundColor = pillBg;
+            gradeSel.style.color = pillText;
+            gradeSel.style.borderColor = pillBg;
+            const chevronColor = pillText === '#ffffff' ? '%23ffffff' : '%231f2937';
+            gradeSel.style.backgroundImage = `url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='${chevronColor}' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e")`;
+        }
+        if (tindakText) tindakText.textContent = gradeObj.tindak_lanjut || '-';
+        if (riskPanel) { riskPanel.style.backgroundColor = panelBg; riskPanel.style.borderColor = panelBorder; }
+    }
+
+    function updateRiskCalculator(fromMatrixChange = true) {
         const dKode = dampakSel ? dampakSel.value : '';
         const pKode = probSel ? probSel.value : '';
         const dObj = risikoCfg.dampak[dKode] || null;
@@ -466,29 +499,39 @@ document.addEventListener('DOMContentLoaded', function () {
 
         if (!dObj || !pObj) {
             if (scoreInput) scoreInput.value = '-';
-            if (gradeWrap) gradeWrap.innerHTML = '<span class="ikp-risk-badge bg-secondary text-white">Belum dihitung</span>';
-            if (tindakText) tindakText.textContent = 'Pilih Dampak dan Probabilitas untuk menghitung skor dan grade risiko.';
-            if (riskPanel) { riskPanel.style.backgroundColor = '#f8fafc'; riskPanel.style.borderColor = '#cbd5e1'; }
+            const manualKey = gradeSel ? gradeSel.value : '';
+            applyGradeAppearance(manualKey ? (gradesByKey[manualKey] || null) : null);
             return;
         }
 
-        const skor = Number(dObj.skor) * Number(pObj.skor);
-        const gradeObj = (risikoCfg.grades || []).find(g => skor >= g.skor_min && skor <= g.skor_max) || null;
+        const dSkor = Number(dObj.skor);
+        const pSkor = Number(pObj.skor);
+        const skor = dSkor * pSkor;
+        if (scoreInput) scoreInput.value = `${skor} (Prob ${pSkor} × Dampak ${dSkor})`;
 
-        if (scoreInput) scoreInput.value = `${skor} (${dObj.skor} x ${pObj.skor})`;
-        if (gradeObj) {
-            const st = gradeStyleMap[gradeObj.grade] || { bg: '#f8fafc', border: '#cbd5e1', pillBg: '#475569', pillText: '#fff' };
-            if (gradeWrap) {
-                gradeWrap.innerHTML = `<span class="ikp-risk-badge" style="background:${st.pillBg};color:${st.pillText};">Grade ${escHtml(gradeObj.label)}</span>`;
-            }
-            if (tindakText) tindakText.textContent = gradeObj.tindak_lanjut || '-';
-            if (riskPanel) { riskPanel.style.backgroundColor = st.bg; riskPanel.style.borderColor = st.border; }
+        const autoGrade = resolveGradeFromMatrix(dSkor, pSkor);
+        if (fromMatrixChange && gradeSel && autoGrade) {
+            gradeSel.value = autoGrade.grade;
         }
+
+        const activeKey = (gradeSel && gradeSel.value) ? gradeSel.value : (autoGrade ? autoGrade.grade : '');
+        applyGradeAppearance(gradesByKey[activeKey] || autoGrade);
     }
 
-    if (dampakSel) dampakSel.addEventListener('change', updateRiskCalculator);
-    if (probSel) probSel.addEventListener('change', updateRiskCalculator);
-    updateRiskCalculator();
+    if (dampakSel) dampakSel.addEventListener('change', () => updateRiskCalculator(true));
+    if (probSel) probSel.addEventListener('change', () => updateRiskCalculator(true));
+    if (gradeSel) {
+        gradeSel.addEventListener('change', function () {
+            const picked = gradesByKey[this.value] || null;
+            if (picked) {
+                applyGradeAppearance(picked);
+            } else {
+                updateRiskCalculator(true);
+            }
+        });
+    }
+    // Saat halaman edit dimuat, pertahankan nilai dropdown bila sudah terisi manual sebelumnya; jika kosong hitung otomatis
+    updateRiskCalculator(!(gradeSel && gradeSel.value));
 
     // Sinkronkan batas minimum tanggal insiden dengan tanggal pelayanan
     const tglPel = document.getElementById('tgl_pelayanan');

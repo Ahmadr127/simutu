@@ -7,6 +7,14 @@
 
 @section('content')
     <section class="section">
+        @if (!empty($isPeriodeLocked) && !empty($lockBanner))
+            <div class="alert d-flex align-items-center gap-2 mb-3 py-2 px-3 border-0 shadow-sm"
+                 style="border-radius: 10px; background: #fef2f2; color: #991b1b; border-left: 4px solid #dc2626 !important;">
+                <i class="bi bi-lock-fill fs-5 flex-shrink-0"></i>
+                <span class="small fw-semibold">{{ $lockBanner }}</span>
+            </div>
+        @endif
+
         {{-- Filter & Legend Section --}}
         <div class="table-filter-section mb-4">
             <div class="row align-items-end">
@@ -80,10 +88,16 @@
                                                 style="cursor: pointer;">
                                                 <td class="text-center">{{ $i + 1 }}</td>
                                                 <td class="text-center" onclick="event.stopPropagation()">
-                                                    <button class="btn btn-sm btn-warning"
-                                                        onclick="openModal({{ $ind->id }}, '{{ addslashes($ind->nama_spm) }}', '{{ addslashes($analisaData[$ind->id]['analisa'] !== '-' ? $analisaData[$ind->id]['analisa'] : '') }}', '{{ addslashes($analisaData[$ind->id]['tindak_lanjut'] !== '-' ? $analisaData[$ind->id]['tindak_lanjut'] : '') }}', '{{ $ind->unit_id }}')">
-                                                        <i class="bi bi-pencil"></i>
-                                                    </button>
+                                                    @if (empty($isPeriodeLocked))
+                                                        <button class="btn btn-sm btn-warning"
+                                                            onclick="openModal({{ $ind->id }}, '{{ addslashes($ind->nama_spm) }}', '{{ addslashes($analisaData[$ind->id]['analisa'] !== '-' ? $analisaData[$ind->id]['analisa'] : '') }}', '{{ addslashes($analisaData[$ind->id]['tindak_lanjut'] !== '-' ? $analisaData[$ind->id]['tindak_lanjut'] : '') }}', '{{ $ind->unit_id }}')">
+                                                            <i class="bi bi-pencil"></i>
+                                                        </button>
+                                                    @else
+                                                        <span class="btn btn-sm btn-outline-secondary disabled" title="Periode/bulan terkunci (Mode Baca Saja)">
+                                                            <i class="bi bi-lock-fill"></i>
+                                                        </span>
+                                                    @endif
                                                     <button class="btn btn-sm btn-info"
                                                         onclick="loadChart({{ $ind->id }}, '{{ addslashes($ind->nama_spm) }}', '{{ addslashes($ind->nama_unit ?? '-') }}', 'SPM', '{{ $ind->unit_id }}')">
                                                         <i class="bi bi-bar-chart"></i>

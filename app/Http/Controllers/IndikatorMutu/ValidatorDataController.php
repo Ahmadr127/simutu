@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
 use Storage;
 use App\Services\IndikatorMutuService;
+use App\Services\PeriodeLockService;
 
 class ValidatorDataController extends Controller
 {
@@ -27,8 +28,6 @@ class ValidatorDataController extends Controller
             return back()->with('error', 'Periode mutu aktif belum disetting');
         }
 
-        $availableMonths = $this->getAvailableValidationMonths($user);
-
         // Determine smart default month based on current time and period
         $now = now();
         $periodStart = Carbon::parse($periodeAktif->tanggal_mulai);
@@ -45,6 +44,9 @@ class ValidatorDataController extends Controller
             $smartDefaultTahun = $periodEnd->year;
         }
 
+        $tahunList = PeriodeLockService::getPeriodeYears();
+        $defaultActiveYear = PeriodeLockService::getActiveYear();
+
         // Reset filters if coming from a different page
         $prevPath = parse_url(url()->previous(), PHP_URL_PATH);
         $currPath = $request->getPathInfo();
@@ -55,24 +57,39 @@ class ValidatorDataController extends Controller
         // Use structured session for filters
         $filters = session('simmutu_filters', []);
 
+        if ($request->filled('tahun')) {
+            $tahun = (int) $request->tahun;
+        } elseif (!empty($filters['tahun'])) {
+            $tahun = (int) $filters['tahun'];
+        } else {
+            $tahun = $defaultActiveYear;
+        }
+
+        $periodeDipilih = DB::table('tbl_periode')
+            ->where('tahun', $tahun)
+            ->orderByRaw("CASE WHEN status = 'aktif' THEN 0 ELSE 1 END")
+            ->orderByDesc('id')
+            ->first() ?? $periodeAktif;
+
+        $availableMonths = $this->getAvailableValidationMonths($user, $periodeDipilih);
+
         if (!$request->has('bulan')) {
             $bulan = $filters['bulan'] ?? null;
-            $tahun = $filters['tahun'] ?? null;
 
-            if (!$bulan || !$tahun) {
+            if (!$bulan) {
                 if ($availableMonths->isNotEmpty()) {
                     $firstAvailable = $availableMonths->first();
                     $bulan = $firstAvailable->bulan;
-                    $tahun = $firstAvailable->tahun;
                 } else {
                     $bulan = $smartDefaultBulan;
-                    $tahun = $smartDefaultTahun;
                 }
             }
         } else {
-            $bulan = (int) $request->bulan;
-            $tahun = (int) $request->tahun;
+            $bulan = max(1, min(12, (int) $request->bulan));
         }
+
+        $isPeriodeLocked = PeriodeLockService::isMonthClosed($tahun, (int) $bulan, $user);
+        $lockBanner = PeriodeLockService::lockBannerMessage($tahun, (int) $bulan);
 
         $isAdminMutu = $user->isKomiteMutu();
         $canSelectUnit = $isAdminMutu || $user->hasMultipleUnits();
@@ -122,7 +139,8 @@ class ValidatorDataController extends Controller
         $indikators = $this->indikatorService->getIndikator(
             $user,
             $kategoriIndikator,
-            $unitIdFilter ? (int) $unitIdFilter : null
+            $unitIdFilter ? (int) $unitIdFilter : null,
+            $tahun
         );
 
         // Removed restrictive monthly filters to allow all active indicators for the period to show up
@@ -221,10 +239,13 @@ class ValidatorDataController extends Controller
         $viewData = [
             'indikators' => $indikators,
             'rekapBulanan' => $rekapBulanan,
-            'periode' => $periodeAktif,
+            'periode' => $periodeDipilih,
             'kategoriIndikatorList' => $kategoriIndikatorList,
             'bulan' => $bulan,
             'tahun' => $tahun,
+            'tahunList' => $tahunList,
+            'isPeriodeLocked' => $isPeriodeLocked,
+            'lockBanner' => $lockBanner,
             'kalenderData' => $kalenderData,
             'selectedIndikator' => $selectedIndikator,
             'selectedIndikatorId' => (int) $selectedIndikatorId,
@@ -247,7 +268,7 @@ class ValidatorDataController extends Controller
 
     private function getRekapBulanan($user, $bulan, $tahun, $kategoriIndikator = null)
     {
-        $indikators = $this->indikatorService->getIndikator($user, $kategoriIndikator);
+        $indikators = $this->indikatorService->getIndikator($user, $kategoriIndikator, null, (int) $tahun);
 
         $start = Carbon::create($tahun, $bulan, 1)->startOfMonth();
         $end = Carbon::create($tahun, $bulan, 1)->endOfMonth();
@@ -324,6 +345,9 @@ class ValidatorDataController extends Controller
             'file_laporan' => 'nullable|file|mimes:xlsx,xls,pdf',
         ]);
 
+        $tanggal = Carbon::parse($request->tanggal_laporan);
+        PeriodeLockService::abortIfLocked((int) $tanggal->year, (int) $tanggal->month, auth()->user());
+
         DB::beginTransaction();
 
         try {
@@ -332,8 +356,6 @@ class ValidatorDataController extends Controller
             if (!$periodeAktif) {
                 return back()->with('error', 'Periode aktif tidak ditemukan');
             }
-
-            $tanggal = Carbon::parse($request->tanggal_laporan);
 
             $resultDeadline = $this->validasiDeadline(
                 $periodeAktif,
@@ -528,6 +550,9 @@ class ValidatorDataController extends Controller
             'file_laporan' => 'nullable|file|mimes:xlsx,xls,pdf|max:5120',
         ]);
 
+        $tanggalValidator = Carbon::parse($data->tanggal_laporan);
+        PeriodeLockService::abortIfLocked((int) $tanggalValidator->year, (int) $tanggalValidator->month, auth()->user());
+
         DB::beginTransaction();
 
         try {
@@ -542,8 +567,6 @@ class ValidatorDataController extends Controller
             if (!$periodeAktif) {
                 return back()->with('error', 'Periode aktif tidak ditemukan');
             }
-
-            $tanggalValidator = Carbon::parse($data->tanggal_laporan);
 
             $resultDeadline = $this->validasiDeadline(
                 $periodeAktif,
@@ -665,9 +688,9 @@ class ValidatorDataController extends Controller
     }
 
 
-    private function getAvailableValidationMonths($user)
+    private function getAvailableValidationMonths($user, $periodeOverride = null)
     {
-        $periode = $this->indikatorService->getPeriodeAktif();
+        $periode = $periodeOverride ?? $this->indikatorService->getPeriodeAktif();
         if (!$periode)
             return collect();
 

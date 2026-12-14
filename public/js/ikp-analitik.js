@@ -279,6 +279,8 @@
         setText('statRtRatio', `${summary.tepat_waktu ?? 0}/${total} tepat waktu`);
         setText('statRtLt24', summary.lt_24h ?? 0);
         setText('statRisikoTinggi', summary.risiko_tinggi ?? 0);
+        if (summary.risiko_tinggi_label) setText('statRisikoTinggiSub', summary.risiko_tinggi_label);
+        if (summary.jenis_insiden_label) setText('chartJenisSubtitle', summary.jenis_insiden_label);
 
         renderChampionLeaderboard(data);
 
@@ -296,12 +298,13 @@
 
         // 1. Jenis Insiden
         const jenis = c.jenis_insiden || [];
+        const jenisPalette = ['#dc2626', '#f97316', '#0ea5e9', '#eab308', '#64748b', '#7c3aed', '#0d9488'];
         renderVerticalBar(
             'jenis',
             'chartIkpJenis',
             jenis.map(i => i.label),
             jenis.map(i => i.jumlah),
-            ['#dc2626', '#f97316', '#0ea5e9', '#eab308', '#64748b'],
+            jenis.map((_, idx) => jenisPalette[idx % jenisPalette.length]),
             jenis.map(i => i.nama)
         );
 

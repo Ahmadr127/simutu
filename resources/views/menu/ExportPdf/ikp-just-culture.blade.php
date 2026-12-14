@@ -445,34 +445,30 @@
         </div>
     </div>
 
-    {{-- BAGIAN VI: PENGESAHAN --}}
+    {{-- BAGIAN VI: PENGESAHAN (Kiri ke Kanan: Mengetahui 2 | Mengetahui 1 | Dibuat oleh) --}}
     <div class="avoid-break">
         <div class="section-heading">BAGIAN VI: PENGESAHAN</div>
         @php
-            $s1 = $pengesahan['ketua_1'] ?? [];
-            $s2 = $pengesahan['ketua_2'] ?? [];
-            $s3 = $pengesahan['kepala_unit'] ?? [];
+            $signCols = [
+                ['label' => 'Mengetahui 2', 'row' => $pengesahan['mengetahui_2'] ?? $pengesahan['ketua_2'] ?? []],
+                ['label' => 'Mengetahui 1', 'row' => $pengesahan['mengetahui_1'] ?? $pengesahan['ketua_1'] ?? []],
+                ['label' => 'Dibuat oleh',  'row' => $pengesahan['dibuat_oleh']  ?? $pengesahan['kepala_unit'] ?? []],
+            ];
         @endphp
         <table class="sign-table">
             <tr>
-                <td>
-                    <div class="sign-title">{{ !empty($s1['jabatan']) ? $s1['jabatan'] : '...............................' }}</div>
-                    <div class="sign-space"></div>
-                    <div class="sign-name">({{ !empty($s1['nama']) ? $s1['nama'] : '______________________' }})</div>
-                    <div class="sign-date">Tgl: {{ $fmtSignDate($s1['tanggal'] ?? null) }}</div>
-                </td>
-                <td>
-                    <div class="sign-title">{{ !empty($s2['jabatan']) ? $s2['jabatan'] : '...............................' }}</div>
-                    <div class="sign-space"></div>
-                    <div class="sign-name">({{ !empty($s2['nama']) ? $s2['nama'] : '______________________' }})</div>
-                    <div class="sign-date">Tgl: {{ $fmtSignDate($s2['tanggal'] ?? null) }}</div>
-                </td>
-                <td>
-                    <div class="sign-title">{{ !empty($s3['jabatan']) ? $s3['jabatan'] : '...............................' }}</div>
-                    <div class="sign-space"></div>
-                    <div class="sign-name">({{ !empty($s3['nama']) ? $s3['nama'] : '______________________' }})</div>
-                    <div class="sign-date">Tgl: {{ $fmtSignDate($s3['tanggal'] ?? null) }}</div>
-                </td>
+                @foreach ($signCols as $sc)
+                    @php $sRow = is_array($sc['row']) ? $sc['row'] : []; @endphp
+                    <td>
+                        <div class="sign-title" style="margin-bottom: 2px;">{{ $sc['label'] }}</div>
+                        <div style="font-size: 8.5pt; color: #334155; min-height: 14px;">
+                            {{ !empty($sRow['jabatan']) ? $sRow['jabatan'] : '...............................' }}
+                        </div>
+                        <div class="sign-space"></div>
+                        <div class="sign-name">({{ !empty($sRow['nama']) ? $sRow['nama'] : '______________________' }})</div>
+                        <div class="sign-date">Tanggal: {{ $fmtSignDate($sRow['tanggal'] ?? null) }}</div>
+                    </td>
+                @endforeach
             </tr>
         </table>
     </div>

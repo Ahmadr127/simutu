@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\ManajemenRisiko\RiskProposal;
 use App\Models\ManajemenRisiko\RiskRegister;
 use App\Services\Ikp\IkpAnalitikService;
+use App\Services\MasterCacheService;
+use App\Services\PeriodeLockService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,15 +26,19 @@ class RiskProposalController extends Controller
         $user = Auth::user();
         $isTimMutu = RiskRegisterController::isTimMutu($user);
 
+        $currentYear = PeriodeLockService::getActiveYear();
+        $nextYear = $currentYear + 1;
+
         $validated = $request->validate([
-            'tahun_usulan' => ['required', 'integer', 'min:2020', 'max:2100'],
+            'tahun_usulan' => ['required', 'integer', Rule::in([$currentYear, $nextYear])],
             'bulan' => ['required', 'integer', 'min:1', 'max:12'],
             'unit_id' => ['nullable', 'integer', 'exists:tbl_unit,id'],
             'judul_risiko' => ['required', 'string', 'max:255'],
-            'jenis_risiko' => ['required', 'string', Rule::in(array_keys(RiskProposal::JENIS_RISIKO_DESCRIPTIONS))],
+            'jenis_risiko' => ['required', 'string', Rule::in(array_keys(MasterCacheService::jenisRisikoDescriptions()))],
             'uraian_usulan' => ['required', 'string'],
             'file_usulan' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
         ], [
+            'tahun_usulan.in' => "Tahun Usulan hanya dapat memilih Tahun Berjalan ({$currentYear}) atau Tahun Depan ({$nextYear}).",
             'jenis_risiko.required' => 'Jenis Risiko wajib dipilih.',
             'file_usulan.mimes' => 'Format lampiran usulan harus PDF, JPG, atau PNG.',
             'file_usulan.max' => 'Ukuran file usulan maksimal 5 MB.',
@@ -80,15 +86,19 @@ class RiskProposalController extends Controller
             abort(403, 'Anda tidak berhak mengubah usulan Risk Register ini.');
         }
 
+        $currentYear = PeriodeLockService::getActiveYear();
+        $nextYear = $currentYear + 1;
+
         $validated = $request->validate([
-            'tahun_usulan' => ['required', 'integer', 'min:2020', 'max:2100'],
+            'tahun_usulan' => ['required', 'integer', Rule::in([$currentYear, $nextYear])],
             'bulan' => ['required', 'integer', 'min:1', 'max:12'],
             'unit_id' => ['nullable', 'integer', 'exists:tbl_unit,id'],
             'judul_risiko' => ['required', 'string', 'max:255'],
-            'jenis_risiko' => ['required', 'string', Rule::in(array_keys(RiskProposal::JENIS_RISIKO_DESCRIPTIONS))],
+            'jenis_risiko' => ['required', 'string', Rule::in(array_keys(MasterCacheService::jenisRisikoDescriptions()))],
             'uraian_usulan' => ['required', 'string'],
             'file_usulan' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
         ], [
+            'tahun_usulan.in' => "Tahun Usulan hanya dapat memilih Tahun Berjalan ({$currentYear}) atau Tahun Depan ({$nextYear}).",
             'jenis_risiko.required' => 'Jenis Risiko wajib dipilih.',
             'file_usulan.mimes' => 'Format lampiran usulan harus PDF, JPG, atau PNG.',
             'file_usulan.max' => 'Ukuran file usulan maksimal 5 MB.',
@@ -204,6 +214,33 @@ class RiskProposalController extends Controller
         return response()->file($fullPath, [
             'Content-Disposition' => 'inline; filename="' . $safeName . '"',
         ]);
+    }
+
+    /**
+     * Hapus lampiran file pada Usulan Risk Register tanpa menghapus data usulannya.
+     * Terkunci untuk akun Unit setelah status diverifikasi (Diterima / Ditolak).
+     */
+    public function destroyFile(RiskProposal $proposal): RedirectResponse
+    {
+        $user = Auth::user();
+        $isTimMutu = RiskRegisterController::isTimMutu($user);
+
+        if (!$isTimMutu && !((int) $proposal->created_by === (int) $user->id && $proposal->status_usulan === RiskProposal::STATUS_DIAJUKAN)) {
+            abort(403, 'Penghapusan lampiran terkunci karena usulan sudah diverifikasi atau bukan milik Anda.');
+        }
+
+        if ($proposal->file_path && Storage::disk('local')->exists($proposal->file_path)) {
+            Storage::disk('local')->delete($proposal->file_path);
+        }
+
+        $proposal->update([
+            'file_name' => null,
+            'file_path' => null,
+        ]);
+
+        return redirect()
+            ->route('manajemen-risiko.index', ['tab' => 'usulan'])
+            ->with('success', 'Lampiran file usulan Risk Register berhasil dihapus.');
     }
 
     public function destroy(RiskProposal $proposal): RedirectResponse

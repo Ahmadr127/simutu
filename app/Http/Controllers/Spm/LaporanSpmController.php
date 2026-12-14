@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Auth;
 use App\Models\SpmLaporanAnalis;
+use App\Services\PeriodeLockService;
 use Carbon\Carbon;
 
 class LaporanSpmController extends Controller
@@ -34,29 +35,44 @@ class LaporanSpmController extends Controller
             session()->forget('simmutu_filters');
         }
 
+        $tahunAktif = PeriodeLockService::getPeriodeYears();
+        $defaultActiveYear = PeriodeLockService::getActiveYear();
+
         // Use structured session for filters
         $filters = session('simmutu_filters', []);
 
+        if ($request->filled('tahun')) {
+            $tahun = (int) $request->tahun;
+        } elseif (!empty($filters['tahun'])) {
+            $tahun = (int) $filters['tahun'];
+        } else {
+            $tahun = $defaultActiveYear;
+        }
+
         if (!$request->has('bulan')) {
             $bulan = $filters['bulan'] ?? null;
-            $tahun = $filters['tahun'] ?? null;
-            
-            if (!$bulan || !$tahun) {
+
+            if (!$bulan) {
                 if ($now->between($periodStart, $periodEnd)) {
                     $bulan = $now->month;
-                    $tahun = $now->year;
                 } elseif ($now->lt($periodStart)) {
                     $bulan = $periodStart->month;
-                    $tahun = $periodStart->year;
                 } else {
                     $bulan = $periodEnd->month;
-                    $tahun = $periodEnd->year;
                 }
             }
         } else {
-            $bulan = (int)$request->bulan;
-            $tahun = (int)$request->tahun;
+            $bulan = max(1, min(12, (int) $request->bulan));
         }
+
+        $periodeDipilih = DB::table('tbl_periode')
+            ->where('tahun', $tahun)
+            ->orderByRaw("CASE WHEN status = 'aktif' THEN 0 ELSE 1 END")
+            ->orderByDesc('id')
+            ->first() ?? $periodeAktif;
+
+        $isPeriodeLocked = PeriodeLockService::isMonthClosed($tahun, (int) $bulan, $user);
+        $lockBanner = PeriodeLockService::lockBannerMessage($tahun, (int) $bulan);
 
         $isAdminMutu = $user->isKomiteMutu();
         $canSelectUnit = $isAdminMutu || $user->hasMultipleUnits();
@@ -95,13 +111,15 @@ class LaporanSpmController extends Controller
 
         $spmsQuery = DB::table('tbl_spm')
             ->leftJoin('tbl_unit', 'tbl_unit.id', '=', 'tbl_spm.unit_id')
-            ->join('tbl_spm_periode', function ($join) use ($periodeAktif) {
+            ->join('tbl_spm_periode', function ($join) use ($periodeDipilih) {
                 $join->on('tbl_spm.id', '=', 'tbl_spm_periode.spm_id')
-                     ->where('tbl_spm_periode.periode_id', $periodeAktif->id)
+                     ->where('tbl_spm_periode.periode_id', $periodeDipilih->id)
                      ->where('tbl_spm_periode.status', 'aktif');
             })
-            ->select('tbl_spm.*', 'tbl_unit.nama_unit')
-            ->where('tbl_spm.status_spm', 'aktif');
+            ->select('tbl_spm.*', 'tbl_unit.nama_unit');
+        if (strtolower((string) $periodeDipilih->status) === 'aktif') {
+            $spmsQuery->where('tbl_spm.status_spm', 'aktif');
+        }
         if ($unitIdFilter) {
             $spmsQuery->where('tbl_spm.unit_id', $unitIdFilter);
         } elseif (!$isAdminMutu) {
@@ -174,11 +192,14 @@ class LaporanSpmController extends Controller
             'spms' => $spms,
             'rekapBulanan' => $rekapBulanan,
             'periodeAktif' => $periodeAktif,
-            'periode' => $periodeAktif,
+            'periode' => $periodeDipilih,
             'kategoriSpmList' => $kategoriSpmList,
             'kategoriSpm' => $kategoriSpm,
             'bulan' => $bulan,
             'tahun' => $tahun,
+            'tahunAktif' => $tahunAktif,
+            'isPeriodeLocked' => $isPeriodeLocked,
+            'lockBanner' => $lockBanner,
             'kalenderData' => $kalenderData,
             'laporanData' => $kalenderData,
             'selectedSpm' => $selectedSpm,
@@ -253,6 +274,7 @@ class LaporanSpmController extends Controller
         ]);
 
         $tanggal = Carbon::parse($request->tanggal_laporan);
+        PeriodeLockService::abortIfLocked((int) $tanggal->year, (int) $tanggal->month, auth()->user());
         
         $spm = DB::table('tbl_spm')->where('id', $request->spm_id)->first();
         if (!$spm) return back()->with('error', 'SPM tidak ditemukan');
@@ -322,6 +344,13 @@ class LaporanSpmController extends Controller
         ]);
 
         $laporan = SpmLaporanAnalis::findOrFail($id);
+        $user = auth()->user();
+        if (!$user->isKomiteMutu() && !$user->hasUnit((int) $laporan->unit_id)) {
+            abort(403, 'Anda tidak memiliki akses untuk mengubah laporan SPM unit ini.');
+        }
+        $tanggalLaporan = Carbon::parse($laporan->tanggal_laporan);
+        PeriodeLockService::abortIfLocked((int) $tanggalLaporan->year, (int) $tanggalLaporan->month, $user);
+
         $spm = DB::table('tbl_spm')->where('id', $laporan->spm_id)->first();
 
         $nilai = ($request->denominator > 0) ? ($request->numerator / $request->denominator) * 100 : null;

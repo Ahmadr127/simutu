@@ -101,6 +101,14 @@
     </div>
 
     {{-- Header Profil Risiko + Navigasi Cepat 12 Bulan --}}
+    @if (!empty($lockBanner) && !empty($isPeriodeLocked))
+        <div class="alert d-flex align-items-center gap-2 mb-3 py-2 px-3 border-0 shadow-sm"
+             style="border-radius: 10px; background: #fef2f2; color: #991b1b; border-left: 4px solid #dc2626 !important;">
+            <i class="bi bi-lock-fill fs-5 flex-shrink-0"></i>
+            <span class="small fw-semibold">{{ $lockBanner }}</span>
+        </div>
+    @endif
+
     <div class="mrm-card p-4 mb-3">
         <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
             <span class="mr-cat-badge mr-cat-{{ $risk->kategori }}">
@@ -340,7 +348,7 @@
                                     </div>
                                     <div class="d-flex align-items-center gap-1 flex-shrink-0">
                                         <a href="{{ route('manajemen-risiko.attachment.view', $att) }}" target="_blank"
-                                           class="btn btn-sm btn-outline-primary py-0 px-2" title="Preview">
+                                           class="btn btn-sm btn-outline-primary py-0 px-2" title="Lihat File">
                                             <i class="bi bi-eye"></i>
                                         </a>
                                         <a href="{{ route('manajemen-risiko.attachment.view', ['attachment' => $att->id, 'download' => 1]) }}"
@@ -348,8 +356,14 @@
                                             <i class="bi bi-download"></i>
                                         </a>
                                         @if ($canEdit)
+                                            <button type="button" class="btn btn-sm btn-outline-warning py-0 px-2 js-mr-replace-att"
+                                                    data-replace-url="{{ route('manajemen-risiko.attachment.replace', $att) }}"
+                                                    data-file-name="{{ $att->file_name }}"
+                                                    title="Ganti File">
+                                                <i class="bi bi-arrow-repeat"></i>
+                                            </button>
                                             <form action="{{ route('manajemen-risiko.attachment.destroy', $att) }}" method="POST" class="d-inline"
-                                                  onsubmit="return confirm('Hapus dokumen bukti ini secara permanen?');">
+                                                  onsubmit="return confirm('Hapus dokumen bukti {{ addslashes($att->file_name) }} secara permanen?');">
                                                 @csrf
                                                 @method('DELETE')
                                                 <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2" title="Hapus">
@@ -372,4 +386,54 @@
         </div>
     </div>
 </section>
+
+@if ($canEdit)
+    <div class="modal fade" id="modalReplaceRiskAtt" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <form id="formReplaceRiskAtt" method="POST" enctype="multipart/form-data" class="modal-content border-0 shadow-lg" style="border-radius: 14px; overflow: hidden;">
+                @csrf
+                <div class="modal-header bg-white border-bottom py-3 px-4">
+                    <h5 class="modal-title fw-bold mb-0" style="font-size: 1rem; color: #0f172a;">Ganti Dokumen Bukti Risk Register</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="small text-muted mb-2">File saat ini: <strong class="text-dark" id="replaceRiskOldName">-</strong></div>
+                    <label class="form-label small fw-semibold text-dark">Pilih File Pengganti (PDF / JPG / PNG, maks. 5 MB) <span class="text-danger">*</span></label>
+                    <input type="file" name="file_pengganti" class="form-control form-control-sm"
+                           accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" required>
+                    <div class="form-text small">File lama akan otomatis dihapus dari server setelah file pengganti tersimpan.</div>
+                </div>
+                <div class="modal-footer bg-light border-top py-2 px-4">
+                    <button type="button" class="btn btn-sm btn-secondary px-3" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-sm btn-warning text-white fw-semibold px-4">
+                        <i class="bi bi-arrow-repeat me-1"></i> Ganti File
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+@endif
 @endsection
+
+@if ($canEdit)
+@push('js')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const modalEl = document.getElementById('modalReplaceRiskAtt');
+    const formEl = document.getElementById('formReplaceRiskAtt');
+    const nameEl = document.getElementById('replaceRiskOldName');
+    if (!modalEl || !formEl) return;
+
+    document.querySelectorAll('.js-mr-replace-att').forEach(btn => {
+        btn.addEventListener('click', function () {
+            formEl.action = this.dataset.replaceUrl || '';
+            if (nameEl) nameEl.textContent = this.dataset.fileName || '-';
+            const inp = formEl.querySelector('input[type="file"]');
+            if (inp) inp.value = '';
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        });
+    });
+});
+</script>
+@endpush
+@endif

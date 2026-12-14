@@ -8,6 +8,9 @@ use App\Models\ManajemenRisiko\SpiAudit;
 use App\Models\ManajemenRisiko\SpiReport;
 use App\Models\tbl_unit;
 use App\Models\User;
+use App\Services\Ikp\IkpAksesService;
+use App\Services\MasterCacheService;
+use App\Services\PeriodeLockService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -48,6 +51,19 @@ class AuditSpiController extends Controller
         return (int) $user->role_id === 1 || $user->isSpi();
     }
 
+    /**
+     * SPI, Tim Mutu, dan Administrator tetap dapat mengganti atau menghapus file bukti
+     * meskipun status temuan sudah diverifikasi (Terpenuhi / Tidak Terpenuhi).
+     */
+    public static function canManageAttachments(?User $user): bool
+    {
+        if (!$user) {
+            return false;
+        }
+
+        return self::canVerify($user) || IkpAksesService::isTimMutu($user);
+    }
+
     private function canAccessAudit(User $user, SpiAudit $audit): bool
     {
         if (self::isOversight($user)) {
@@ -63,10 +79,12 @@ class AuditSpiController extends Controller
         $isOversight = self::isOversight($user);
         $canVerify = self::canVerify($user);
 
-        $tahunBerjalan = (int) now()->year;
+        $tahunBerjalan = PeriodeLockService::getActiveYear();
         $currentQuarter = 'Q' . (int) ceil(now()->month / 3);
 
         $selectedTahun = $request->filled('tahun') ? (int) $request->input('tahun') : $tahunBerjalan;
+        $isPeriodeLocked = PeriodeLockService::isYearLocked($selectedTahun, $user);
+        $lockBanner = PeriodeLockService::lockBannerMessage($selectedTahun);
         $rawQuarter = $request->input('quarter');
         if ($rawQuarter === null) {
             $selectedQuarter = $currentQuarter;
@@ -88,12 +106,11 @@ class AuditSpiController extends Controller
         $q = trim((string) $request->input('q', ''));
 
         $tahunDb = SpiAudit::query()->distinct()->pluck('tahun')->map(fn ($y) => (int) $y)->all();
-        $tahunList = array_values(array_unique(array_merge([$tahunBerjalan], $tahunDb)));
+        $tahunList = array_values(array_unique(array_merge(PeriodeLockService::getPeriodeYears(), $tahunDb)));
         rsort($tahunList);
 
-        // Query utama dengan isolasi ketat untuk unit yang diaudit
+        // Query utama dengan isolasi ketat untuk unit yang diaudit (tanpa eager load berlebih)
         $baseQuery = SpiAudit::query()
-            ->with(['unit', 'attachments.uploader', 'verifier', 'pembuat'])
             ->where('tahun', $selectedTahun)
             ->when(!$isOversight, fn ($qb) => $qb->whereIn('unit_id', $user->unitIds()))
             ->when($selectedUnitId, fn ($qb) => $qb->where('unit_id', $selectedUnitId));
@@ -104,6 +121,7 @@ class AuditSpiController extends Controller
             $quarterStats[$qKey] = ['total' => 0, 'terpenuhi' => 0, 'persen' => 0];
         }
         $qRows = (clone $baseQuery)
+            ->setEagerLoads([])
             ->reorder()
             ->selectRaw("quarter, COUNT(*) AS total, SUM(CASE WHEN status_verifikasi = ? THEN 1 ELSE 0 END) AS terpenuhi", [SpiAudit::STATUS_TERPENUHI])
             ->groupBy('quarter')
@@ -120,8 +138,9 @@ class AuditSpiController extends Controller
             }
         }
 
-        // Daftar temuan terfilter
+        // Daftar temuan terfilter — hanya eager load relasi yang dipakai tabel & modal
         $audits = (clone $baseQuery)
+            ->with(['unit:id,nama_unit', 'attachments.uploader:id,nama_lengkap,username'])
             ->when($selectedQuarter !== '', fn ($qb) => $qb->where('quarter', $selectedQuarter))
             ->when($selectedStatus !== '', fn ($qb) => $qb->where('status_verifikasi', $selectedStatus))
             ->when($q !== '', function ($qb) use ($q) {
@@ -172,22 +191,26 @@ class AuditSpiController extends Controller
             ];
         })->sortBy('nama_unit')->values()->all();
 
+        $allUnits = MasterCacheService::units();
         $units = $isOversight
-            ? tbl_unit::orderBy('nama_unit')->get()
-            : tbl_unit::whereIn('id', $user->unitIds())->orderBy('nama_unit')->get();
+            ? $allUnits
+            : $allUnits->whereIn('id', $user->unitIds())->values();
 
-        $spiReportsCount = ($isOversight && Schema::hasTable('tbl_spi_reports'))
-            ? SpiReport::query()->where('tahun', $selectedTahun)->count()
+        $spiReportsCount = $isOversight
+            ? MasterCacheService::spiReportsCount($selectedTahun)
             : 0;
 
         return view('menu.AuditSpi.index', [
             'isOversight' => $isOversight,
             'canVerify' => $canVerify,
+            'canManageAttachments' => self::canManageAttachments($user),
             'audits' => $audits,
             'unitRecap' => $unitRecap,
             'units' => $units,
             'tahunList' => $tahunList,
             'selectedTahun' => $selectedTahun,
+            'isPeriodeLocked' => $isPeriodeLocked,
+            'lockBanner' => $lockBanner,
             'selectedQuarter' => $selectedQuarter,
             'selectedUnitId' => $selectedUnitId,
             'selectedStatus' => $selectedStatus,
@@ -338,19 +361,20 @@ class AuditSpiController extends Controller
     }
 
     /**
-     * Upload / Upload Ulang Bukti Dokumen oleh Unit yang Diaudit (hanya saat belum_upload / revisi) atau SPI.
+     * Upload / Tambah Bukti Dokumen oleh Unit (saat belum_upload / menunggu_verifikasi / revisi) atau SPI / Tim Mutu / Admin.
      */
     public function uploadBukti(Request $request, SpiAudit $audit): RedirectResponse
     {
         $user = Auth::user();
-        $canVerify = self::canVerify($user);
+        $canManage = self::canManageAttachments($user);
 
-        if (!$canVerify) {
+        if (!$canManage) {
             if (!$user->hasUnit((int) $audit->unit_id)) {
                 abort(403, 'Anda tidak berhak mengunggah bukti untuk unit lain.');
             }
-            if (!$audit->unitBisaUpload()) {
-                return back()->with('error', 'Unggah bukti hanya diizinkan ketika status Belum Upload atau Revisi.');
+            PeriodeLockService::abortIfLocked((int) $audit->tahun, $audit->tanggal_audit ? (int) $audit->tanggal_audit->month : null, $user);
+            if (!$audit->unitBisaKelolaBukti()) {
+                abort(403, 'Unggah bukti terkunci karena status temuan Audit SPI sudah diverifikasi.');
             }
         }
 
@@ -364,7 +388,7 @@ class AuditSpiController extends Controller
             'lampiran.*.max' => 'Ukuran setiap file maksimal 5 MB.',
         ]);
 
-        DB::transaction(function () use ($audit, $request, $user, $canVerify) {
+        DB::transaction(function () use ($audit, $request, $user, $canManage) {
             foreach ($request->file('lampiran', []) as $file) {
                 if (!$file || !$file->isValid()) {
                     continue;
@@ -379,7 +403,7 @@ class AuditSpiController extends Controller
                 ]);
             }
 
-            if (!$canVerify || in_array($audit->status_verifikasi, [SpiAudit::STATUS_BELUM_UPLOAD, SpiAudit::STATUS_REVISI], true)) {
+            if (!$canManage || in_array($audit->status_verifikasi, [SpiAudit::STATUS_BELUM_UPLOAD, SpiAudit::STATUS_REVISI], true)) {
                 $audit->update([
                     'status_verifikasi' => SpiAudit::STATUS_MENUNGGU,
                 ]);
@@ -390,20 +414,24 @@ class AuditSpiController extends Controller
     }
 
     /**
-     * Ganti dokumen bukti yang sudah terunggah jika terjadi salah upload (Unit saat belum terpenuhi / revisi, atau SPI).
+     * Ganti dokumen bukti yang sudah terunggah jika terjadi salah upload
+     * (Unit saat menunggu_verifikasi / revisi / belum_upload, atau SPI / Tim Mutu / Admin kapan saja).
      */
     public function replaceAttachment(Request $request, SpiAttachment $attachment): RedirectResponse
     {
         $user = Auth::user();
         $audit = $attachment->audit;
-        $canVerify = self::canVerify($user);
+        $canManage = self::canManageAttachments($user);
 
         if (!$audit) {
             abort(404);
         }
 
-        if (!$canVerify && (!$user->hasUnit((int) $audit->unit_id) || !$audit->unitBisaUpload())) {
-            abort(403, 'Anda tidak berhak mengganti dokumen bukti ini.');
+        if (!$canManage) {
+            PeriodeLockService::abortIfLocked((int) $audit->tahun, $audit->tanggal_audit ? (int) $audit->tanggal_audit->month : null, $user);
+        }
+        if (!$canManage && (!$user->hasUnit((int) $audit->unit_id) || !$audit->unitBisaKelolaBukti())) {
+            abort(403, 'Penggantian dokumen bukti terkunci karena status temuan sudah diverifikasi atau bukan milik unit Anda.');
         }
 
         $request->validate([
@@ -500,22 +528,44 @@ class AuditSpiController extends Controller
     {
         $user = Auth::user();
         $audit = $attachment->audit;
-        $canVerify = self::canVerify($user);
+        $canManage = self::canManageAttachments($user);
 
         if (!$audit) {
             abort(404);
         }
 
-        if (!$canVerify && (!$user->hasUnit((int) $audit->unit_id) || !$audit->unitBisaUpload())) {
-            abort(403, 'Anda tidak berhak menghapus dokumen bukti ini.');
+        if (!$canManage) {
+            PeriodeLockService::abortIfLocked((int) $audit->tahun, $audit->tanggal_audit ? (int) $audit->tanggal_audit->month : null, $user);
+        }
+        if (!$canManage && (!$user->hasUnit((int) $audit->unit_id) || !$audit->unitBisaKelolaBukti())) {
+            abort(403, 'Penghapusan dokumen bukti terkunci karena status temuan sudah diverifikasi atau bukan milik unit Anda.');
         }
 
-        if ($attachment->file_path && Storage::disk('local')->exists($attachment->file_path)) {
-            Storage::disk('local')->delete($attachment->file_path);
-        }
-        $attachment->delete();
+        $filePath = $attachment->file_path;
+        $revertedStatusLabel = null;
 
-        return back()->with('success', 'Dokumen bukti berhasil dihapus.');
+        DB::transaction(function () use ($attachment, $audit, &$revertedStatusLabel) {
+            $attachment->delete();
+
+            // Jika seluruh file bukti dihapus saat status Menunggu Verifikasi, kembalikan otomatis ke Revisi / Belum Upload
+            if ($audit->status_verifikasi === SpiAudit::STATUS_MENUNGGU && $audit->attachments()->count() === 0) {
+                $nextStatus = trim((string) $audit->catatan_revisi) !== ''
+                    ? SpiAudit::STATUS_REVISI
+                    : SpiAudit::STATUS_BELUM_UPLOAD;
+                $audit->update(['status_verifikasi' => $nextStatus]);
+                $revertedStatusLabel = $audit->statusLabel();
+            }
+        });
+
+        if ($filePath && Storage::disk('local')->exists($filePath)) {
+            Storage::disk('local')->delete($filePath);
+        }
+
+        $message = $revertedStatusLabel
+            ? "Dokumen bukti berhasil dihapus. Status otomatis dikembalikan menjadi {$revertedStatusLabel}."
+            : 'Dokumen bukti berhasil dihapus.';
+
+        return back()->with('success', $message);
     }
 
     /**

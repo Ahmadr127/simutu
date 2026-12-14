@@ -4,6 +4,7 @@ namespace App\Http\Controllers\ManajemenRisiko;
 
 use App\Http\Controllers\Controller;
 use App\Models\ManajemenRisiko\SpiReport;
+use App\Services\MasterCacheService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -117,6 +118,8 @@ class SpiReportController extends Controller
             'uploaded_by' => Auth::id(),
         ]);
 
+        MasterCacheService::clearSpiReportsCount((int) $validated['tahun']);
+
         return redirect()
             ->route('audit-spi.reports.index', ['tahun' => $validated['tahun']])
             ->with('success', 'Laporan Lengkap Audit SPI berhasil diunggah secara privat.');
@@ -154,6 +157,8 @@ class SpiReportController extends Controller
             Storage::disk('local')->delete($report->file_path);
         }
         $report->delete();
+
+        MasterCacheService::clearSpiReportsCount((int) $tahun);
 
         return redirect()
             ->route('audit-spi.reports.index', ['tahun' => $tahun])

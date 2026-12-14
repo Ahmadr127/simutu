@@ -5,12 +5,16 @@ namespace App\Http\Controllers\ManajemenRisiko;
 use App\Http\Controllers\Controller;
 use App\Models\ManajemenRisiko\PelaporanEksternalLog;
 use App\Models\ManajemenRisiko\PelaporanEksternalMaster;
+use App\Services\Ikp\IkpAksesService;
+use App\Services\MasterCacheService;
+use App\Services\PeriodeLockService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -23,16 +27,13 @@ class PelaporanEksternalController extends Controller
      *
      * @return array<string, mixed>
      */
-    private function buildMatrixData(int $tahun, int $selectedBulan): array
+    private function buildMatrixData(int $tahun, int $selectedBulan, bool $isTimMutu = false): array
     {
-        $masters = PelaporanEksternalMaster::query()
-            ->where('is_aktif', true)
-            ->orderBy('urutan')
-            ->orderBy('id')
-            ->get();
+        $user = Auth::user();
+        $masters = MasterCacheService::pelaporanEksternalMasters();
 
         $logsYear = PelaporanEksternalLog::query()
-            ->with('uploader')
+            ->select(['id', 'master_id', 'tahun', 'bulan', 'tanggal_lapor', 'file_name', 'catatan'])
             ->where('tahun', $tahun)
             ->get()
             ->groupBy('master_id');
@@ -43,10 +44,15 @@ class PelaporanEksternalController extends Controller
         $tepatWaktuBulan = 0;
         $terlambatBulan = 0;
         $belumBulan = 0;
+        $overdueBelumBulan = 0;
         $totalLogTahun = 0;
         $totalTepatTahun = 0;
         $totalTelatTahun = 0;
+        $totalOverdueTahun = 0;
         $targetTahun = 0;
+        $bulananCount = 0;
+        $triwulanCount = 0;
+        $triwulanDescriptions = [];
         $monthlyTotals = array_fill(1, 12, 0);
         $monthlyTargets = array_fill(1, 12, 0);
 
@@ -55,6 +61,12 @@ class PelaporanEksternalController extends Controller
             $logsByMonth = $mLogs->keyBy('bulan');
             $isTriwulan = $m->isTriwulan();
             $scheduledMonths = $m->scheduledMonths();
+            if ($isTriwulan) {
+                $triwulanCount++;
+                $triwulanDescriptions[] = $m->kode . ' (bulan ' . implode(', ', $scheduledMonths) . ')';
+            } else {
+                $bulananCount++;
+            }
             $annualTarget = $m->targetPerTahun();
             $targetTahun += $annualTarget;
 
@@ -99,16 +111,23 @@ class PelaporanEksternalController extends Controller
                         'scheduled' => true,
                     ];
                 } else {
+                    $isOverdue = $m->isOverdue($tahun, $b);
+                    if ($isOverdue) {
+                        $totalOverdueTahun++;
+                    }
                     $monthsMap[$b] = [
                         'log' => null,
-                        'status' => 'belum',
+                        'status' => $isOverdue ? 'belum_terlambat' : 'belum',
                         'scheduled' => true,
+                        'overdue' => $isOverdue,
                     ];
                 }
             }
 
             $annualPct = $annualTarget > 0 ? (int) round(($annualCount / $annualTarget) * 100) : 0;
             $totalLogTahun += $annualCount;
+
+            $currentIsOverdue = $isScheduledCurrent && !$currentLog && $m->isOverdue($tahun, $selectedBulan);
 
             // Ringkasan bulan terpilih — hanya hitung laporan yang memang wajib di bulan tersebut
             if ($isScheduledCurrent) {
@@ -122,13 +141,16 @@ class PelaporanEksternalController extends Controller
                     }
                 } else {
                     $belumBulan++;
+                    if ($currentIsOverdue) {
+                        $overdueBelumBulan++;
+                    }
                 }
             }
 
-            // Data slot TW 1..4 khusus laporan triwulan (PPRA) agar kartu & modal mudah menampilkan & upload tiap TW
+            // Data slot TW dinamis berdasarkan scheduledSlots() khusus laporan triwulan
             $twSlots = [];
             if ($isTriwulan) {
-                foreach (PelaporanEksternalMaster::TRIWULAN_SLOTS as $slotNum => $slotMeta) {
+                foreach ($m->scheduledSlots() as $slotNum => $slotMeta) {
                     $slotMonth = $slotMeta['bulan'];
                     $sCell = $monthsMap[$slotMonth] ?? ['log' => null, 'status' => 'belum'];
                     $sLog = $sCell['log'];
@@ -144,6 +166,8 @@ class PelaporanEksternalController extends Controller
                         'file_url' => $sLog ? route('pelaporan-eksternal.file', $sLog) : '',
                         'download_url' => $sLog ? route('pelaporan-eksternal.file', ['log' => $sLog->id, 'download' => 1]) : '',
                         'delete_url' => $sLog ? route('pelaporan-eksternal.destroy', $sLog) : '',
+                        'can_modify' => ($isTimMutu || !$m->isOverdue($tahun, $slotMonth))
+                            && !PeriodeLockService::isMonthClosed($tahun, $slotMonth, $user),
                     ];
                 }
             }
@@ -157,6 +181,10 @@ class PelaporanEksternalController extends Controller
                 'annual_pct' => $annualPct,
                 'current_log' => $currentLog,
                 'current_timeliness' => $currentTimeliness,
+                'current_is_overdue' => $currentIsOverdue,
+                'current_periode_locked' => PeriodeLockService::isMonthClosed($tahun, $selectedBulan, $user),
+                'current_can_modify' => ($isTimMutu || !$m->isOverdue($tahun, $selectedBulan))
+                    && !PeriodeLockService::isMonthClosed($tahun, $selectedBulan, $user),
                 'effective_deadline_day' => $m->effectiveDeadlineDay($tahun, $selectedBulan),
                 'months_map' => $monthsMap,
                 'tw_slots' => $twSlots,
@@ -174,15 +202,20 @@ class PelaporanEksternalController extends Controller
             'monthly_targets' => $monthlyTargets,
             'summary' => [
                 'total_master' => $totalMaster,
+                'bulanan_count' => $bulananCount,
+                'triwulan_count' => $triwulanCount,
+                'triwulan_summary' => implode('; ', $triwulanDescriptions),
                 'wajib_bulan' => $wajibBulan,
                 'terlapor_bulan' => $terlaporBulan,
                 'tepat_waktu_bulan' => $tepatWaktuBulan,
                 'terlambat_bulan' => $terlambatBulan,
                 'belum_bulan' => $belumBulan,
+                'overdue_belum_bulan' => $overdueBelumBulan,
                 'persen_bulan' => $persenBulan,
                 'total_log_tahun' => $totalLogTahun,
                 'total_tepat_tahun' => $totalTepatTahun,
                 'total_telat_tahun' => $totalTelatTahun,
+                'total_overdue_tahun' => $totalOverdueTahun,
                 'target_tahun' => $targetTahun,
             ],
         ];
@@ -190,17 +223,21 @@ class PelaporanEksternalController extends Controller
 
     public function index(Request $request): View
     {
-        $tahunBerjalan = (int) now()->year;
+        $tahunBerjalan = PeriodeLockService::getActiveYear();
         $bulanBerjalan = (int) now()->month;
 
         $selectedTahun = $request->filled('tahun') ? (int) $request->input('tahun') : $tahunBerjalan;
         $selectedBulan = $request->filled('bulan') ? max(1, min(12, (int) $request->input('bulan'))) : $bulanBerjalan;
 
         $tahunDb = PelaporanEksternalLog::query()->distinct()->pluck('tahun')->map(fn ($y) => (int) $y)->all();
-        $tahunList = array_values(array_unique(array_merge([$tahunBerjalan], $tahunDb)));
+        $tahunList = array_values(array_unique(array_merge([$tahunBerjalan], PeriodeLockService::getPeriodeYears(), $tahunDb)));
         rsort($tahunList);
 
-        $matrix = $this->buildMatrixData($selectedTahun, $selectedBulan);
+        $user = Auth::user();
+        $canManageMaster = IkpAksesService::isTimMutu($user);
+        $isPeriodeLocked = PeriodeLockService::isMonthClosed($selectedTahun, $selectedBulan, $user);
+        $lockBanner = PeriodeLockService::lockBannerMessage($selectedTahun, $selectedBulan);
+        $matrix = $this->buildMatrixData($selectedTahun, $selectedBulan, $canManageMaster);
 
         return view('menu.PelaporanEksternal.index', [
             'cards' => $matrix['cards'],
@@ -210,6 +247,9 @@ class PelaporanEksternalController extends Controller
             'tahunList' => $tahunList,
             'selectedTahun' => $selectedTahun,
             'selectedBulan' => $selectedBulan,
+            'canManageMaster' => $canManageMaster,
+            'isPeriodeLocked' => $isPeriodeLocked,
+            'lockBanner' => $lockBanner,
         ]);
     }
 
@@ -222,7 +262,9 @@ class PelaporanEksternalController extends Controller
         $bulan = max(1, min(12, (int) $request->input('bulan', now()->month)));
 
         if (!$master->isScheduledForMonth($bulan)) {
-            return back()->with('error', "Laporan {$master->kode} menggunakan siklus Triwulan dan hanya dijadwalkan pada bulan 1 (Januari / TW 1), 4 (April / TW 2), 7 (Juli / TW 3), dan 10 (Oktober / TW 4).");
+            $bulanList = implode(', ', $master->scheduledMonths());
+
+            return back()->with('error', "Laporan {$master->kode} menggunakan siklus Triwulan dan hanya dijadwalkan pada bulan: {$bulanList}.");
         }
 
         $existing = PelaporanEksternalLog::query()
@@ -231,10 +273,17 @@ class PelaporanEksternalController extends Controller
             ->where('bulan', $bulan)
             ->first();
 
+        $user = Auth::user();
+        $isTimMutu = IkpAksesService::isTimMutu($user);
+        PeriodeLockService::abortIfLocked($tahun, $bulan, $user);
+
+        if ($existing !== null && !$isTimMutu && $master->isOverdue($tahun, $bulan)) {
+            abort(403, 'Batas waktu pelaporan telah terlewati. Penggantian atau perubahan bukti pelaporan terkunci untuk akun Unit; hubungi Tim Mutu atau Administrator jika diperlukan revisi.');
+        }
+
         $validated = $request->validate([
             'tahun' => ['required', 'integer', 'min:2020', 'max:2100'],
             'bulan' => ['required', 'integer', 'min:1', 'max:12'],
-            'tanggal_lapor' => ['required', 'date'],
             'penanggung_jawab' => ['nullable', 'string', 'max:120'],
             'catatan' => ['nullable', 'string'],
             'file_bukti' => [$existing ? 'nullable' : 'required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
@@ -244,9 +293,17 @@ class PelaporanEksternalController extends Controller
             'file_bukti.max' => 'Ukuran file bukti maksimal 5 MB.',
         ]);
 
+        // Kunci tanggal_lapor sesuai waktu unggah sistem (anti-backdate):
+        // - Upload baru: selalu gunakan tanggal server saat ini (now()->toDateString()).
+        // - Edit data tersimpan: pertahankan tanggal_lapor asli sistem (tidak bisa dimundurkan).
+        $lockedTanggalLapor = $existing && $existing->tanggal_lapor
+            ? $existing->tanggal_lapor->format('Y-m-d')
+            : now()->format('Y-m-d');
+
         if ($request->has('penanggung_jawab')) {
             $pic = trim((string) ($validated['penanggung_jawab'] ?? ''));
             $master->update(['penanggung_jawab' => $pic !== '' ? $pic : null]);
+            MasterCacheService::clearPelaporanEksternal();
         }
 
         $oldFilePath = $existing?->file_path;
@@ -268,7 +325,7 @@ class PelaporanEksternalController extends Controller
                 'bulan' => (int) $validated['bulan'],
             ],
             [
-                'tanggal_lapor' => $validated['tanggal_lapor'],
+                'tanggal_lapor' => $lockedTanggalLapor,
                 'file_path' => $filePath,
                 'file_name' => $fileName,
                 'catatan' => ($validated['catatan'] ?? '') !== '' ? trim($validated['catatan']) : null,
@@ -313,10 +370,21 @@ class PelaporanEksternalController extends Controller
         ]);
     }
 
-    public function destroy(PelaporanEksternalLog $log): RedirectResponse
+    public function destroy(Request $request, PelaporanEksternalLog $log): RedirectResponse
     {
+        $user = Auth::user();
+        $isTimMutu = IkpAksesService::isTimMutu($user);
+        PeriodeLockService::abortIfLocked((int) $log->tahun, (int) $log->bulan, $user);
+        $master = $log->master;
+
+        if (!$isTimMutu && $master && $master->isOverdue((int) $log->tahun, (int) $log->bulan)) {
+            abort(403, 'Batas waktu pelaporan telah terlewati. Penghapusan bukti pelaporan terkunci untuk akun Unit; hubungi Tim Mutu atau Administrator jika diperlukan.');
+        }
+
         $tahun = $log->tahun;
-        $bulan = $log->bulan;
+        $bulan = $request->filled('return_bulan')
+            ? max(1, min(12, (int) $request->input('return_bulan')))
+            : $log->bulan;
 
         if ($log->file_path && Storage::disk('local')->exists($log->file_path)) {
             Storage::disk('local')->delete($log->file_path);
@@ -333,7 +401,7 @@ class PelaporanEksternalController extends Controller
      */
     public function exportPdf(Request $request): Response
     {
-        $tahun = $request->filled('tahun') ? (int) $request->input('tahun') : (int) now()->year;
+        $tahun = $request->filled('tahun') ? (int) $request->input('tahun') : PeriodeLockService::getActiveYear();
         $bulan = $request->filled('bulan') ? max(1, min(12, (int) $request->input('bulan'))) : (int) now()->month;
 
         $matrix = $this->buildMatrixData($tahun, $bulan);
@@ -354,5 +422,130 @@ class PelaporanEksternalController extends Controller
         ])->setPaper('A4', 'landscape');
 
         return $pdf->stream("Laporan_Pelaporan_Eksternal_{$tahun}.pdf");
+    }
+
+    // ------------------------------------------------------------------
+    // Kelola Master Pelaporan Eksternal (Khusus Administrator & Tim Mutu)
+    // ------------------------------------------------------------------
+    private function authorizeMasterManager(): void
+    {
+        if (!IkpAksesService::isTimMutu(Auth::user())) {
+            abort(403, 'Halaman Kelola Master Pelaporan Eksternal hanya dapat diakses oleh Administrator dan Tim Mutu.');
+        }
+    }
+
+    public function masterIndex(): View
+    {
+        $this->authorizeMasterManager();
+
+        $masters = MasterCacheService::pelaporanEksternalMasters(false);
+
+        return view('menu.PelaporanEksternal.master', [
+            'masters' => $masters,
+            'namaBulan' => PelaporanEksternalMaster::NAMA_BULAN,
+        ]);
+    }
+
+    public function storeMaster(Request $request): RedirectResponse
+    {
+        $this->authorizeMasterManager();
+
+        $request->merge(['kode' => strtoupper(trim((string) $request->input('kode', '')))]);
+
+        $validated = $request->validate([
+            'kode' => ['required', 'string', 'max:30', Rule::unique('tbl_pelaporan_eksternal_master', 'kode')],
+            'nama' => ['required', 'string', 'max:180'],
+            'siklus' => ['required', Rule::in([PelaporanEksternalMaster::SIKLUS_BULANAN, PelaporanEksternalMaster::SIKLUS_TRIWULAN])],
+            'deadline_tanggal' => ['required', 'integer', 'min:1', 'max:31'],
+            'bulan_jadwal' => ['nullable', 'array'],
+            'bulan_jadwal.*' => ['integer', 'min:1', 'max:12'],
+            'penanggung_jawab' => ['nullable', 'string', 'max:120'],
+            'urutan' => ['nullable', 'integer', 'min:0', 'max:999'],
+        ], [
+            'kode.unique' => 'Kode laporan eksternal sudah terdaftar.',
+            'deadline_tanggal.min' => 'Tanggal deadline minimal 1.',
+            'deadline_tanggal.max' => 'Tanggal deadline maksimal 31.',
+        ]);
+
+        $bulanJadwal = null;
+        if ($validated['siklus'] === PelaporanEksternalMaster::SIKLUS_TRIWULAN) {
+            $months = array_values(array_unique(array_map('intval', $validated['bulan_jadwal'] ?? [])));
+            sort($months);
+            $bulanJadwal = !empty($months) ? $months : PelaporanEksternalMaster::TRIWULAN_MONTHS;
+        }
+
+        $urutan = $validated['urutan'] ?? ((int) PelaporanEksternalMaster::max('urutan') + 1);
+
+        PelaporanEksternalMaster::create([
+            'kode' => $validated['kode'],
+            'nama' => trim($validated['nama']),
+            'siklus' => $validated['siklus'],
+            'bulan_jadwal' => $bulanJadwal,
+            'deadline_tanggal' => (int) $validated['deadline_tanggal'],
+            'penanggung_jawab' => ($validated['penanggung_jawab'] ?? '') !== '' ? trim($validated['penanggung_jawab']) : null,
+            'urutan' => (int) $urutan,
+            'is_aktif' => true,
+        ]);
+
+        MasterCacheService::clearPelaporanEksternal();
+
+        return redirect()
+            ->route('pelaporan-eksternal.master.index')
+            ->with('success', "Master laporan {$validated['kode']} berhasil ditambahkan.");
+    }
+
+    public function updateMaster(Request $request, PelaporanEksternalMaster $master): RedirectResponse
+    {
+        $this->authorizeMasterManager();
+
+        $request->merge(['kode' => strtoupper(trim((string) $request->input('kode', '')))]);
+
+        $validated = $request->validate([
+            'kode' => ['required', 'string', 'max:30', Rule::unique('tbl_pelaporan_eksternal_master', 'kode')->ignore($master->id)],
+            'nama' => ['required', 'string', 'max:180'],
+            'siklus' => ['required', Rule::in([PelaporanEksternalMaster::SIKLUS_BULANAN, PelaporanEksternalMaster::SIKLUS_TRIWULAN])],
+            'deadline_tanggal' => ['required', 'integer', 'min:1', 'max:31'],
+            'bulan_jadwal' => ['nullable', 'array'],
+            'bulan_jadwal.*' => ['integer', 'min:1', 'max:12'],
+            'penanggung_jawab' => ['nullable', 'string', 'max:120'],
+            'urutan' => ['nullable', 'integer', 'min:0', 'max:999'],
+        ]);
+
+        $bulanJadwal = null;
+        if ($validated['siklus'] === PelaporanEksternalMaster::SIKLUS_TRIWULAN) {
+            $months = array_values(array_unique(array_map('intval', $validated['bulan_jadwal'] ?? [])));
+            sort($months);
+            $bulanJadwal = !empty($months) ? $months : PelaporanEksternalMaster::TRIWULAN_MONTHS;
+        }
+
+        $master->update([
+            'kode' => $validated['kode'],
+            'nama' => trim($validated['nama']),
+            'siklus' => $validated['siklus'],
+            'bulan_jadwal' => $bulanJadwal,
+            'deadline_tanggal' => (int) $validated['deadline_tanggal'],
+            'penanggung_jawab' => ($validated['penanggung_jawab'] ?? '') !== '' ? trim($validated['penanggung_jawab']) : null,
+            'urutan' => (int) ($validated['urutan'] ?? $master->urutan),
+        ]);
+
+        MasterCacheService::clearPelaporanEksternal();
+
+        return redirect()
+            ->route('pelaporan-eksternal.master.index')
+            ->with('success', "Master laporan {$master->kode} berhasil diperbarui.");
+    }
+
+    public function toggleMaster(PelaporanEksternalMaster $master): RedirectResponse
+    {
+        $this->authorizeMasterManager();
+
+        $master->update(['is_aktif' => !$master->is_aktif]);
+        MasterCacheService::clearPelaporanEksternal();
+
+        $statusLabel = $master->is_aktif ? 'diaktifkan' : 'dinonaktifkan';
+
+        return redirect()
+            ->route('pelaporan-eksternal.master.index')
+            ->with('success', "Master laporan {$master->kode} berhasil {$statusLabel}.");
     }
 }

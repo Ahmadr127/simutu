@@ -35,12 +35,12 @@ return [
     |--------------------------------------------------------------------------
     */
     'skp' => [
-        1 => 'Ketepatan identifikasi pasien',
-        2 => 'Peningkatan komunikasi yang efektif',
-        3 => 'Peningkatan keamanan obat yang perlu diwaspadai',
-        4 => 'Kepastian tepat lokasi, tepat prosedur, tepat pasien',
-        5 => 'Pengurangan risiko infeksi terkait pelayanan kesehatan',
-        6 => 'Pengurangan risiko pasien jatuh',
+        1 => 'Identifikasi Pasien',
+        2 => 'Komunikasi Efektif',
+        3 => 'Obat High Alert Medication',
+        4 => 'Operasi (Tepat Lokasi, Prosedur Pasien)',
+        5 => 'Pengurangan Infeksi',
+        6 => 'Pencegahan Pasien Jatuh',
     ],
 
     /*

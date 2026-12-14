@@ -94,9 +94,9 @@
                         @endif
                     </div>
                 </div>
-                @if ($dim->subIndikator->isNotEmpty())
-                    <div class="card-body px-4 py-3">
-                        <div class="row g-3">
+                <div class="card-body px-4 py-3">
+                    @if ($dim->subIndikator->isNotEmpty())
+                        <div class="row g-3 mb-3">
                             @foreach ($dim->subIndikator as $sub)
                                 <div class="col-md-4">
                                     <label class="form-label small text-secondary fw-semibold mb-1">{{ $sub->nama }}</label>
@@ -111,8 +111,15 @@
                                 </div>
                             @endforeach
                         </div>
+                    @endif
+                    <div>
+                        <label class="form-label small text-secondary fw-semibold mb-1">
+                            Catatan Analisis / Key Insights {{ $dim->nama }} (opsional, 1 poin per baris)
+                        </label>
+                        <textarea name="dimensi_catatan[{{ $dim->id }}]" rows="3" class="form-control form-control-sm"
+                                  placeholder="Tuliskan poin analisis penting untuk dimensi ini...">{{ old("dimensi_catatan.{$dim->id}", $dimensiCatatan[$dim->id] ?? '') }}</textarea>
                     </div>
-                @endif
+                </div>
             </div>
         @endforeach
 

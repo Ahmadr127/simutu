@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Cache;
 use Carbon\Carbon;
 use App\Services\IndikatorMutuService;
+use App\Services\PeriodeLockService;
 
 class LaporanAnalisController extends Controller
 {
@@ -373,8 +374,9 @@ class LaporanAnalisController extends Controller
         if ($tanggalLaporan->lt($periodeMulai) || $tanggalLaporan->gt($periodeSelesai)) {
             return back()->with('error', 'Tanggal laporan harus berada dalam periode mutu aktif');
         }
+        PeriodeLockService::abortIfLocked((int) $tanggalLaporan->year, (int) $tanggalLaporan->month, auth()->user());
         if (!$this->bolehInputLaporan($periode, $tanggalLaporan, $unitId)) {
-            return back()->with('error', 'Batas waktu pengisian laporan telah lewat');
+            return back()->with('error', 'Batas waktu pengisian laporan telah lewat atau bulan sudah dikunci (Closing).');
         }
 
         $kategoriLower = strtolower($indikatorFull->kategori_indikator);
@@ -576,8 +578,9 @@ class LaporanAnalisController extends Controller
 
         $unitId = $data->unit_id ?? auth()->user()->unit_id;
 
+        PeriodeLockService::abortIfLocked((int) $tanggalLaporan->year, (int) $tanggalLaporan->month, auth()->user());
         if (!$this->bolehInputLaporan($periode, $tanggalLaporan, $unitId)) {
-            return back()->with('error', 'Batas waktu pengisian laporan telah lewat');
+            return back()->with('error', 'Batas waktu pengisian laporan telah lewat atau bulan sudah dikunci (Closing).');
         }
 
         // Hitung nilai: jika 0/0 maka N/A (tidak ada kasus)
@@ -689,6 +692,11 @@ class LaporanAnalisController extends Controller
 
     private function bolehInputLaporan($periode, $tanggalLaporan, $unitId)
     {
+        $tglCarbon = Carbon::parse($tanggalLaporan);
+        if (PeriodeLockService::isMonthClosed((int) $tglCarbon->year, (int) $tglCarbon->month, auth()->user())) {
+            return false;
+        }
+
         if (!$periode->status_deadline) {
             return true;
         }

@@ -4,10 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Models\tbl_periode;
 use App\Models\tbl_unit;
+use App\Services\PeriodeLockService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class PeriodeController extends Controller
 {
@@ -97,12 +99,45 @@ class PeriodeController extends Controller
             ->groupBy('periode_id')
             ->pluck('total', 'periode_id');
 
+        $closingsByPeriode = [];
+        if (Schema::hasTable('tbl_periode_closing')) {
+            $closingRows = DB::table('tbl_periode_closing as c')
+                ->leftJoin('users as cu', 'cu.id', '=', 'c.closed_by')
+                ->leftJoin('users as ru', 'ru.id', '=', 'c.reopened_by')
+                ->select(
+                    'c.periode_id',
+                    'c.bulan',
+                    'c.is_closed',
+                    'c.closed_at',
+                    'c.reopened_at',
+                    'c.catatan',
+                    'cu.nama_lengkap as closed_by_name',
+                    'ru.nama_lengkap as reopened_by_name'
+                )
+                ->get();
+            foreach ($closingRows as $cr) {
+                $closingsByPeriode[(int) $cr->periode_id][(int) $cr->bulan] = [
+                    'is_closed' => (bool) $cr->is_closed,
+                    'closed_at' => $cr->closed_at ? \Carbon\Carbon::parse($cr->closed_at)->format('d/m/Y H:i') : null,
+                    'closed_by_name' => $cr->closed_by_name,
+                    'reopened_at' => $cr->reopened_at ? \Carbon\Carbon::parse($cr->reopened_at)->format('d/m/Y H:i') : null,
+                    'reopened_by_name' => $cr->reopened_by_name,
+                    'catatan' => $cr->catatan ?? '',
+                ];
+            }
+        }
+
         foreach ($periodes as $p) {
             $p->indikator_aktif_count = (int) ($indikatorCounts[$p->id] ?? 0);
             $p->spm_aktif_count = (int) ($spmCounts[$p->id] ?? 0);
+            $pClosings = $closingsByPeriode[(int) $p->id] ?? [];
+            $p->closed_months_count = collect($pClosings)->where('is_closed', true)->count();
+            $p->closings_map = $pClosings;
         }
 
-        return view('menu.PeriodeMutu.index', compact('periodes'));
+        $namaBulan = PeriodeLockService::NAMA_BULAN;
+
+        return view('menu.PeriodeMutu.index', compact('periodes', 'namaBulan'));
     }
 
     /**
@@ -178,7 +213,7 @@ class PeriodeController extends Controller
             }
 
             DB::commit();
-            Cache::forget('periode_aktif');
+            PeriodeLockService::clearCache();
 
             return redirect()
                 ->route('periode-mutu.index')
@@ -220,7 +255,7 @@ class PeriodeController extends Controller
             $this->syncActiveStatusesForPeriode((int) $id);
 
             DB::commit();
-            Cache::forget('periode_aktif');
+            PeriodeLockService::clearCache();
 
             return back()->with('success', 'Periode ' . $periode->nama_periode . ' berhasil diaktifkan (Indikator Mutu & SPM disinkronkan).');
         } catch (\Throwable $e) {
@@ -309,7 +344,7 @@ class PeriodeController extends Controller
             }
 
             DB::commit();
-            Cache::forget('periode_aktif');
+            PeriodeLockService::clearCache();
 
             return redirect()
                 ->route('periode-mutu.index')
@@ -348,9 +383,73 @@ class PeriodeController extends Controller
 
         DB::table('tbl_periode_unit_deadline')->where('periode_id', $id)->delete();
         $periode->delete();
-        Cache::forget('periode_aktif');
+        PeriodeLockService::clearCache();
 
         return redirect()->route('periode-mutu.index')->with('success', 'Periode berhasil dihapus.');
+    }
+
+    /**
+     * Tutup Bulan (Closing) atau Buka Kunci (Reopen) per bulan pada sebuah periode (khusus Admin / Tim Mutu).
+     */
+    public function toggleClosing(Request $request, $id)
+    {
+        $this->ensureAdminMutu();
+
+        $periode = DB::table('tbl_periode')->where('id', $id)->first();
+        if (!$periode) {
+            return back()->with('error', 'Periode tidak ditemukan.');
+        }
+
+        $validated = $request->validate([
+            'bulan' => ['required', 'integer', 'min:1', 'max:12'],
+            'action' => ['required', 'in:close,reopen'],
+            'catatan' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $bulan = (int) $validated['bulan'];
+        $isClosing = $validated['action'] === 'close';
+        $catatan = trim((string) ($validated['catatan'] ?? ''));
+        $now = now();
+        $userId = Auth::id();
+
+        $existing = DB::table('tbl_periode_closing')
+            ->where('periode_id', (int) $periode->id)
+            ->where('bulan', $bulan)
+            ->first();
+
+        $payload = [
+            'is_closed' => $isClosing,
+            'catatan' => $catatan !== '' ? $catatan : ($existing->catatan ?? null),
+            'updated_at' => $now,
+        ];
+
+        if ($isClosing) {
+            $payload['closed_at'] = $now;
+            $payload['closed_by'] = $userId;
+        } else {
+            $payload['reopened_at'] = $now;
+            $payload['reopened_by'] = $userId;
+        }
+
+        if ($existing) {
+            DB::table('tbl_periode_closing')
+                ->where('id', $existing->id)
+                ->update($payload);
+        } else {
+            $payload['periode_id'] = (int) $periode->id;
+            $payload['bulan'] = $bulan;
+            $payload['created_at'] = $now;
+            DB::table('tbl_periode_closing')->insert($payload);
+        }
+
+        PeriodeLockService::clearCache();
+
+        $namaBulan = PeriodeLockService::NAMA_BULAN[$bulan] ?? "Bulan {$bulan}";
+        $msg = $isClosing
+            ? "Bulan {$namaBulan} {$periode->tahun} berhasil dikunci (Closing). Akun unit hanya dapat membaca data bulan ini."
+            : "Kunci bulan {$namaBulan} {$periode->tahun} berhasil dibuka kembali (Reopen).";
+
+        return back()->with('success', $msg);
     }
 
     /**

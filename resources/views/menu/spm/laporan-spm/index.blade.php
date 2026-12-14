@@ -24,7 +24,7 @@
 
     $periodeMulai = Carbon::parse($periode->tanggal_mulai);
     $periodeSelesai = Carbon::parse($periode->tanggal_selesai);
-    $tahunAktif = range($periodeMulai->year, $periodeSelesai->year);
+    $tahunAktif = !empty($tahunAktif) ? $tahunAktif : range($periodeMulai->year, $periodeSelesai->year);
 
     $bulanAwalPeriode = Carbon::parse($periode->tanggal_mulai)->month;
     $tahunAwalPeriode = Carbon::parse($periode->tanggal_mulai)->year;
@@ -38,6 +38,14 @@
 
 @section('content')
     <section class="section">
+        @if (!empty($isPeriodeLocked) && !empty($lockBanner))
+            <div class="alert d-flex align-items-center gap-2 mb-3 py-2 px-3 border-0 shadow-sm"
+                 style="border-radius: 10px; background: #fef2f2; color: #991b1b; border-left: 4px solid #dc2626 !important;">
+                <i class="bi bi-lock-fill fs-5 flex-shrink-0"></i>
+                <span class="small fw-semibold">{{ $lockBanner }}</span>
+            </div>
+        @endif
+
         {{-- Filter Section --}}
         <div class="table-filter-section mb-4">
             <div class="row align-items-end">
@@ -291,9 +299,15 @@
 
                         <div class="modal-footer border-0">
                             <button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button>
-                            <button type="submit" class="btn btn-success">
-                                <i class="bi bi-check-circle"></i> Simpan
-                            </button>
+                            @if (empty($isPeriodeLocked))
+                                <button type="submit" class="btn btn-success">
+                                    <i class="bi bi-check-circle"></i> Simpan
+                                </button>
+                            @else
+                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1">
+                                    <i class="bi bi-lock-fill me-1"></i>Terkunci (Baca Saja)
+                                </span>
+                            @endif
                         </div>
                     </form>
                 </div>
@@ -341,9 +355,15 @@
 
                         <div class="modal-footer border-0">
                             <button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button>
-                            <button type="submit" class="btn btn-warning">
-                                <i class="bi bi-save"></i> Simpan Perubahan
-                            </button>
+                            @if (empty($isPeriodeLocked))
+                                <button type="submit" class="btn btn-warning">
+                                    <i class="bi bi-save"></i> Simpan Perubahan
+                                </button>
+                            @else
+                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1">
+                                    <i class="bi bi-lock-fill me-1"></i>Terkunci (Baca Saja)
+                                </span>
+                            @endif
                         </div>
                     </form>
                 </div>

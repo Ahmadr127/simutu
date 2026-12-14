@@ -119,17 +119,89 @@ class IkpAnalitikService
                 'jumlah' => (int) ($perJenis[$o->kode] ?? 0),
             ])->values()->all();
 
-        // 2. Grafik Pita Risiko (Biru, Hijau, Kuning, Merah)
-        $perGrade = $total > 0
-            ? $base()->whereNotNull('grade_risiko')->selectRaw('grade_risiko, COUNT(*) AS jumlah')->groupBy('grade_risiko')->pluck('jumlah', 'grade_risiko')
+        // 2. Grafik Pita Risiko (dinamis + menghormati snapshot label & warna historis per laporan)
+        $gradeRows = $total > 0
+            ? $base()
+                ->whereNotNull('grade_risiko')
+                ->selectRaw('grade_risiko, grade_label_snapshot, grade_warna_snapshot, COUNT(*) AS jumlah')
+                ->groupBy('grade_risiko', 'grade_label_snapshot', 'grade_warna_snapshot')
+                ->get()
             : collect();
-        $pitaData = [
-            ['key' => 'biru',   'label' => 'Biru',   'color' => '#2563eb', 'jumlah' => (int) ($perGrade['biru'] ?? 0)],
-            ['key' => 'hijau',  'label' => 'Hijau',  'color' => '#16a34a', 'jumlah' => (int) ($perGrade['hijau'] ?? 0)],
-            ['key' => 'kuning', 'label' => 'Kuning', 'color' => '#eab308', 'jumlah' => (int) ($perGrade['kuning'] ?? 0)],
-            ['key' => 'merah',  'label' => 'Merah',  'color' => '#dc2626', 'jumlah' => (int) ($perGrade['merah'] ?? 0)],
-        ];
-        $risikoTinggi = (int) ($perGrade['kuning'] ?? 0) + (int) ($perGrade['merah'] ?? 0);
+
+        $allGrades = \App\Services\MasterCacheService::ikpGrades(false);
+        $gradesByKey = $allGrades->keyBy('grade');
+        $bucketsByGrade = [];
+        $perGradeTotal = [];
+
+        foreach ($gradeRows as $row) {
+            $gKey = (string) $row->grade_risiko;
+            $cnt = (int) $row->jumlah;
+            $masterG = $gradesByKey->get($gKey);
+
+            $lbl = trim((string) ($row->grade_label_snapshot ?? ''));
+            if ($lbl === '') {
+                $lbl = $masterG?->label ?: ucfirst($gKey);
+            }
+            $hexRaw = trim((string) ($row->grade_warna_snapshot ?? ''));
+            $hex = preg_match('/^#[0-9a-fA-F]{6}$/', $hexRaw)
+                ? strtolower($hexRaw)
+                : ($masterG ? $masterG->hexColor('#64748b') : '#64748b');
+
+            $perGradeTotal[$gKey] = ($perGradeTotal[$gKey] ?? 0) + $cnt;
+            $bKey = strtolower($lbl) . '|' . $hex;
+            if (!isset($bucketsByGrade[$gKey][$bKey])) {
+                $bucketsByGrade[$gKey][$bKey] = [
+                    'key' => $gKey,
+                    'label' => $lbl,
+                    'color' => $hex,
+                    'jumlah' => 0,
+                ];
+            }
+            $bucketsByGrade[$gKey][$bKey]['jumlah'] += $cnt;
+        }
+
+        $pitaData = [];
+        $risikoTinggi = 0;
+        $risikoTinggiLabels = [];
+        $seenGrades = [];
+        foreach ($allGrades as $g) {
+            $gKey = $g->grade;
+            $cnt = (int) ($perGradeTotal[$gKey] ?? 0);
+            $seenGrades[$gKey] = true;
+
+            $isHighRisk = in_array($gKey, ['kuning', 'merah'], true) || (int) $g->urutan >= 3;
+            if ($isHighRisk) {
+                $risikoTinggi += $cnt;
+                if ($g->is_aktif !== false && trim((string) $g->label) !== '') {
+                    $risikoTinggiLabels[] = trim((string) $g->label);
+                }
+            }
+
+            if (!empty($bucketsByGrade[$gKey])) {
+                foreach ($bucketsByGrade[$gKey] as $bucket) {
+                    $pitaData[] = $bucket;
+                }
+                continue;
+            }
+
+            if ($g->is_aktif === false) {
+                continue;
+            }
+
+            $pitaData[] = [
+                'key' => $gKey,
+                'label' => $g->label,
+                'color' => $g->hexColor('#64748b'),
+                'jumlah' => 0,
+            ];
+        }
+        foreach ($bucketsByGrade as $gKey => $buckets) {
+            if (!isset($seenGrades[$gKey])) {
+                foreach ($buckets as $bucket) {
+                    $pitaData[] = $bucket;
+                }
+            }
+        }
 
         // 3. Grafik Respon Time (3 kategori SLA pelaporan)
         $perRt = $total > 0
@@ -317,6 +389,17 @@ class IkpAnalitikService
             ];
         }
 
+        $risikoTinggiLabels = array_values(array_unique($risikoTinggiLabels));
+        if (count($risikoTinggiLabels) === 0) {
+            $risikoTinggiLabel = 'Grade Risiko Tinggi';
+        } elseif (count($risikoTinggiLabels) === 1) {
+            $risikoTinggiLabel = 'Grade ' . $risikoTinggiLabels[0];
+        } else {
+            $lastLbl = array_pop($risikoTinggiLabels);
+            $risikoTinggiLabel = 'Grade ' . implode(', ', $risikoTinggiLabels) . ' & ' . $lastLbl;
+        }
+        $jenisInsidenLabel = implode(', ', array_filter(array_column($jenisData, 'label'))) ?: 'Distribusi Jenis Insiden';
+
         $result = [
             'periode_label' => self::formatPeriodeLabel($tahun, $months),
             'tahun' => $tahun,
@@ -327,6 +410,8 @@ class IkpAnalitikService
                 'persen_tepat_waktu' => $rtPersen,
                 'lt_24h' => $rtLt24,
                 'risiko_tinggi' => $risikoTinggi,
+                'risiko_tinggi_label' => $risikoTinggiLabel,
+                'jenis_insiden_label' => $jenisInsidenLabel,
                 'unit_terlibat' => count($lokasiData),
             ],
             'charts' => [

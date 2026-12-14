@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\tbl_unit;
+use App\Services\MasterCacheService;
 use DB;
 use Illuminate\Http\Request;
 
@@ -57,6 +58,8 @@ class ManajemenUnitController extends Controller
             'status_unit' => $status,
         ]);
 
+        MasterCacheService::clearUnits();
+
         return redirect()->route('manajemen-unit.index')
             ->with('success', 'Unit berhasil ditambahkan.');
     }
@@ -87,6 +90,8 @@ class ManajemenUnitController extends Controller
             'status_unit' => $request->status_unit,
         ]);
 
+        MasterCacheService::clearUnits();
+
         return redirect()->route('manajemen-unit.index')
             ->with('success', 'Unit berhasil diperbarui.');
     }
@@ -96,6 +101,8 @@ class ManajemenUnitController extends Controller
     {
         $unit = tbl_unit::findOrFail($id);
         $unit->delete();
+
+        MasterCacheService::clearUnits();
 
         return redirect()->route('manajemen-unit.index')
             ->with('success', 'Unit berhasil dihapus.');

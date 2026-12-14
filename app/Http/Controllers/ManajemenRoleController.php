@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\MasterCacheService;
 use DB;
 use Illuminate\Http\Request;
 
@@ -53,6 +54,8 @@ class ManajemenRoleController extends Controller
             'updated_at' => now(),
         ]);
 
+        MasterCacheService::clearRoles();
+
         return back()->with('success', 'Role baru berhasil ditambahkan!');
     }
 
@@ -81,6 +84,8 @@ class ManajemenRoleController extends Controller
             'updated_at' => now(),
         ]);
 
+        MasterCacheService::clearRoles();
+
         return back()->with('success', 'Role berhasil diperbarui!');
     }
 
@@ -96,6 +101,8 @@ class ManajemenRoleController extends Controller
         }
 
         DB::table('tbl_role')->where('id', $id)->delete();
+
+        MasterCacheService::clearRoles();
 
         return back()->with('success', 'Role berhasil dihapus!');
     }

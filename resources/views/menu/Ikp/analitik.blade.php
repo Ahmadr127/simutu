@@ -341,7 +341,7 @@
                     <div>
                         <div class="ikp-stat-label">Risiko Tinggi</div>
                         <div class="ikp-stat-value" style="color: #dc2626;" id="statRisikoTinggi">{{ $summary['risiko_tinggi'] }}</div>
-                        <div class="ikp-stat-sub">Grade Kuning &amp; Merah</div>
+                        <div class="ikp-stat-sub" id="statRisikoTinggiSub">{{ $summary['risiko_tinggi_label'] ?? 'Grade Risiko Tinggi' }}</div>
                     </div>
                     <div class="ikp-stat-icon" style="background: #fef2f2; color: #dc2626;">
                         <i class="bi bi-exclamation-triangle"></i>
@@ -380,7 +380,7 @@
                                 <i class="bi bi-bar-chart-fill" style="color: #007774;"></i>
                                 <span>Jenis Insiden</span>
                             </h6>
-                            <span class="ikp-chart-subtitle">Sentinel, KTD, KTC, KNC, KPC</span>
+                            <span class="ikp-chart-subtitle" id="chartJenisSubtitle">{{ $summary['jenis_insiden_label'] ?? 'Distribusi Jenis Insiden' }}</span>
                         </div>
                         <div class="ikp-chart-body" style="height: 265px;">
                             <canvas id="chartIkpJenis"></canvas>

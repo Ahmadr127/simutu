@@ -42,11 +42,11 @@
         min-width: 0;
     }
     .ikp-hero-title {
-        font-size: 1.2rem;
+        font-size: 1.25rem;
         font-weight: 700;
         color: #0f172a;
-        line-height: 1.4;
-        margin: 0.5rem 0 0.45rem;
+        line-height: 1.38;
+        margin: 0 0 0.45rem;
     }
     .ikp-hero-sub {
         display: flex;
@@ -431,7 +431,7 @@
 @section('content')
 @php
     $gradeKey = $ikp->grade_risiko ?? 'none';
-    $gradeLabel = $ikp->gradeRisiko?->label ?? 'Belum Digraded';
+    $gradeLabel = $ikp->resolvedGradeLabel('Belum Digraded');
     $statusKey = $ikp->status_laporan ?? 'draft';
     $statusLabel = $statusLabels[$statusKey] ?? ucfirst($statusKey);
     $umurStr = sprintf('%d Tahun %d Bulan %d Hari', $ikp->umur_tahun, $ikp->umur_bulan, $ikp->umur_hari);
@@ -484,12 +484,12 @@
                     <i class="bi bi-file-earmark-pdf me-1"></i> Cetak PDF
                 </a>
             @endif
-            @if ($bisaUbah)
+            @if ($bisaUbah && empty($isPeriodeLocked))
                 <a href="{{ route('ikp.edit', $ikp) }}" class="btn btn-sm btn-warning text-white">
                     <i class="bi bi-pencil-square me-1"></i> {{ $isTimMutu ? 'Edit / Investigasi' : 'Edit Laporan' }}
                 </a>
             @endif
-            @if ($bisaHapus)
+            @if ($bisaHapus && empty($isPeriodeLocked))
                 <form action="{{ route('ikp.destroy', $ikp) }}" method="POST" class="d-inline"
                       onsubmit="return confirm('Hapus laporan IKP ini secara permanen?');">
                     @csrf
@@ -503,12 +503,35 @@
     </div>
 
     {{-- HERO RINGKASAN LAPORAN --}}
+    @if (!empty($lockBanner) && !empty($isPeriodeLocked))
+        <div class="alert d-flex align-items-center gap-2 mb-3 py-2 px-3 border-0 shadow-sm"
+             style="border-radius: 10px; background: #fef2f2; color: #991b1b; border-left: 4px solid #dc2626 !important;">
+            <i class="bi bi-lock-fill fs-5 flex-shrink-0"></i>
+            <span class="small fw-semibold">{{ $lockBanner }}</span>
+        </div>
+    @endif
+
     <div class="card ikp-card mb-4">
         <div class="ikp-hero-body">
             <div class="ikp-hero-main">
                 @php $rtMeta = $ikp->responseTimeMeta(); @endphp
-                <div class="d-flex flex-wrap align-items-center gap-2">
-                    <span class="ikp-pill ikp-pill-teal">{{ $statusLabel }}</span>
+
+                <h4 class="ikp-hero-title">{{ $ikp->insiden ?: 'Laporan Insiden Keselamatan Pasien' }}</h4>
+
+                <div class="ikp-hero-sub">
+                    <span>
+                        <i class="bi bi-calendar-event"></i>
+                        {{ $ikp->tgl_waktu_insiden ? $ikp->tgl_waktu_insiden->format('d M Y, H:i') . ' WIB' : '-' }}
+                    </span>
+                    @if ($ikp->tempatInsiden)
+                        <span>
+                            <i class="bi bi-geo-alt"></i>
+                            {{ $ikp->tempatInsiden->nama }}{{ $ikp->tempat_insiden_detail ? ' (' . $ikp->tempat_insiden_detail . ')' : '' }}
+                        </span>
+                    @endif
+                </div>
+
+                <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
                     @if ($ikp->response_time_category)
                         <span class="ikp-pill" style="{{ $rtMeta['badge_style'] }}" title="{{ $rtMeta['title'] }}">
                             <i class="bi bi-clock"></i> Respon Time: {{ $rtMeta['label'] }}
@@ -526,25 +549,16 @@
                         </span>
                     @endif
                 </div>
-
-                <h4 class="ikp-hero-title">{{ $ikp->insiden ?: 'Laporan Insiden Keselamatan Pasien' }}</h4>
-
-                <div class="ikp-hero-sub">
-                    <span>
-                        <i class="bi bi-calendar-event"></i>
-                        {{ $ikp->tgl_waktu_insiden ? $ikp->tgl_waktu_insiden->format('d M Y, H:i') . ' WIB' : '-' }}
-                    </span>
-                    @if ($ikp->tempatInsiden)
-                        <span>
-                            <i class="bi bi-geo-alt"></i>
-                            {{ $ikp->tempatInsiden->nama }}{{ $ikp->tempat_insiden_detail ? ' (' . $ikp->tempat_insiden_detail . ')' : '' }}
-                        </span>
-                    @endif
-                </div>
             </div>
 
-            <div class="ikp-grade-tile ikp-grade-tile-{{ $gradeKey }}">
-                <div class="ikp-score-circle ikp-score-bg-{{ $gradeKey }}">
+            @php
+                $gHex = $ikp->resolvedGradeHex('#64748b');
+                $gText = $ikp->resolvedGradeTextColor('#64748b');
+                $gSoftBg = $ikp->resolvedGradeSoftBg(0.11, '#64748b');
+                $gSoftBorder = $ikp->resolvedGradeSoftBorder(0.38, '#64748b');
+            @endphp
+            <div class="ikp-grade-tile" style="background: {{ $gSoftBg }}; border-color: {{ $gSoftBorder }};">
+                <div class="ikp-score-circle" style="background: {{ $gHex }}; color: {{ $gText }};">
                     <small>Skor</small>
                     <span>{{ $ikp->skor_risiko ?? '-' }}</span>
                 </div>
@@ -570,8 +584,8 @@
                 <div class="ikp-meta-val fw-semibold">{{ $ikp->unit?->nama_unit ?? '-' }}</div>
             </div>
             <div class="ikp-meta-cell">
-                <div class="ikp-meta-label">Pelapor Pertama</div>
-                <div class="ikp-meta-val">{{ $ikp->pelaporPertama?->nama ?? '-' }}</div>
+                <div class="ikp-meta-label">Status</div>
+                <div class="ikp-meta-val fw-semibold" style="color: #007774;">{{ $statusLabel }}</div>
             </div>
             <div class="ikp-meta-cell">
                 <div class="ikp-meta-label">Profil Pasien</div>

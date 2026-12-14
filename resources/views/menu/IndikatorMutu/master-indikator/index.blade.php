@@ -39,6 +39,22 @@
                                 @endforeach
                             </select>
                         </div>
+                        <div class="col-md-4">
+                            <label class="filter-label">Cari Indikator / SPK / Mitra</label>
+                            <div class="input-group">
+                                <input type="text" name="q" value="{{ request('q') }}" class="form-control"
+                                    placeholder="Nama indikator, SPK/MoU, mitra...">
+                                <button type="submit" class="btn btn-outline-primary" title="Cari">
+                                    <i class="bi bi-search"></i>
+                                </button>
+                                @if (request()->filled('q'))
+                                    <a href="{{ route('master-indikator.index', array_filter(['unit_id' => request('unit_id'), 'periode_id' => $periodeId])) }}"
+                                        class="btn btn-outline-secondary" title="Reset pencarian">
+                                        <i class="bi bi-x-lg"></i>
+                                    </a>
+                                @endif
+                            </div>
+                        </div>
                     </form>
                 </div>
                 <div class="col-auto pb-2">
@@ -72,6 +88,14 @@
                                 <div class="d-flex align-items-center">
                                     <span class="badge bg-light border me-2" style="width: 12px; height: 12px; border-radius: 4px;">&nbsp;</span>
                                     <small class="text-muted fw-medium">Prioritas Unit</small>
+                                </div>
+                                <div class="d-flex align-items-center">
+                                    <span class="badge me-2" style="width: 12px; height: 12px; border-radius: 4px; background: #2563eb;">&nbsp;</span>
+                                    <small class="text-muted fw-medium">Kontrak Klinis</small>
+                                </div>
+                                <div class="d-flex align-items-center">
+                                    <span class="badge me-2" style="width: 12px; height: 12px; border-radius: 4px; background: #7c3aed;">&nbsp;</span>
+                                    <small class="text-muted fw-medium">Kontrak Manajemen</small>
                                 </div>
                             </div>
                         </div>
@@ -113,7 +137,23 @@
                                         <tr>
                                             <td class="text-center">{{ $i + 1 }}</td>
                                             <td class="{{ $colColor }} fw-semibold">
-                                                <div>{{ $row->nama_indikator }}</div>
+                                                <div class="d-flex flex-wrap align-items-center gap-1">
+                                                    <span>{{ $row->nama_indikator }}</span>
+                                                    @if (stripos($kategori, 'Mutu Kontrak Klinis') !== false)
+                                                        <span class="badge" style="background: #dbeafe; color: #1d4ed8; border: 1px solid #93c5fd; font-size: 0.68rem;">
+                                                            Kontrak Klinis
+                                                        </span>
+                                                    @elseif (stripos($kategori, 'Mutu Kontrak Manajemen') !== false)
+                                                        <span class="badge" style="background: #f3e8ff; color: #6b21a8; border: 1px solid #d8b4fe; font-size: 0.68rem;">
+                                                            Kontrak Manajemen
+                                                        </span>
+                                                    @endif
+                                                </div>
+                                                @if (!empty($row->nama_spk_mou))
+                                                    <div class="fw-normal mt-1" style="font-size: 0.76rem; color: #334155;">
+                                                        <i class="bi bi-file-earmark-text me-1 text-primary"></i>SPK/MoU: <strong>{{ $row->nama_spk_mou }}</strong>
+                                                    </div>
+                                                @endif
                                                 @if (!empty($row->root_indikator_id))
                                                     <div class="d-inline-flex align-items-center gap-1 mt-1 fw-normal"
                                                         title="Versi baru untuk periode ini (histori tahun sebelumnya tetap utuh)"

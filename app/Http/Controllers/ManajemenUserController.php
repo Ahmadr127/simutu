@@ -118,6 +118,7 @@ class ManajemenUserController extends Controller
             if (!empty($unitIds)) {
                 $user->units()->sync($unitIds);
             }
+            $user->clearUnitIdsCache();
         });
 
         return redirect()->back()->with('success', 'User berhasil ditambahkan!');
@@ -170,6 +171,7 @@ class ManajemenUserController extends Controller
         DB::transaction(function () use ($user, $data, $unitIds) {
             $user->update($data);
             $user->units()->sync($unitIds);
+            $user->clearUnitIdsCache();
         });
 
         return redirect()->back()->with('success', 'User berhasil diupdate!');
@@ -177,7 +179,9 @@ class ManajemenUserController extends Controller
 
     public function destroy($id)
     {
-        User::findOrFail($id)->delete();
+        $user = User::findOrFail($id);
+        $user->clearUnitIdsCache();
+        $user->delete();
         return redirect()->back()->with('success', 'User berhasil dihapus!');
     }
 }
