@@ -89,7 +89,7 @@ class PDSAController extends Controller
         $selectedMonths = $tl['months'];
         $selectedQuarters = $tl['quarters'];
 
-        if ($user->isKomiteMutu()) {
+        if ($user->hasPermission('cap_indikator_semua_unit')) {
 
             $units = DB::table('tbl_unit')
                 ->orderBy('nama_unit')
@@ -297,12 +297,27 @@ class PDSAController extends Controller
                 'selectedMonths' => $selectedMonths,
                 'unassignedItems' => $unassignedItems,
                 'units' => $units,
+                'canSelectUnit' => true,
             ]);
         }
 
         $rawTahun = request('tahun');
         $filterTahun = ($rawTahun === null) ? (string) $currentYear : ($rawTahun === 'all' ? '' : (string) $rawTahun);
         $filterStatusBukti = request('status_bukti');
+        $rawUnitStatusPdsa = (string) request('status_pdsa', '');
+        $filterStatusPdsa = in_array($rawUnitStatusPdsa, ['belum_selesai', 'submitted', 'approved'], true)
+            ? $rawUnitStatusPdsa
+            : '';
+
+        $userUnitIds = $user->unitIds();
+        $canSelectUnit = $user->hasMultipleUnits();
+        $rawUnit = request('unit_id');
+        $filterUnit = ($rawUnit && is_numeric($rawUnit) && $user->hasUnit((int) $rawUnit))
+            ? (int) $rawUnit
+            : null;
+        $units = $canSelectUnit
+            ? DB::table('tbl_unit')->whereIn('id', $userUnitIds)->orderBy('nama_unit', 'asc')->get()
+            : collect();
 
         $attachmentCounts = DB::table('tbl_pdsa_attachments')
             ->select('assignment_id', DB::raw('COUNT(*) as attachment_count'))
@@ -310,11 +325,13 @@ class PDSAController extends Controller
 
         $pdsaList = DB::table('tbl_pdsa_assignments as a')
             ->leftJoin('tbl_indikator as i', 'a.indikator_id', '=', 'i.id')
+            ->leftJoin('tbl_unit as u', 'a.unit_id', '=', 'u.id')
             ->leftJoinSub($attachmentCounts, 'att', function ($join) {
                 $join->on('a.id', '=', 'att.assignment_id');
             })
             ->select(
                 'a.id',
+                'a.unit_id',
                 'a.status_pdsa',
                 'a.quarter',
                 'a.tahun',
@@ -322,9 +339,13 @@ class PDSAController extends Controller
                 'a.catatan_mutu',
                 'a.catatan_revisi',
                 'i.nama_indikator',
+                'u.nama_unit',
                 DB::raw('COALESCE(att.attachment_count, 0) as attachment_count')
             )
-            ->whereIn('a.unit_id', $user->unitIds())
+            ->whereIn('a.unit_id', $userUnitIds)
+            ->when($filterUnit, function ($query) use ($filterUnit) {
+                $query->where('a.unit_id', $filterUnit);
+            })
             ->when($filterTahun !== '', function($query) use ($filterTahun) {
                 $query->where('a.tahun', (int) $filterTahun);
             })
@@ -339,6 +360,13 @@ class PDSAController extends Controller
                 }
             })
             ->whereIn('a.status_pdsa', ['assigned', 'proses', 'revised', 'submitted', 'approved'])
+            ->when($filterStatusPdsa !== '', function ($query) use ($filterStatusPdsa) {
+                if ($filterStatusPdsa === 'belum_selesai') {
+                    $query->whereIn('a.status_pdsa', ['assigned', 'proses', 'revised']);
+                } else {
+                    $query->where('a.status_pdsa', $filterStatusPdsa);
+                }
+            })
             ->orderByRaw('CASE WHEN a.tahun = ? AND a.quarter = ? THEN 0 ELSE 1 END ASC', [$currentYear, $currentQuarter])
             ->orderBy('a.tahun', 'desc')
             ->orderBy('a.quarter', 'desc')
@@ -361,10 +389,14 @@ class PDSAController extends Controller
             'pdsaTotal' => $pdsaList->count(),
             'tahunList' => $tahunList,
             'filterTahun' => $filterTahun,
+            'filterUnit' => $filterUnit,
+            'filterStatusPdsa' => $filterStatusPdsa,
             'filterStatusBukti' => $filterStatusBukti,
             'filterTimeline' => $filterTimeline,
             'selectedMonths' => $selectedMonths,
             'unassignedItems' => collect(),
+            'units' => $units,
+            'canSelectUnit' => $canSelectUnit,
         ]);
     }
 
@@ -374,7 +406,7 @@ class PDSAController extends Controller
     public function assignAll(Request $request)
     {
         $user = Auth::user();
-        if (!$user || !$user->isKomiteMutu()) {
+        if (!$user || !$user->hasPermission('cap_indikator_semua_unit')) {
             abort(403, 'Hanya Komite Mutu / Admin yang dapat menugaskan PDSA.');
         }
 
@@ -499,6 +531,9 @@ class PDSAController extends Controller
      */
     public function show($id)
     {
+        $user = Auth::user();
+        $isKomiteMutu = $user && $user->isKomiteMutu();
+
         $pdsa = DB::table('tbl_pdsa_assignments as a')
             ->leftJoin('tbl_pdsa as p', 'a.id', '=', 'p.assignment_id')
             ->leftJoin('tbl_indikator as i', 'a.indikator_id', '=', 'i.id')
@@ -518,12 +553,20 @@ class PDSAController extends Controller
             ->where('a.id', $id)
             ->first();
 
+        if (!$pdsa) {
+            abort(404, 'Data PDSA tidak ditemukan.');
+        }
+
+        if (!$isKomiteMutu && (!$user || !$user->hasUnit((int) $pdsa->unit_id))) {
+            abort(403, 'Anda tidak memiliki akses untuk melihat PDSA unit lain.');
+        }
+
         $attachments = DB::table('tbl_pdsa_attachments')
             ->where('assignment_id', $id)
             ->orderBy('id', 'asc')
             ->get();
 
-        return view('menu.IndikatorMutu.pdsa.show', compact('pdsa', 'attachments'));
+        return view('menu.IndikatorMutu.pdsa.show', compact('pdsa', 'attachments', 'isKomiteMutu'));
     }
 
     /**
@@ -680,7 +723,7 @@ class PDSAController extends Controller
         if (!$pdsa)
             abort(404);
 
-        $isMutu = $user->isKomiteMutu();
+        $isMutu = $user->hasPermission('cap_indikator_semua_unit');
 
         if (!$isMutu) {
             if (!$user->hasUnit((int) $pdsa->unit_id))
@@ -700,7 +743,7 @@ class PDSAController extends Controller
     public function update(Request $request, $id)
     {
         $user = Auth::user();
-        $isMutu = $user->isKomiteMutu();
+        $isMutu = $user->hasPermission('cap_indikator_semua_unit');
         $isDraft = !$isMutu && $request->input('action_type') === 'draft';
 
         $assignment = DB::table('tbl_pdsa_assignments')->where('id', $id)->first();
@@ -798,7 +841,7 @@ class PDSAController extends Controller
     {
         $user = Auth::user();
 
-        if (!$user->isKomiteMutu()) {
+        if (!$user->hasPermission('cap_indikator_semua_unit')) {
             abort(403, 'Anda tidak berhak melakukan approve');
         }
 
@@ -830,7 +873,7 @@ class PDSAController extends Controller
     {
         $user = Auth::user();
 
-        if (!$user->isKomiteMutu()) {
+        if (!$user->hasPermission('cap_indikator_semua_unit')) {
             abort(403, 'Anda tidak berhak melakukan revisi');
         }
 
@@ -875,7 +918,7 @@ class PDSAController extends Controller
     {
         $user = Auth::user();
 
-        if (!$user->isKomiteMutu()) {
+        if (!$user->hasPermission('cap_indikator_semua_unit')) {
             abort(403, 'Anda tidak berhak mengubah catatan penugasan');
         }
 
@@ -929,7 +972,7 @@ class PDSAController extends Controller
             abort(404, 'Lampiran tidak ditemukan');
         }
 
-        $isMutu = $user->isKomiteMutu();
+        $isMutu = $user->hasPermission('cap_indikator_semua_unit');
         if (!$isMutu && !$user->hasUnit((int) $attachment->unit_id)) {
             abort(403, 'Anda tidak berhak mengakses lampiran ini');
         }

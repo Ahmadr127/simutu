@@ -28,7 +28,7 @@ class StarkesController extends Controller
     ) {}
 
     /**
-     * Akses tulis modul STARKES: khusus Administrator, Tim Mutu, dan SPI.
+     * Akses tulis modul STARKES: berdasarkan capability cap_starkes_kelola.
      */
     private function canWrite(?User $user): bool
     {
@@ -36,9 +36,7 @@ class StarkesController extends Controller
             return false;
         }
 
-        return $user->isTimMutuOrAdmin()
-            || $user->isKomiteMutu()
-            || $user->isSpi();
+        return $user->hasPermission('cap_starkes_kelola');
     }
 
     /**
@@ -76,7 +74,7 @@ class StarkesController extends Controller
     private function authorizeWrite(?User $user, ?object $periode = null, bool $enforcePeriodeLock = true): void
     {
         if (!$this->canWrite($user)) {
-            abort(403, 'Anda tidak memiliki izin tulis pada modul Audit Akreditasi (STARKES).');
+            abort(403, 'Anda tidak memiliki izin tulis pada modul Standar Akreditasi (STARKES).');
         }
 
         if ($enforcePeriodeLock && $periode !== null) {

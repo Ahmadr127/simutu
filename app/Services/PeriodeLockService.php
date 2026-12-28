@@ -101,7 +101,7 @@ class PeriodeLockService
     }
 
     /**
-     * Administrator dan Tim Mutu memiliki hak bypass penguncian periode / closing untuk revisi resmi.
+     * Role yang memiliki capability cap_periode_bypass_closing berhak bypass penguncian periode / closing.
      */
     public static function isPrivileged(?User $user = null): bool
     {
@@ -110,7 +110,7 @@ class PeriodeLockService
             return false;
         }
 
-        return $u->isTimMutuOrAdmin() || $u->isKomiteMutu() || IkpAksesService::isTimMutu($u);
+        return $u->hasPermission('cap_periode_bypass_closing');
     }
 
     /**

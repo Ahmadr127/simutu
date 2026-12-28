@@ -104,6 +104,7 @@ class StoreIkpRequest extends FormRequest
             'unit_terkait.*' => ['string', 'exists:tbl_ikp_opsi,kode'],
             'tindak_lanjut_segera' => ['required', 'string'],
             'tindak_lanjut_oleh_kode' => ['required', 'string', 'exists:tbl_ikp_opsi,kode'],
+            'tindak_lanjut_oleh_detail' => ['nullable', 'string', 'max:1000'],
             'insiden_sama_pelayanan_lain_kode' => ['required', 'string', 'exists:tbl_ikp_opsi,kode'],
         ];
 
@@ -152,8 +153,8 @@ class StoreIkpRequest extends FormRequest
                 'dampak_fasyankes_kode' => [$req, 'string', 'exists:tbl_ikp_opsi,kode'],
                 'rekomendasi' => [$req, 'string'],
                 'tindakan_akan_dilakukan' => [$req, 'string'],
-                'pembelajaran' => ['nullable', 'string'],
-                'safety_alert' => ['nullable', 'string'],
+                'pembelajaran' => [$req, 'string'],
+                'safety_alert' => [$req, 'string'],
             ]);
 
             foreach (array_keys(Ikp::CHECKLIST_FIELDS) as $field) {
@@ -229,6 +230,7 @@ class StoreIkpRequest extends FormRequest
             'unit_terkait' => 'Unit/Departemen Terkait',
             'tindak_lanjut_segera' => 'Tindak Lanjut Segera',
             'tindak_lanjut_oleh_kode' => 'Tindak Lanjut Dilakukan Oleh',
+            'tindak_lanjut_oleh_detail' => 'Terdiri dari',
             'insiden_sama_pelayanan_lain_kode' => 'Kejadian Sama di Pelayanan Lain',
             'tipe_insiden_kode' => 'Tipe Insiden',
             'sub_tipe_insiden_kode' => 'Sub Tipe Insiden',
@@ -249,6 +251,8 @@ class StoreIkpRequest extends FormRequest
             'dampak_fasyankes_kode' => 'Dampak pada Fasyankes',
             'rekomendasi' => 'Rekomendasi',
             'tindakan_akan_dilakukan' => 'Tindakan yang Akan Dilakukan',
+            'pembelajaran' => 'Pembelajaran',
+            'safety_alert' => 'Safety Alert',
         ];
     }
 }

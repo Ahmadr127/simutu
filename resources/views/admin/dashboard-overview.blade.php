@@ -258,6 +258,15 @@
         box-shadow: 0 5px 12px rgba(15, 23, 42, 0.08);
         border-color: #cbd5e1;
     }
+    .ikp-rt-ratio {
+        font-size: 0.8rem;
+        font-weight: 700;
+        color: #334155;
+        font-variant-numeric: tabular-nums;
+    }
+    [data-bs-theme="dark"] .ikp-rt-ratio {
+        color: #e2e8f0;
+    }
     .ikp-risk-seg {
         cursor: pointer;
         transition: filter 0.15s ease;
@@ -297,6 +306,861 @@
             grid-template-columns: repeat(3, 1fr);
         }
     }
+
+    /* =========================================================================
+       MODE TV — TERISOLASI PENUH DI BAWAH body.tv-mode (100dvh, 2x2, ZERO SCROLL)
+    ========================================================================= */
+    #tvModeTopBar,
+    .tv-only-inline {
+        display: none !important;
+    }
+
+    body.tv-mode {
+        zoom: 100% !important;
+        overflow: hidden !important;
+        height: 100dvh !important;
+        max-height: 100dvh !important;
+        background: #f1f5f9 !important;
+    }
+    body.tv-mode #app {
+        height: 100dvh !important;
+        overflow: hidden !important;
+    }
+    body.tv-mode #sidebar,
+    body.tv-mode header.mb-3,
+    body.tv-mode .tv-hide {
+        display: none !important;
+    }
+    body.tv-mode .tv-only-inline {
+        display: inline-flex !important;
+        align-items: center;
+    }
+    body.tv-mode #main {
+        margin-left: 0 !important;
+        padding: 10px 12px !important;
+        height: 100dvh !important;
+        max-height: 100dvh !important;
+        overflow: hidden !important;
+        display: flex !important;
+        flex-direction: column !important;
+    }
+    body.tv-mode .page-content,
+    body.tv-mode .page-content > section.section {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        display: flex !important;
+        flex-direction: column !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        overflow: hidden !important;
+    }
+
+    /* Top-Bar TV Tipis (42px) */
+    body.tv-mode #tvModeTopBar {
+        display: flex !important;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        height: 42px;
+        min-height: 42px;
+        padding: 0 14px;
+        margin-bottom: 10px;
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 10px;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+        flex-shrink: 0;
+    }
+    body.tv-mode #tvTopBarTitle {
+        font-size: 15px !important;
+        color: #1e3a8a;
+    }
+    body.tv-mode #tvLiveClock {
+        font-size: 15.5px !important;
+        font-weight: 800 !important;
+        color: #0f172a;
+        letter-spacing: 0.2px;
+        font-variant-numeric: tabular-nums;
+    }
+    body.tv-mode .tv-updated-meta {
+        font-size: 13.5px !important;
+        color: #334155 !important;
+        font-weight: 600;
+    }
+    body.tv-mode #tvLastUpdated {
+        font-size: 14px !important;
+        font-weight: 800;
+        color: #0f172a;
+        font-variant-numeric: tabular-nums;
+    }
+
+    /* Grid 2x2 Terkunci Penuh 1 Layar */
+    body.tv-mode #overviewQuadrantGrid {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        grid-template-rows: repeat(2, minmax(0, 1fr)) !important;
+        gap: 10px !important;
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        margin: 0 !important;
+        --bs-gutter-x: 0;
+        --bs-gutter-y: 0;
+    }
+    body.tv-mode #overviewQuadrantGrid > .col-12.col-xl-6 {
+        width: auto !important;
+        max-width: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        min-height: 0 !important;
+        height: 100% !important;
+    }
+    body.tv-mode .quadrant-card {
+        height: 100% !important;
+        min-height: 0 !important;
+        overflow: hidden !important;
+        cursor: default !important;
+    }
+    body.tv-mode .quadrant-card.quadrant-clickable:hover {
+        border-color: #e2e8f0 !important;
+        box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075) !important;
+    }
+    body.tv-mode .quadrant-header {
+        padding: 0.6rem 1.05rem !important;
+        flex-shrink: 0;
+    }
+    body.tv-mode .quadrant-title {
+        font-size: 14px !important;
+        letter-spacing: 0.3px;
+    }
+    body.tv-mode .quadrant-body {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        display: flex !important;
+        flex-direction: column !important;
+        justify-content: flex-start !important;
+        overflow: hidden !important;
+        padding: 12px 14px !important;
+        gap: 0 !important;
+    }
+    body.tv-mode .quadrant-body .mb-3 {
+        margin-bottom: 12px !important;
+    }
+
+    /* 1. KPI Strip Atas — Layout Vertikal Lega untuk Kuadran 1, 3, & 4 */
+    body.tv-mode #mutuOverviewBody .kpi-mini-box,
+    body.tv-mode #mrOverviewBody .kpi-mini-box,
+    body.tv-mode #budayaAveragesRow .kpi-mini-box {
+        display: flex !important;
+        flex-direction: column !important;
+        justify-content: center !important;
+        align-items: flex-start !important;
+        gap: 4px !important;
+        min-height: 68px !important;
+        padding: 10px 16px !important;
+        height: 100%;
+    }
+    body.tv-mode #mutuOverviewBody .kpi-mini-label,
+    body.tv-mode #mrOverviewBody .kpi-mini-label,
+    body.tv-mode #budayaAveragesRow .kpi-mini-label {
+        font-size: 13px !important;
+        font-weight: 700 !important;
+        margin-bottom: 0 !important;
+        line-height: 1.2 !important;
+        color: #334155 !important;
+    }
+    body.tv-mode #mutuOverviewBody .kpi-mini-value,
+    body.tv-mode #mrOverviewBody .kpi-mini-value {
+        font-size: 27px !important;
+        font-weight: 800 !important;
+        line-height: 1.1 !important;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+    }
+    body.tv-mode #mutuOverviewBody .kpi-mini-value span.fs-6,
+    body.tv-mode #mrOverviewBody .kpi-mini-value span.fs-6 {
+        font-size: 17.5px !important;
+        font-weight: 600 !important;
+        color: #475569 !important;
+    }
+    body.tv-mode #budayaAveragesRow .kpi-mini-value {
+        font-size: 26px !important;
+        font-weight: 800 !important;
+        line-height: 1.1 !important;
+        font-variant-numeric: tabular-nums;
+    }
+    body.tv-mode #budayaAveragesRow .kpi-mini-box > div:last-child {
+        display: flex !important;
+        align-items: baseline !important;
+        justify-content: flex-start !important;
+        flex-wrap: nowrap !important;
+        gap: 6px !important;
+    }
+    body.tv-mode #budayaAveragesRow .kpi-mini-box > div:last-child span:last-child {
+        font-size: 12.5px !important;
+        font-weight: 700 !important;
+    }
+
+    /* 2. Sub-Kartu Progress Bar (Kuadran 1 & 3) — Padat di Tengah, Anti-Melar */
+    body.tv-mode .cat-card {
+        padding: 12px 14px !important;
+        display: flex !important;
+        flex-direction: column !important;
+        justify-content: center !important;
+        gap: 8px !important;
+        cursor: default !important;
+        height: 100%;
+        max-height: 130px !important;
+    }
+    body.tv-mode .cat-card > div:first-child {
+        margin-bottom: 0 !important;
+        align-items: flex-start !important;
+    }
+    body.tv-mode .cat-card > .progress {
+        height: 8px !important;
+        margin: 0 !important;
+        flex-shrink: 0;
+    }
+    body.tv-mode .cat-card > .progress + .cat-card-meta {
+        margin-top: 0 !important;
+        padding-top: 0 !important;
+    }
+    body.tv-mode .cat-card > .cat-card-meta + .cat-card-meta {
+        margin-top: -4px !important;
+    }
+    body.tv-mode .cat-card[role="button"]:hover,
+    body.tv-mode .ikp-jenis-card:hover,
+    body.tv-mode .ikp-clickable-kpi:hover {
+        transform: none !important;
+        box-shadow: none !important;
+        filter: none !important;
+    }
+    body.tv-mode .cat-card-title {
+        font-size: 13.5px !important;
+        font-weight: 700 !important;
+        line-height: 1.2 !important;
+    }
+    body.tv-mode .cat-card-pct {
+        font-size: 17px !important;
+        font-weight: 800 !important;
+        line-height: 1.15 !important;
+        font-variant-numeric: tabular-nums;
+    }
+    body.tv-mode .cat-card-meta {
+        font-size: 12.5px !important;
+        line-height: 1.35 !important;
+        color: #334155 !important;
+        font-weight: 600;
+    }
+    body.tv-mode .cat-card-meta strong {
+        font-size: 13px !important;
+        font-weight: 800 !important;
+        font-variant-numeric: tabular-nums;
+    }
+
+    /* Kartu STARKES (Kuadran 1): Selaras Ritme 7 Kartu Mutu di Sebelahnya */
+    body.tv-mode #starkesOverviewCard {
+        justify-content: center !important;
+        gap: 6px !important;
+    }
+    body.tv-mode #starkesOverviewCard > div:first-child {
+        flex-wrap: nowrap !important;
+        align-items: flex-start !important;
+        gap: 6px !important;
+    }
+    body.tv-mode #starkesOverviewCard .js-st-capaian {
+        font-size: 17px !important;
+        font-weight: 800 !important;
+        line-height: 1.15 !important;
+        flex-shrink: 0;
+    }
+    body.tv-mode #starkesOverviewCard .js-st-badge {
+        font-size: 10.5px !important;
+        padding: 1px 6px !important;
+        margin-top: 2px !important;
+        line-height: 1.3;
+    }
+    body.tv-mode #starkesOverviewCard > .cat-card-meta {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 3px !important;
+        margin-top: 0 !important;
+        padding-top: 0 !important;
+    }
+    body.tv-mode #starkesOverviewCard > .cat-card-meta > span {
+        display: flex !important;
+        justify-content: space-between !important;
+        align-items: center !important;
+    }
+
+    /* Kuadran 1: 8 sub-kartu (7 kategori + STARKES) menjadi tepat 4 kolom x 2 baris */
+    body.tv-mode #mutuCategoriesGrid {
+        display: grid !important;
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        grid-template-rows: repeat(2, minmax(0, 130px)) !important;
+        align-content: center !important;
+        gap: 10px !important;
+        margin: 0 !important;
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+    }
+    body.tv-mode #mutuCategoriesGrid > [class*="col-"] {
+        width: auto !important;
+        max-width: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        min-height: 0 !important;
+    }
+
+    /* Kuadran 3: 6 sub-kartu menjadi tepat 3 kolom x 2 baris */
+    body.tv-mode #mrCategoriesGrid {
+        display: grid !important;
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        grid-template-rows: repeat(2, minmax(0, 130px)) !important;
+        align-content: center !important;
+        gap: 10px !important;
+        margin: 0 !important;
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+    }
+    body.tv-mode #mrCategoriesGrid > [class*="col-"] {
+        width: auto !important;
+        max-width: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        min-height: 0 !important;
+    }
+
+    /* Kuadran 2 (IKP): 4 Blok Utama Terdistribusi Merata Vertikal */
+    body.tv-mode #ikpOverviewBody {
+        justify-content: space-between !important;
+        gap: 8px !important;
+    }
+    body.tv-mode #ikpOverviewBody > div:first-child {
+        display: contents !important;
+    }
+    body.tv-mode #ikpOverviewBody .mb-3 {
+        margin-bottom: 0 !important;
+    }
+    body.tv-mode #ikpOverviewBody .kpi-mini-box {
+        padding: 10px 14px !important;
+    }
+    body.tv-mode #ikpOverviewBody .kpi-mini-label {
+        font-size: 13px !important;
+        font-weight: 700 !important;
+        color: #334155 !important;
+        margin-bottom: 2px !important;
+    }
+    body.tv-mode .quadrant-body .text-muted {
+        color: #475569 !important;
+    }
+    body.tv-mode .ikp-risk-legend-item {
+        font-size: 12.5px !important;
+        color: #334155 !important;
+        font-weight: 600;
+    }
+    body.tv-mode .ikp-risk-legend-pct {
+        font-size: 11.5px !important;
+        color: #475569 !important;
+        font-weight: 600;
+    }
+
+    /* =========================================================================
+       MODE TV TEMA GELAP (body.tv-mode.tv-dark) — KONTRAS TINGGI JARAK 3-5M
+    ========================================================================= */
+    body.tv-mode.tv-dark {
+        background: #0f172a !important;
+        color: #f8fafc !important;
+    }
+    body.tv-mode.tv-dark #tvModeTopBar {
+        background: #1e293b !important;
+        border-color: #334155 !important;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35) !important;
+    }
+    body.tv-mode.tv-dark #tvTopBarTitle,
+    body.tv-mode.tv-dark #tvLiveClock,
+    body.tv-mode.tv-dark #tvLastUpdated {
+        color: #f8fafc !important;
+    }
+    body.tv-mode.tv-dark .tv-updated-meta {
+        color: #cbd5e1 !important;
+    }
+    body.tv-mode.tv-dark #btnToggleTvTheme {
+        background: rgba(251, 191, 36, 0.14) !important;
+        border-color: rgba(251, 191, 36, 0.45) !important;
+        color: #fde68a !important;
+    }
+    body.tv-mode.tv-dark #btnExitTvMode {
+        border-color: #f87171 !important;
+        color: #fca5a5 !important;
+    }
+    body.tv-mode.tv-dark #btnExitTvMode:hover {
+        background: #dc2626 !important;
+        color: #ffffff !important;
+    }
+    body.tv-mode.tv-dark .quadrant-card {
+        background: #1e293b !important;
+        border-color: #334155 !important;
+        box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35) !important;
+    }
+    body.tv-mode.tv-dark .quadrant-card.quadrant-clickable:hover {
+        border-color: #334155 !important;
+    }
+    body.tv-mode.tv-dark .quadrant-header {
+        border-bottom-color: #334155 !important;
+    }
+    body.tv-mode.tv-dark .quadrant-title {
+        color: #f8fafc !important;
+    }
+    body.tv-mode.tv-dark .quadrant-header .text-muted,
+    body.tv-mode.tv-dark .quadrant-body .text-muted,
+    body.tv-mode.tv-dark .tv-only-inline {
+        color: #cbd5e1 !important;
+    }
+    body.tv-mode.tv-dark .quadrant-body .text-dark {
+        color: #f8fafc !important;
+    }
+    body.tv-mode.tv-dark .quadrant-body .text-danger {
+        color: #f87171 !important;
+    }
+    body.tv-mode.tv-dark .quadrant-body .text-success {
+        color: #4ade80 !important;
+    }
+    body.tv-mode.tv-dark .kpi-mini-box {
+        background: #0f172a !important;
+        border-color: #334155 !important;
+    }
+    body.tv-mode.tv-dark #mutuOverviewBody .kpi-mini-label,
+    body.tv-mode.tv-dark #mrOverviewBody .kpi-mini-label,
+    body.tv-mode.tv-dark #budayaAveragesRow .kpi-mini-label,
+    body.tv-mode.tv-dark #ikpOverviewBody .kpi-mini-label {
+        color: #cbd5e1 !important;
+    }
+    body.tv-mode.tv-dark .kpi-mini-value {
+        color: #f8fafc !important;
+    }
+    body.tv-mode.tv-dark #mutuTotalTerisi,
+    body.tv-mode.tv-dark #mrTotalTerpantau,
+    body.tv-mode.tv-dark #ikpResponTimePersen {
+        color: #2dd4bf !important;
+    }
+    body.tv-mode.tv-dark #mutuTotalPdsa,
+    body.tv-mode.tv-dark #mrTotalAktif {
+        color: #60a5fa !important;
+    }
+    body.tv-mode.tv-dark #mutuTotalTerisi span.fs-6,
+    body.tv-mode.tv-dark #mutuTotalPdsa span.fs-6,
+    body.tv-mode.tv-dark #mrTotalTerpantau span.fs-6 {
+        color: #94a3b8 !important;
+    }
+    body.tv-mode.tv-dark #mutuTotalBelum.text-danger,
+    body.tv-mode.tv-dark #mrTotalKejadian.text-danger {
+        color: #f87171 !important;
+    }
+    body.tv-mode.tv-dark #budayaAveragesRow .kpi-mini-value {
+        color: #5eead4 !important;
+    }
+    body.tv-mode.tv-dark #budayaLegendRow {
+        color: #e2e8f0 !important;
+    }
+
+    /* Tint Kategori Sub-Kartu Mode Gelap (Tetap Berbeda & Kontras) */
+    body.tv-mode.tv-dark .cat-card {
+        background-color: #0f172a !important;
+        border-color: #334155 !important;
+    }
+    body.tv-mode.tv-dark .cat-card > .progress {
+        background-color: rgba(148, 163, 184, 0.24) !important;
+    }
+    body.tv-mode.tv-dark .cat-card-meta {
+        color: #cbd5e1 !important;
+    }
+    body.tv-mode.tv-dark .cat-card-meta strong {
+        color: #f8fafc !important;
+    }
+    body.tv-mode.tv-dark .cat-card-meta strong.text-danger {
+        color: #f87171 !important;
+    }
+    body.tv-mode.tv-dark .cat-card-meta strong.text-success {
+        color: #4ade80 !important;
+    }
+    body.tv-mode.tv-dark .cat-card[data-cat="imn"] {
+        background-color: rgba(230, 55, 87, 0.14) !important;
+        border-color: rgba(244, 63, 94, 0.45) !important;
+    }
+    body.tv-mode.tv-dark .cat-card[data-cat="imn"] .cat-card-title,
+    body.tv-mode.tv-dark .cat-card[data-cat="imn"] .cat-card-pct { color: #fda4af !important; }
+    body.tv-mode.tv-dark .cat-card[data-cat="imprs"] {
+        background-color: rgba(25, 135, 84, 0.15) !important;
+        border-color: rgba(52, 211, 153, 0.42) !important;
+    }
+    body.tv-mode.tv-dark .cat-card[data-cat="imprs"] .cat-card-title,
+    body.tv-mode.tv-dark .cat-card[data-cat="imprs"] .cat-card-pct { color: #6ee7b7 !important; }
+    body.tv-mode.tv-dark .cat-card[data-cat="unit"] {
+        background-color: rgba(148, 163, 184, 0.12) !important;
+        border-color: #475569 !important;
+    }
+    body.tv-mode.tv-dark .cat-card[data-cat="unit"] .cat-card-title,
+    body.tv-mode.tv-dark .cat-card[data-cat="unit"] .cat-card-pct { color: #e2e8f0 !important; }
+    body.tv-mode.tv-dark .cat-card[data-cat="kontrak_klinis"] {
+        background-color: rgba(13, 202, 240, 0.13) !important;
+        border-color: rgba(56, 189, 248, 0.42) !important;
+    }
+    body.tv-mode.tv-dark .cat-card[data-cat="kontrak_klinis"] .cat-card-title,
+    body.tv-mode.tv-dark .cat-card[data-cat="kontrak_klinis"] .cat-card-pct { color: #67e8f9 !important; }
+    body.tv-mode.tv-dark .cat-card[data-cat="kontrak_manajemen"] {
+        background-color: rgba(111, 66, 193, 0.17) !important;
+        border-color: rgba(167, 139, 250, 0.45) !important;
+    }
+    body.tv-mode.tv-dark .cat-card[data-cat="kontrak_manajemen"] .cat-card-title,
+    body.tv-mode.tv-dark .cat-card[data-cat="kontrak_manajemen"] .cat-card-pct { color: #c4b5fd !important; }
+    body.tv-mode.tv-dark .cat-card[data-cat="mutu_unit"] {
+        background-color: rgba(13, 110, 253, 0.16) !important;
+        border-color: rgba(96, 165, 250, 0.45) !important;
+    }
+    body.tv-mode.tv-dark .cat-card[data-cat="mutu_unit"] .cat-card-title,
+    body.tv-mode.tv-dark .cat-card[data-cat="mutu_unit"] .cat-card-pct { color: #93c5fd !important; }
+    body.tv-mode.tv-dark .cat-card[data-cat="spm"] {
+        background-color: rgba(253, 126, 20, 0.15) !important;
+        border-color: rgba(251, 146, 60, 0.45) !important;
+    }
+    body.tv-mode.tv-dark .cat-card[data-cat="spm"] .cat-card-title,
+    body.tv-mode.tv-dark .cat-card[data-cat="spm"] .cat-card-pct { color: #fdba74 !important; }
+    body.tv-mode.tv-dark #starkesOverviewCard {
+        background-color: rgba(20, 184, 166, 0.16) !important;
+        border-color: rgba(45, 212, 191, 0.48) !important;
+    }
+    body.tv-mode.tv-dark #starkesOverviewCard .cat-card-title { color: #5eead4 !important; }
+    body.tv-mode.tv-dark #starkesOverviewCard .js-st-capaian { color: #5eead4 !important; }
+
+    /* Tint 6 Kartu Kuadran 3 (Manajemen Risiko) di Mode Gelap */
+    body.tv-mode.tv-dark .cat-card[data-mr-card="tingkat_rs"] {
+        background-color: rgba(37, 99, 235, 0.16) !important;
+        border-color: rgba(96, 165, 250, 0.45) !important;
+    }
+    body.tv-mode.tv-dark .cat-card[data-mr-card="tingkat_rs"] .cat-card-title,
+    body.tv-mode.tv-dark .cat-card[data-mr-card="tingkat_rs"] .cat-card-pct { color: #93c5fd !important; }
+    body.tv-mode.tv-dark .cat-card[data-mr-card="tingkat_unit"] {
+        background-color: rgba(2, 132, 199, 0.16) !important;
+        border-color: rgba(56, 189, 248, 0.45) !important;
+    }
+    body.tv-mode.tv-dark .cat-card[data-mr-card="tingkat_unit"] .cat-card-title,
+    body.tv-mode.tv-dark .cat-card[data-mr-card="tingkat_unit"] .cat-card-pct { color: #7dd3fc !important; }
+    body.tv-mode.tv-dark .cat-card[data-mr-card="ppi"] {
+        background-color: rgba(202, 138, 4, 0.16) !important;
+        border-color: rgba(250, 204, 21, 0.45) !important;
+    }
+    body.tv-mode.tv-dark .cat-card[data-mr-card="ppi"] .cat-card-title,
+    body.tv-mode.tv-dark .cat-card[data-mr-card="ppi"] .cat-card-pct { color: #fde047 !important; }
+    body.tv-mode.tv-dark .cat-card[data-mr-card="k3"] {
+        background-color: rgba(225, 29, 72, 0.15) !important;
+        border-color: rgba(251, 113, 133, 0.45) !important;
+    }
+    body.tv-mode.tv-dark .cat-card[data-mr-card="k3"] .cat-card-title,
+    body.tv-mode.tv-dark .cat-card[data-mr-card="k3"] .cat-card-pct { color: #fda4af !important; }
+    body.tv-mode.tv-dark .cat-card[data-mr-card="audit_spi"] {
+        background-color: rgba(148, 163, 184, 0.12) !important;
+        border-color: #475569 !important;
+    }
+    body.tv-mode.tv-dark .cat-card[data-mr-card="audit_spi"] .cat-card-title,
+    body.tv-mode.tv-dark .cat-card[data-mr-card="audit_spi"] .cat-card-pct { color: #e2e8f0 !important; }
+    body.tv-mode.tv-dark .cat-card[data-mr-card="pelaporan_eksternal"] {
+        background-color: rgba(5, 150, 105, 0.16) !important;
+        border-color: rgba(52, 211, 153, 0.45) !important;
+    }
+    body.tv-mode.tv-dark .cat-card[data-mr-card="pelaporan_eksternal"] .cat-card-title,
+    body.tv-mode.tv-dark .cat-card[data-mr-card="pelaporan_eksternal"] .cat-card-pct { color: #6ee7b7 !important; }
+
+    /* Kuadran 2 (IKP) di Mode Gelap */
+    body.tv-mode.tv-dark .ikp-jenis-card {
+        background: #0f172a !important;
+        border-color: #334155 !important;
+    }
+    body.tv-mode.tv-dark .ikp-jenis-label {
+        color: #cbd5e1 !important;
+    }
+    body.tv-mode.tv-dark .ikp-jenis-count {
+        color: #f8fafc !important;
+    }
+    body.tv-mode.tv-dark .ikp-risk-bar {
+        background-color: #334155 !important;
+    }
+    body.tv-mode.tv-dark .ikp-risk-legend-item {
+        color: #cbd5e1 !important;
+    }
+    body.tv-mode.tv-dark .ikp-risk-legend-item strong {
+        color: #f8fafc !important;
+    }
+    body.tv-mode.tv-dark .ikp-risk-legend-pct {
+        color: #94a3b8 !important;
+    }
+    body.tv-mode.tv-dark .ikp-month-box.is-future {
+        background-color: #0f172a !important;
+        border-color: #334155 !important;
+        color: #64748b !important;
+    }
+    body.tv-mode.tv-dark #ikpResponTimeBreakdown > span:nth-child(1) {
+        background: rgba(16, 185, 129, 0.18) !important;
+        color: #6ee7b7 !important;
+        border-color: rgba(52, 211, 153, 0.4) !important;
+    }
+    body.tv-mode.tv-dark #ikpResponTimeBreakdown > span:nth-child(2) {
+        background: rgba(59, 130, 246, 0.18) !important;
+        color: #93c5fd !important;
+        border-color: rgba(96, 165, 250, 0.4) !important;
+    }
+    body.tv-mode.tv-dark #ikpResponTimeBreakdown > span:nth-child(3) {
+        background: rgba(245, 158, 11, 0.2) !important;
+        color: #fcd34d !important;
+        border-color: rgba(251, 191, 36, 0.45) !important;
+    }
+    body.tv-mode #ikpTotalInsiden,
+    body.tv-mode #ikpResponTimePersen {
+        font-size: 27px !important;
+        font-weight: 800 !important;
+        line-height: 1.08 !important;
+        font-variant-numeric: tabular-nums;
+    }
+    body.tv-mode #ikpResponTimeRatio {
+        font-size: 13px !important;
+        font-weight: 700 !important;
+        color: #1e293b !important;
+    }
+    body.tv-mode.tv-dark #ikpResponTimeRatio {
+        color: #e2e8f0 !important;
+    }
+    body.tv-mode #ikpResponTimeBreakdown {
+        margin-top: 6px !important;
+        font-size: 11.5px !important;
+        gap: 6px !important;
+    }
+    body.tv-mode #ikpResponTimeBreakdown > span {
+        padding: 2px 7px !important;
+    }
+    body.tv-mode .ikp-jenis-grid {
+        gap: 8px !important;
+    }
+    body.tv-mode .ikp-jenis-card {
+        padding: 7px 6px !important;
+        cursor: default !important;
+    }
+    body.tv-mode .ikp-jenis-label {
+        font-size: 12.5px !important;
+    }
+    body.tv-mode .ikp-jenis-count {
+        font-size: 20px !important;
+        font-weight: 800 !important;
+        line-height: 1.15 !important;
+    }
+    body.tv-mode .ikp-risk-bar {
+        height: 28px !important;
+        border-radius: 8px !important;
+    }
+    body.tv-mode .ikp-risk-seg {
+        font-size: 13px !important;
+        font-weight: 700 !important;
+    }
+    body.tv-mode .ikp-risk-legend {
+        margin-top: 7px !important;
+        gap: 5px 10px !important;
+    }
+    body.tv-mode .ikp-month-grid {
+        gap: 6px !important;
+    }
+    body.tv-mode .ikp-month-box {
+        padding: 6px 4px !important;
+        cursor: default !important;
+    }
+    body.tv-mode .ikp-month-name {
+        font-size: 13px !important;
+    }
+    body.tv-mode .ikp-month-status {
+        font-size: 11.5px !important;
+        margin-top: 2px !important;
+    }
+
+    /* Kuadran 4 (Budaya Keselamatan): canvas fleksibel penuh tinggi tersisa */
+    body.tv-mode .budaya-chart-section {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        display: flex !important;
+        flex-direction: column !important;
+    }
+    body.tv-mode .budaya-chart-wrap {
+        height: auto !important;
+        flex: 1 1 auto !important;
+        min-height: 110px !important;
+        position: relative !important;
+    }
+
+    /* Kompaksi otomatis untuk layar 1366x768 (max-height: 820px) — Zero Scroll */
+    @media (max-height: 820px) {
+        body.tv-mode #main {
+            padding: 6px 8px !important;
+        }
+        body.tv-mode #tvModeTopBar {
+            height: 34px !important;
+            min-height: 34px !important;
+            margin-bottom: 6px !important;
+            padding: 0 10px !important;
+            font-size: 0.78rem !important;
+        }
+        body.tv-mode #tvTopBarTitle {
+            font-size: 12.5px !important;
+        }
+        body.tv-mode #tvLiveClock {
+            font-size: 12.5px !important;
+        }
+        body.tv-mode .tv-updated-meta,
+        body.tv-mode #tvLastUpdated {
+            font-size: 11px !important;
+        }
+        body.tv-mode #overviewQuadrantGrid {
+            gap: 6px !important;
+        }
+        body.tv-mode .quadrant-header {
+            padding: 0.35rem 0.75rem !important;
+        }
+        body.tv-mode .quadrant-title {
+            font-size: 12.5px !important;
+        }
+        body.tv-mode .quadrant-body {
+            padding: 6px 9px !important;
+        }
+        body.tv-mode .quadrant-body .mb-3 {
+            margin-bottom: 6px !important;
+        }
+        body.tv-mode .quadrant-body .mb-2 {
+            margin-bottom: 0.2rem !important;
+        }
+        body.tv-mode #mutuOverviewBody .kpi-mini-box,
+        body.tv-mode #mrOverviewBody .kpi-mini-box,
+        body.tv-mode #budayaAveragesRow .kpi-mini-box {
+            min-height: 54px !important;
+            padding: 6px 10px !important;
+            gap: 2px !important;
+        }
+        body.tv-mode #mutuOverviewBody .kpi-mini-label,
+        body.tv-mode #mrOverviewBody .kpi-mini-label,
+        body.tv-mode #budayaAveragesRow .kpi-mini-label,
+        body.tv-mode #ikpOverviewBody .kpi-mini-label {
+            font-size: 11px !important;
+        }
+        body.tv-mode #mutuOverviewBody .kpi-mini-value,
+        body.tv-mode #mrOverviewBody .kpi-mini-value {
+            font-size: 20px !important;
+        }
+        body.tv-mode #mutuOverviewBody .kpi-mini-value span.fs-6,
+        body.tv-mode #mrOverviewBody .kpi-mini-value span.fs-6 {
+            font-size: 13.5px !important;
+        }
+        body.tv-mode #budayaAveragesRow .kpi-mini-value {
+            font-size: 19px !important;
+        }
+        body.tv-mode #budayaAveragesRow .kpi-mini-box > div:last-child span:last-child {
+            font-size: 10.5px !important;
+        }
+        body.tv-mode #mutuCategoriesGrid,
+        body.tv-mode #mrCategoriesGrid {
+            grid-template-rows: repeat(2, minmax(0, 1fr)) !important;
+            align-content: stretch !important;
+            gap: 6px !important;
+        }
+        body.tv-mode .cat-card {
+            padding: 8px 10px !important;
+            gap: 5px !important;
+            max-height: none !important;
+        }
+        body.tv-mode .cat-card-title {
+            font-size: 11px !important;
+            line-height: 1.15 !important;
+        }
+        body.tv-mode .cat-card-pct,
+        body.tv-mode #starkesOverviewCard .js-st-capaian {
+            font-size: 12.5px !important;
+        }
+        body.tv-mode #starkesOverviewCard .js-st-badge {
+            font-size: 9px !important;
+            padding: 0 5px !important;
+            margin-top: 2px !important;
+        }
+        body.tv-mode .cat-card > .progress {
+            height: 5px !important;
+        }
+        body.tv-mode .cat-card > .cat-card-meta + .cat-card-meta {
+            margin-top: -3px !important;
+        }
+        body.tv-mode .cat-card-meta,
+        body.tv-mode .cat-card-meta strong {
+            font-size: 10.5px !important;
+            line-height: 1.2 !important;
+        }
+        body.tv-mode #ikpOverviewBody {
+            gap: 4px !important;
+        }
+        body.tv-mode #ikpOverviewBody .kpi-mini-box {
+            padding: 5px 9px !important;
+        }
+        body.tv-mode #ikpTotalInsiden,
+        body.tv-mode #ikpResponTimePersen {
+            font-size: 20px !important;
+        }
+        body.tv-mode #ikpResponTimeRatio {
+            font-size: 10.5px !important;
+        }
+        body.tv-mode #ikpResponTimeBreakdown {
+            margin-top: 3px !important;
+            font-size: 9.5px !important;
+            gap: 4px !important;
+        }
+        body.tv-mode #ikpResponTimeBreakdown > span {
+            padding: 1px 5px !important;
+        }
+        body.tv-mode .ikp-jenis-grid {
+            gap: 5px !important;
+        }
+        body.tv-mode .ikp-jenis-card {
+            padding: 3px 3px !important;
+        }
+        body.tv-mode .ikp-jenis-label {
+            font-size: 10.5px !important;
+        }
+        body.tv-mode .ikp-jenis-count {
+            font-size: 14.5px !important;
+            margin-top: 0 !important;
+        }
+        body.tv-mode .ikp-risk-bar {
+            height: 17px !important;
+        }
+        body.tv-mode .ikp-risk-seg {
+            font-size: 10.5px !important;
+        }
+        body.tv-mode .ikp-risk-legend {
+            margin-top: 3px !important;
+            gap: 2px 6px !important;
+        }
+        body.tv-mode .ikp-risk-legend-item {
+            font-size: 10px !important;
+        }
+        body.tv-mode .ikp-risk-legend-pct {
+            font-size: 9.5px !important;
+        }
+        body.tv-mode .ikp-month-grid {
+            gap: 4px !important;
+        }
+        body.tv-mode .ikp-month-box {
+            padding: 3px 2px !important;
+        }
+        body.tv-mode .ikp-month-name {
+            font-size: 10.5px !important;
+        }
+        body.tv-mode .ikp-month-status {
+            font-size: 9.5px !important;
+            margin-top: 0 !important;
+        }
+        body.tv-mode .budaya-chart-wrap {
+            min-height: 82px !important;
+        }
+    }
 </style>
 @endpush
 
@@ -307,9 +1171,35 @@
         5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
         9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
     ];
+    $tvMutuPeriodText = ($selectedBulan !== null && isset($namaBulan[$selectedBulan]))
+        ? ($namaBulan[$selectedBulan] . ' ' . $selectedTahun)
+        : ('Tahun ' . $selectedTahun . ' · Semua Bulan');
 @endphp
 
-<div class="row g-3">
+{{-- Top-Bar Ringkas Khusus Mode TV (Tersembunyi di mode normal) --}}
+<div id="tvModeTopBar">
+    <div class="d-flex align-items-center gap-2">
+        <img src="{{ asset('assets/logo/azra-logo.png') }}" alt="RS Azra" style="height: 24px; width: auto;">
+        <span id="tvTopBarTitle" class="fw-bold" style="color: #25396f; font-size: 0.92rem; letter-spacing: 0.2px;">
+            SIMUTU &mdash; Dashboard Mutu RS
+        </span>
+    </div>
+    <div class="d-flex align-items-center gap-3">
+        <span id="tvLiveClock" class="fw-bold text-dark" style="font-size: 0.95rem; font-variant-numeric: tabular-nums;"></span>
+        <span class="tv-updated-meta">
+            Diperbarui: <strong id="tvLastUpdated">{{ now('Asia/Jakarta')->format('H:i') }}</strong>
+        </span>
+        <button type="button" id="btnToggleTvTheme" class="btn btn-sm btn-outline-secondary py-0 px-2 fw-semibold d-inline-flex align-items-center gap-1" style="height: 28px; font-size: 0.78rem;" title="Ganti Tema Gelap / Terang Mode TV">
+            <i class="bi bi-moon-stars-fill" id="tvThemeIcon"></i>
+            <span id="tvThemeLabel">Mode Gelap</span>
+        </button>
+        <button type="button" id="btnExitTvMode" class="btn btn-sm btn-outline-danger py-0 px-2 fw-semibold" style="height: 28px; font-size: 0.78rem;">
+            <i class="bi bi-fullscreen-exit me-1"></i>Keluar Mode TV
+        </button>
+    </div>
+</div>
+
+<div class="row g-3" id="overviewQuadrantGrid">
     {{-- ==========================================================
          KUADRAN 1: INDIKATOR MUTU (DATA LIVE - KLIK KE DETAIL)
     ========================================================== --}}
@@ -321,7 +1211,7 @@
                     <i class="bi bi-graph-up-arrow" style="color: #007774; font-size: 1.05rem;"></i>
                     <h5 class="quadrant-title">Indikator Mutu</h5>
                 </div>
-                <div class="d-flex align-items-center gap-2" onclick="event.stopPropagation()">
+                <div class="d-flex align-items-center gap-2 tv-hide" onclick="event.stopPropagation()">
                     <select id="mutuFilterTahun" class="form-select form-select-sm overview-select">
                         @foreach ($daftarTahun as $th)
                             <option value="{{ $th }}" {{ $selectedTahun == $th ? 'selected' : '' }}>Tahun {{ $th }}</option>
@@ -334,6 +1224,9 @@
                         @endforeach
                     </select>
                 </div>
+                <span id="tvMutuPeriodLabel" class="tv-only-inline text-muted fw-semibold" style="font-size: 0.78rem;">
+                    {{ $tvMutuPeriodText }}
+                </span>
             </div>
             <div id="mutuOverviewBody" class="quadrant-body flex-grow-1 d-flex flex-column justify-content-between" style="transition: opacity 0.15s ease;">
                 {{-- Ringkasan 3 Metrik Utama --}}
@@ -412,7 +1305,7 @@
                         </div>
                     @endforeach
 
-                    {{-- Kartu Audit Akreditasi (STARKES) mengisi slot col-12 col-md-8 sejajar SPM --}}
+                    {{-- Kartu Standar Akreditasi (STARKES) mengisi slot col-12 col-md-8 sejajar SPM --}}
                     @php
                         $st = $overviewStarkes ?? [];
                         $stStatus = $st['status'] ?? ['key' => 'belum', 'label' => 'Belum Diaudit', 'color' => '#94a3b8', 'bg' => '#f1f5f9', 'text' => '#475569', 'border' => '#cbd5e1'];
@@ -427,13 +1320,13 @@
                         <div class="cat-card h-100 d-flex flex-column justify-content-between"
                              id="starkesOverviewCard"
                              role="button" tabindex="0"
-                             title="Buka Audit Akreditasi (STARKES) — 16 Bab Kemenkes"
+                             title="Buka Standar Akreditasi (STARKES) — 16 Bab Kemenkes"
                              onclick="event.stopPropagation(); window.location.href='{{ $stUrl }}'"
                              onkeydown="if(event.key==='Enter'||event.key===' '){event.stopPropagation(); window.location.href='{{ $stUrl }}'}"
                              style="background-color: #f0fdfa; border-color: #99f6e4;">
                             <div class="d-flex justify-content-between align-items-start gap-2 mb-2 flex-wrap">
                                 <div>
-                                    <span class="cat-card-title d-block" style="color: #007774;">Audit Akreditasi (STARKES)</span>
+                                    <span class="cat-card-title d-block" style="color: #007774;"><span class="tv-hide">Standar Akreditasi (</span>STARKES<span class="tv-hide">)</span></span>
                                     <span class="js-st-badge d-inline-block mt-1 px-2 py-0 rounded-pill fw-semibold"
                                           style="font-size: 0.68rem; background: {{ $stStatus['bg'] }}; color: {{ $stStatus['text'] }}; border: 1px solid {{ $stStatus['border'] }};">
                                         {{ $stStatus['label'] }}
@@ -455,7 +1348,7 @@
                     </div>
                 </div>
 
-                <div class="d-flex justify-content-end mt-3">
+                <div class="d-flex justify-content-end mt-3 tv-hide">
                     <a href="{{ route('dashboard.indikator-mutu') }}"
                        onclick="openMutuCategory(event, null); return false;"
                        class="text-decoration-none fw-semibold"
@@ -492,7 +1385,7 @@
                     <i class="bi bi-shield-exclamation" style="color: #dc2626; font-size: 1.05rem;"></i>
                     <h5 class="quadrant-title">Insiden Keselamatan Pasien</h5>
                 </div>
-                <div class="d-flex align-items-center gap-2" onclick="event.stopPropagation()">
+                <div class="d-flex align-items-center gap-2 tv-hide" onclick="event.stopPropagation()">
                     <select id="ikpFilterTahun" class="form-select form-select-sm overview-select">
                         @foreach (($daftarTahunIkp ?? $daftarTahun) as $th)
                             <option value="{{ $th }}" {{ $ikpDefaultTahun == $th ? 'selected' : '' }}>Tahun {{ $th }}</option>
@@ -505,6 +1398,9 @@
                         @endforeach
                     </select>
                 </div>
+                <span id="tvIkpPeriodLabel" class="tv-only-inline text-muted fw-semibold" style="font-size: 0.78rem;">
+                    Tahun {{ $ikpDefaultTahun }} &middot; Semua Bulan
+                </span>
             </div>
             @php
                 $petaItems = $overviewIkp['peta_risiko_items'] ?? [];
@@ -542,7 +1438,7 @@
                                 <div class="kpi-mini-label">Respon Time &lt; 2x24 Jam</div>
                                 <div class="d-flex align-items-baseline justify-content-between gap-1 flex-wrap">
                                     <div class="kpi-mini-value" style="color: #007774;" id="ikpResponTimePersen">{{ $rtPersen }}%</div>
-                                    <span class="small text-muted" id="ikpResponTimeRatio" style="font-size: 0.72rem;">
+                                    <span class="ikp-rt-ratio" id="ikpResponTimeRatio">
                                         {{ $rtTepat }}/{{ $ikpTotal }} tepat waktu
                                     </span>
                                 </div>
@@ -713,17 +1609,17 @@
                     <i class="bi bi-clipboard2-pulse" style="color: #d97706; font-size: 1.05rem;"></i>
                     <h5 class="quadrant-title">Manajemen Risiko</h5>
                 </div>
-                <span class="text-muted fw-semibold" style="font-size: 0.76rem;">
+                <span id="mrPeriodLabel" class="text-muted fw-semibold" style="font-size: 0.76rem;">
                     {{ $mrBulanLabel }} {{ $mrTahun }} &middot; {{ $mrQuarter }}
                 </span>
             </div>
-            <div class="quadrant-body flex-grow-1 d-flex flex-column justify-content-between">
+            <div id="mrOverviewBody" class="quadrant-body flex-grow-1 d-flex flex-column justify-content-between">
                 {{-- Ringkasan 3 Metrik Utama Manajemen Risiko --}}
                 <div class="row g-2 mb-3">
                     <div class="col-4">
                         <div class="kpi-mini-box">
                             <div class="kpi-mini-label">Risiko Aktif</div>
-                            <div class="kpi-mini-value" style="color: #1d4ed8;">
+                            <div id="mrTotalAktif" class="kpi-mini-value" style="color: #1d4ed8;">
                                 {{ (int) ($mr['total_aktif'] ?? 0) }}
                             </div>
                         </div>
@@ -731,7 +1627,7 @@
                     <div class="col-4">
                         <div class="kpi-mini-box">
                             <div class="kpi-mini-label">Terpantau</div>
-                            <div class="kpi-mini-value" style="color: #007774;">
+                            <div id="mrTotalTerpantau" class="kpi-mini-value" style="color: #007774;">
                                 {{ (int) ($mr['total_terpantau'] ?? 0) }}<span class="fs-6 fw-normal text-muted">/{{ (int) ($mr['total_aktif'] ?? 0) }}</span>
                             </div>
                         </div>
@@ -739,7 +1635,7 @@
                     <div class="col-4">
                         <div class="kpi-mini-box">
                             <div class="kpi-mini-label">Ada Kejadian</div>
-                            <div class="kpi-mini-value {{ (int) ($mr['total_kejadian'] ?? 0) > 0 ? 'text-danger' : 'text-success' }}">
+                            <div id="mrTotalKejadian" class="kpi-mini-value {{ (int) ($mr['total_kejadian'] ?? 0) > 0 ? 'text-danger' : 'text-success' }}">
                                 {{ (int) ($mr['total_kejadian'] ?? 0) }}
                             </div>
                         </div>
@@ -747,7 +1643,7 @@
                 </div>
 
                 {{-- Grid 6 Kartu Berwarna (Pola Identik Kuadran 1: 2x3 di Desktop, 3x2 di Mobile) --}}
-                <div class="row g-2">
+                <div class="row g-2" id="mrCategoriesGrid">
                     @foreach ($mrRiskBoxList as $box)
                         @php
                             $stat = $mrCards[$box['key']] ?? ['risiko_aktif' => 0, 'terpantau' => 0, 'ada_kejadian' => 0, 'persen_pantau' => 0];
@@ -759,6 +1655,7 @@
                         @endphp
                         <div class="col-6 col-md-4">
                             <div class="cat-card"
+                                 data-mr-card="{{ $box['key'] }}"
                                  role="button" tabindex="0"
                                  title="Buka {{ $box['label'] }} ({{ $mrBulanLabel }} {{ $mrTahun }})"
                                  onclick="event.stopPropagation(); window.location.href='{{ $targetUrl }}'"
@@ -766,18 +1663,18 @@
                                  style="background-color: {{ $box['bg'] }}; border-color: {{ $box['border'] }};">
                                 <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
                                     <span class="cat-card-title" style="color: {{ $box['text'] }};">{{ $box['label'] }}</span>
-                                    <span class="cat-card-pct" style="color: {{ $box['text'] }};">{{ $stat['persen_pantau'] }}%</span>
+                                    <span class="cat-card-pct js-mr-pct" style="color: {{ $box['text'] }};">{{ $stat['persen_pantau'] }}%</span>
                                 </div>
                                 <div class="progress mb-2" style="height: 6px; background-color: {{ $box['track'] }}; border-radius: 999px;">
-                                    <div class="progress-bar" role="progressbar" style="width: {{ $stat['persen_pantau'] }}%; background-color: {{ $box['bar'] }}; border-radius: 999px;"></div>
+                                    <div class="progress-bar js-mr-bar" role="progressbar" style="width: {{ $stat['persen_pantau'] }}%; background-color: {{ $box['bar'] }}; border-radius: 999px;"></div>
                                 </div>
                                 <div class="cat-card-meta d-flex justify-content-between">
                                     <span>Risiko Aktif</span>
-                                    <strong class="text-dark">{{ $stat['risiko_aktif'] }}</strong>
+                                    <strong class="text-dark js-mr-aktif">{{ $stat['risiko_aktif'] }}</strong>
                                 </div>
                                 <div class="cat-card-meta d-flex justify-content-between mt-1">
-                                    <span>Kejadian ({{ $mrBulanLabel ? substr($mrBulanLabel, 0, 3) : '' }})</span>
-                                    <strong class="{{ $stat['ada_kejadian'] > 0 ? 'text-danger' : 'text-dark' }}">
+                                    <span>Kejadian (<span class="js-mr-bulan-short">{{ $mrBulanLabel ? substr($mrBulanLabel, 0, 3) : '' }}</span>)</span>
+                                    <strong class="js-mr-kejadian {{ $stat['ada_kejadian'] > 0 ? 'text-danger' : 'text-dark' }}">
                                         {{ $stat['ada_kejadian'] }}/{{ $stat['terpantau'] }}
                                     </strong>
                                 </div>
@@ -792,6 +1689,7 @@
                     @endphp
                     <div class="col-6 col-md-4">
                         <div class="cat-card"
+                             data-mr-card="audit_spi"
                              role="button" tabindex="0"
                              title="Buka Audit SPI — Progres Triwulan {{ $mrSpi['quarter'] }} {{ $mrTahun }}"
                              onclick="event.stopPropagation(); window.location.href='{{ $spiUrl }}'"
@@ -799,18 +1697,18 @@
                              style="background-color: #f8fafc; border-color: #cbd5e1;">
                             <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
                                 <span class="cat-card-title" style="color: #475569;">Audit SPI</span>
-                                <span class="cat-card-pct" style="color: #475569;">{{ $mrSpi['persen'] }}%</span>
+                                <span class="cat-card-pct js-mr-pct" style="color: #475569;">{{ $mrSpi['persen'] }}%</span>
                             </div>
                             <div class="progress mb-2" style="height: 6px; background-color: #e2e8f0; border-radius: 999px;">
-                                <div class="progress-bar" role="progressbar" style="width: {{ $mrSpi['persen'] }}%; background-color: #64748b; border-radius: 999px;"></div>
+                                <div class="progress-bar js-mr-bar" role="progressbar" style="width: {{ $mrSpi['persen'] }}%; background-color: #64748b; border-radius: 999px;"></div>
                             </div>
                             <div class="cat-card-meta d-flex justify-content-between">
-                                <span>Terpenuhi ({{ $mrSpi['quarter'] }})</span>
-                                <strong class="text-dark">{{ $mrSpi['terpenuhi'] }}/{{ $mrSpi['total'] }}</strong>
+                                <span>Terpenuhi (<span class="js-mr-quarter">{{ $mrSpi['quarter'] }}</span>)</span>
+                                <strong class="text-dark js-mr-terpenuhi">{{ $mrSpi['terpenuhi'] }}/{{ $mrSpi['total'] }}</strong>
                             </div>
                             <div class="cat-card-meta d-flex justify-content-between mt-1">
                                 <span>Menunggu Verif</span>
-                                <strong class="text-dark">{{ (int) ($mrSpi['menunggu'] ?? 0) }}</strong>
+                                <strong class="text-dark js-mr-menunggu">{{ (int) ($mrSpi['menunggu'] ?? 0) }}</strong>
                             </div>
                         </div>
                     </div>
@@ -818,6 +1716,7 @@
                     {{-- Kartu 6: Pelaporan Eksternal (Hijau / Emerald — Live DB) --}}
                     <div class="col-6 col-md-4">
                         <div class="cat-card"
+                             data-mr-card="pelaporan_eksternal"
                              role="button" tabindex="0"
                              title="Buka Pelaporan Eksternal — {{ $mrEks['terlapor'] }}/{{ $mrEks['target'] }} Lapor ({{ $mrBulanLabel }} {{ $mrTahun }})"
                              onclick="event.stopPropagation(); window.location.href='{{ $eksUrl }}'"
@@ -825,25 +1724,25 @@
                              style="background-color: #ecfdf5; border-color: #a7f3d0;">
                             <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
                                 <span class="cat-card-title" style="color: #047857;">Pelaporan Eksternal</span>
-                                <span class="cat-card-pct" style="color: #047857;">{{ $mrEks['persen'] }}%</span>
+                                <span class="cat-card-pct js-mr-pct" style="color: #047857;">{{ $mrEks['persen'] }}%</span>
                             </div>
                             <div class="progress mb-2" style="height: 6px; background-color: #d1fae5; border-radius: 999px;">
-                                <div class="progress-bar" role="progressbar" style="width: {{ $mrEks['persen'] }}%; background-color: #059669; border-radius: 999px;"></div>
+                                <div class="progress-bar js-mr-bar" role="progressbar" style="width: {{ $mrEks['persen'] }}%; background-color: #059669; border-radius: 999px;"></div>
                             </div>
                             <div class="cat-card-meta d-flex justify-content-between">
                                 <span>Bulan Berjalan</span>
-                                <strong class="text-dark">{{ $mrEks['terlapor'] }}/{{ $mrEks['target'] }} Lapor</strong>
+                                <strong class="text-dark js-mr-terlapor">{{ $mrEks['terlapor'] }}/{{ $mrEks['target'] }} Lapor</strong>
                             </div>
                             <div class="cat-card-meta d-flex justify-content-between mt-1">
                                 <span>Belum Lapor</span>
-                                <strong class="{{ (int) ($mrEks['belum'] ?? 0) > 0 ? 'text-danger' : 'text-success' }}">{{ (int) ($mrEks['belum'] ?? max(0, $mrEks['target'] - $mrEks['terlapor'])) }}</strong>
+                                <strong class="js-mr-belum {{ (int) ($mrEks['belum'] ?? 0) > 0 ? 'text-danger' : 'text-success' }}">{{ (int) ($mrEks['belum'] ?? max(0, $mrEks['target'] - $mrEks['terlapor'])) }}</strong>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <div class="d-flex justify-content-between align-items-center mt-3">
-                    <span class="small text-muted" style="font-size: 0.76rem;">
+                <div class="d-flex justify-content-between align-items-center mt-3 tv-hide">
+                    <span id="mrUsulanNote" class="small text-muted" style="font-size: 0.76rem;">
                         @if (($mr['usulan_pending'] ?? 0) > 0)
                             <span class="fw-semibold text-warning">{{ $mr['usulan_pending'] }} usulan baru menunggu review</span>
                         @else
@@ -880,14 +1779,14 @@
                     <i class="bi bi-people-fill" style="color: #25396f; font-size: 1.05rem;"></i>
                     <h5 class="quadrant-title">Budaya Keselamatan</h5>
                 </div>
-                <span class="text-muted fw-semibold" style="font-size: 0.76rem;">
+                <span id="budayaYearLabel" class="text-muted fw-semibold" style="font-size: 0.76rem;">
                     Tren 3 Tahun ({{ $budayaYearLabel }})
                 </span>
             </div>
-            <div class="quadrant-body flex-grow-1 d-flex flex-column justify-content-between">
+            <div id="budayaOverviewBody" class="quadrant-body flex-grow-1 d-flex flex-column justify-content-between">
                 {{-- Ringkasan Rata-rata 3 Tahun Terakhir (Otomatis Rolling) --}}
                 @if (!empty($budayaAverages))
-                    <div class="row g-2 mb-3">
+                    <div class="row g-2 mb-3" id="budayaAveragesRow">
                         @foreach ($budayaAverages as $idx => $avgRow)
                             @php
                                 $isLatest = $idx === count($budayaAverages) - 1;
@@ -913,12 +1812,12 @@
                     </div>
                 @endif
 
-                <div onclick="event.stopPropagation()">
+                <div class="budaya-chart-section" onclick="event.stopPropagation()">
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                         <span class="small fw-semibold text-muted" style="font-size: 0.78rem;">
-                            Skor per Dimensi Budaya (%) &middot; <span class="fw-normal">Klik batang untuk drill-down</span>
+                            Skor per Dimensi Budaya (%) <span class="tv-hide">&middot; <span class="fw-normal">Klik batang untuk drill-down</span></span>
                         </span>
-                        <div class="d-flex align-items-center gap-3" style="font-size: 0.74rem; color: #475569; font-weight: 600;">
+                        <div id="budayaLegendRow" class="d-flex align-items-center gap-3" style="font-size: 0.74rem; color: #475569; font-weight: 600;">
                             @foreach ($budayaYears as $yIdx => $yr)
                                 <span class="d-inline-flex align-items-center gap-1">
                                     <span class="legend-dot" style="background: {{ $budayaPalette[$yIdx] ?? '#007774' }};"></span>{{ $yr }}
@@ -926,12 +1825,12 @@
                             @endforeach
                         </div>
                     </div>
-                    <div style="height: 185px; position: relative;">
+                    <div class="budaya-chart-wrap" style="height: 185px; position: relative;">
                         <canvas id="budayaKeselamatanChart" style="cursor: pointer;"></canvas>
                     </div>
                 </div>
 
-                <div class="d-flex justify-content-end mt-2">
+                <div class="d-flex justify-content-end mt-2 tv-hide">
                     <a href="{{ route('budaya-keselamatan.index') }}"
                        onclick="event.stopPropagation()"
                        class="text-decoration-none fw-semibold d-inline-flex align-items-center gap-1"
@@ -965,8 +1864,12 @@ document.addEventListener('DOMContentLoaded', function () {
         mutuBodyEl.style.opacity = '0.5';
         try {
             const res = await fetch(`${overviewMutuUrl}?${params.toString()}`, {
-                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
             });
+            if (res.status === 401 || res.status === 419) {
+                window.location.href = "{{ route('login') }}";
+                return false;
+            }
             if (!res.ok) throw new Error('Gagal memuat data');
             const data = await res.json();
 
@@ -978,7 +1881,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 terisiEl.innerHTML = `${data.total_terisi}<span class="fs-6 fw-normal text-muted">/${data.total_indikator}</span>`;
             }
             if (belumEl) {
-                belumEl.textContent = data.total_belum;
+                const belumCnt = Number(data.total_belum || 0);
+                belumEl.textContent = belumCnt;
+                belumEl.classList.toggle('text-danger', belumCnt > 0);
+                belumEl.classList.toggle('text-success', belumCnt <= 0);
             }
             if (pdsaEl) {
                 pdsaEl.innerHTML = `${data.total_pdsa_terisi}<span class="fs-6 fw-normal text-muted">/${data.total_pdsa_total}</span>`;
@@ -1075,7 +1981,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
         try {
             const url = `${ikpOverviewUrl}?tahun=${encodeURIComponent(selectedYear)}&bulan=${encodeURIComponent(selectedMonth)}`;
-            const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+            const res = await fetch(url, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
+            if (res.status === 401 || res.status === 419) {
+                window.location.href = "{{ route('login') }}";
+                return false;
+            }
             if (!res.ok) throw new Error('Gagal memuat data IKP');
             const data = await res.json();
 
@@ -1213,7 +2123,7 @@ document.addEventListener('DOMContentLoaded', function () {
             maxBarThickness: 18
         }));
 
-        new Chart(budayaCtx, {
+        window.budayaKeselamatanChartInstance = new Chart(budayaCtx, {
             type: 'bar',
             data: {
                 labels: dims.map(d => d.nama_singkat),
@@ -1223,6 +2133,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 responsive: true,
                 maintainAspectRatio: false,
                 onClick: function (evt, elements) {
+                    if (document.body.classList.contains('tv-mode')) return;
                     if (elements && elements.length > 0) {
                         const dimObj = dims[elements[0].index];
                         if (dimObj && dimObj.id) {
@@ -1279,6 +2190,411 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
             }
         });
+    }
+
+    // =========================================================================
+    // MODE TV: FULLSCREEN, JAM LIVE WIB, & AUTO-REFRESH 5 MENIT (4 KUADRAN)
+    // =========================================================================
+    const risikoBudayaUrl = @json(route('dashboard.overview-risiko-budaya'));
+    const loginUrl = @json(route('login'));
+    const btnEnterTv = document.getElementById('btnEnterTvMode');
+    const btnExitTv = document.getElementById('btnExitTvMode');
+    const btnToggleTvTheme = document.getElementById('btnToggleTvTheme');
+    const tvThemeIconEl = document.getElementById('tvThemeIcon');
+    const tvThemeLabelEl = document.getElementById('tvThemeLabel');
+    const tvClockEl = document.getElementById('tvLiveClock');
+    const tvLastUpdatedEl = document.getElementById('tvLastUpdated');
+    const tvMutuPeriodEl = document.getElementById('tvMutuPeriodLabel');
+    const tvIkpPeriodEl = document.getElementById('tvIkpPeriodLabel');
+    const quadrantGridEl = document.getElementById('overviewQuadrantGrid');
+    const TV_THEME_KEY = 'simutu_tv_theme';
+
+    function getSavedTvTheme() {
+        try {
+            return localStorage.getItem(TV_THEME_KEY) === 'dark' ? 'dark' : 'light';
+        } catch (_) {
+            return 'light';
+        }
+    }
+
+    function saveTvTheme(theme) {
+        try {
+            localStorage.setItem(TV_THEME_KEY, theme === 'dark' ? 'dark' : 'light');
+        } catch (_) {}
+    }
+
+    function syncBudayaChartTheme() {
+        const chart = window.budayaKeselamatanChartInstance || (window.Chart && window.Chart.getChart ? window.Chart.getChart('budayaKeselamatanChart') : null);
+        if (!chart) return;
+        const isDarkTv = document.body.classList.contains('tv-mode') && document.body.classList.contains('tv-dark');
+        const isLightTv = document.body.classList.contains('tv-mode') && !isDarkTv;
+        const darkPalette = ['#94a3b8', '#2dd4bf', '#14b8a6'];
+        const lightPalette = ['#cbd5e1', '#52b2b0', '#007774'];
+        const activePalette = isDarkTv ? darkPalette : lightPalette;
+
+        if (chart.options && chart.options.scales) {
+            if (chart.options.scales.y) {
+                chart.options.scales.y.ticks.color = isDarkTv ? '#cbd5e1' : (isLightTv ? '#475569' : '#94a3b8');
+                chart.options.scales.y.grid.color = isDarkTv ? 'rgba(148, 163, 184, 0.16)' : '#f1f5f9';
+            }
+            if (chart.options.scales.x) {
+                chart.options.scales.x.ticks.color = isDarkTv ? '#f1f5f9' : '#334155';
+            }
+        }
+        if (chart.data && Array.isArray(chart.data.datasets)) {
+            chart.data.datasets.forEach((ds, idx) => {
+                ds.backgroundColor = activePalette[idx] || activePalette[activePalette.length - 1];
+            });
+        }
+        const legendDots = document.querySelectorAll('#budayaLegendRow .legend-dot');
+        legendDots.forEach((dot, idx) => {
+            dot.style.background = activePalette[idx] || activePalette[activePalette.length - 1];
+        });
+        chart.update('none');
+    }
+
+    function applyTvTheme(theme) {
+        const useDark = theme === 'dark' && document.body.classList.contains('tv-mode');
+        document.body.classList.toggle('tv-dark', useDark);
+        if (tvThemeIconEl) {
+            tvThemeIconEl.className = useDark ? 'bi bi-sun-fill' : 'bi bi-moon-stars-fill';
+        }
+        if (tvThemeLabelEl) {
+            tvThemeLabelEl.textContent = useDark ? 'Mode Terang' : 'Mode Gelap';
+        }
+        syncBudayaChartTheme();
+    }
+
+    let tvClockTimer = null;
+    let tvRefreshTimer = null;
+    let tvEnteredByButton = false;
+    const tvOpenedFromUrl = document.body.getAttribute('data-tv-url-mode') === '1';
+
+    // Nonaktifkan navigasi klik pada seluruh kartu saat Mode TV aktif agar tidak pindah halaman tak sengaja
+    if (quadrantGridEl) {
+        quadrantGridEl.addEventListener('click', function (e) {
+            if (document.body.classList.contains('tv-mode')) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+        }, true);
+    }
+
+    function syncTvPeriodLabels() {
+        if (tvMutuPeriodEl && filterTahunEl && filterBulanEl) {
+            const th = filterTahunEl.value;
+            const bOpt = filterBulanEl.options[filterBulanEl.selectedIndex];
+            const bVal = filterBulanEl.value;
+            tvMutuPeriodEl.textContent = (bVal === 'all')
+                ? `Tahun ${th} · Semua Bulan`
+                : `${bOpt ? bOpt.textContent.trim() : bVal} ${th}`;
+        }
+        if (tvIkpPeriodEl && ikpFilterTahun && ikpFilterBulan) {
+            const th = ikpFilterTahun.value;
+            const bOpt = ikpFilterBulan.options[ikpFilterBulan.selectedIndex];
+            const bVal = ikpFilterBulan.value;
+            tvIkpPeriodEl.textContent = (bVal === 'all')
+                ? `Tahun ${th} · Semua Bulan`
+                : `${bOpt ? bOpt.textContent.trim() : bVal} ${th}`;
+        }
+    }
+
+    if (filterTahunEl) filterTahunEl.addEventListener('change', syncTvPeriodLabels);
+    if (filterBulanEl) filterBulanEl.addEventListener('change', syncTvPeriodLabels);
+    if (ikpFilterTahun) ikpFilterTahun.addEventListener('change', syncTvPeriodLabels);
+    if (ikpFilterBulan) ikpFilterBulan.addEventListener('change', syncTvPeriodLabels);
+
+    function resizeBudayaChart() {
+        const inst = window.budayaKeselamatanChartInstance || (window.Chart && window.Chart.getChart ? window.Chart.getChart('budayaKeselamatanChart') : null);
+        if (inst) {
+            requestAnimationFrame(() => inst.resize());
+            setTimeout(() => inst.resize(), 180);
+        }
+    }
+
+    function updateTvClock() {
+        if (!tvClockEl) return;
+        const now = new Date();
+        const hari = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'][now.getDay()];
+        const bulan = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'][now.getMonth()];
+        const pad = (n) => String(n).padStart(2, '0');
+        tvClockEl.textContent = `${hari}, ${pad(now.getDate())} ${bulan} ${now.getFullYear()} · ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())} WIB`;
+    }
+
+    function updateOverviewRisikoDom(mr) {
+        if (!mr || typeof mr !== 'object') return;
+        const periodEl = document.getElementById('mrPeriodLabel');
+        if (periodEl && mr.bulan_label && mr.tahun) {
+            periodEl.textContent = `${mr.bulan_label} ${mr.tahun} · ${mr.quarter || ''}`;
+        }
+        const totalAktif = Number(mr.total_aktif || 0);
+        const totalTerpantau = Number(mr.total_terpantau || 0);
+        const totalKejadian = Number(mr.total_kejadian || 0);
+
+        const elAktif = document.getElementById('mrTotalAktif');
+        const elTerpantau = document.getElementById('mrTotalTerpantau');
+        const elKejadian = document.getElementById('mrTotalKejadian');
+        if (elAktif) elAktif.textContent = totalAktif;
+        if (elTerpantau) elTerpantau.innerHTML = `${totalTerpantau}<span class="fs-6 fw-normal text-muted">/${totalAktif}</span>`;
+        if (elKejadian) {
+            elKejadian.textContent = totalKejadian;
+            elKejadian.classList.toggle('text-danger', totalKejadian > 0);
+            elKejadian.classList.toggle('text-success', totalKejadian <= 0);
+        }
+
+        const bulanShort = mr.bulan_label ? String(mr.bulan_label).slice(0, 3) : '';
+        const cards = mr.cards || {};
+        ['tingkat_rs', 'tingkat_unit', 'ppi', 'k3'].forEach((key) => {
+            const cardEl = document.querySelector(`#mrCategoriesGrid [data-mr-card="${key}"]`);
+            const st = cards[key];
+            if (!cardEl || !st) return;
+            const pct = Number(st.persen_pantau || 0);
+            const kej = Number(st.ada_kejadian || 0);
+            const ter = Number(st.terpantau || 0);
+            const pctEl = cardEl.querySelector('.js-mr-pct');
+            const barEl = cardEl.querySelector('.js-mr-bar');
+            const aktEl = cardEl.querySelector('.js-mr-aktif');
+            const kejEl = cardEl.querySelector('.js-mr-kejadian');
+            const blnEl = cardEl.querySelector('.js-mr-bulan-short');
+            if (pctEl) pctEl.textContent = `${pct}%`;
+            if (barEl) barEl.style.width = `${pct}%`;
+            if (aktEl) aktEl.textContent = Number(st.risiko_aktif || 0);
+            if (blnEl && bulanShort) blnEl.textContent = bulanShort;
+            if (kejEl) {
+                kejEl.textContent = `${kej}/${ter}`;
+                kejEl.classList.toggle('text-danger', kej > 0);
+                kejEl.classList.toggle('text-dark', kej <= 0);
+            }
+        });
+
+        const spi = mr.audit_spi || {};
+        const spiCard = document.querySelector('#mrCategoriesGrid [data-mr-card="audit_spi"]');
+        if (spiCard) {
+            const pct = Number(spi.persen || 0);
+            const pctEl = spiCard.querySelector('.js-mr-pct');
+            const barEl = spiCard.querySelector('.js-mr-bar');
+            const qEl = spiCard.querySelector('.js-mr-quarter');
+            const terEl = spiCard.querySelector('.js-mr-terpenuhi');
+            const menEl = spiCard.querySelector('.js-mr-menunggu');
+            if (pctEl) pctEl.textContent = `${pct}%`;
+            if (barEl) barEl.style.width = `${pct}%`;
+            if (qEl && spi.quarter) qEl.textContent = spi.quarter;
+            if (terEl) terEl.textContent = `${Number(spi.terpenuhi || 0)}/${Number(spi.total || 0)}`;
+            if (menEl) menEl.textContent = Number(spi.menunggu || 0);
+        }
+
+        const eks = mr.pelaporan_eksternal || {};
+        const eksCard = document.querySelector('#mrCategoriesGrid [data-mr-card="pelaporan_eksternal"]');
+        if (eksCard) {
+            const pct = Number(eks.persen || 0);
+            const terlapor = Number(eks.terlapor || 0);
+            const target = Number(eks.target || 0);
+            const belum = eks.belum !== undefined ? Number(eks.belum) : Math.max(0, target - terlapor);
+            const pctEl = eksCard.querySelector('.js-mr-pct');
+            const barEl = eksCard.querySelector('.js-mr-bar');
+            const terEl = eksCard.querySelector('.js-mr-terlapor');
+            const belEl = eksCard.querySelector('.js-mr-belum');
+            if (pctEl) pctEl.textContent = `${pct}%`;
+            if (barEl) barEl.style.width = `${pct}%`;
+            if (terEl) terEl.textContent = `${terlapor}/${target} Lapor`;
+            if (belEl) {
+                belEl.textContent = belum;
+                belEl.classList.toggle('text-danger', belum > 0);
+                belEl.classList.toggle('text-success', belum <= 0);
+            }
+        }
+    }
+
+    function updateOverviewBudayaDom(bd) {
+        if (!bd || typeof bd !== 'object') return;
+        const years = Array.isArray(bd.years) ? bd.years : [];
+        const avgs = Array.isArray(bd.averages) ? bd.averages : [];
+        const dims = Array.isArray(bd.dimensi) ? bd.dimensi : [];
+        const palette = ['#cbd5e1', '#52b2b0', '#007774'];
+
+        const yearLabelEl = document.getElementById('budayaYearLabel');
+        if (yearLabelEl) {
+            const yText = years.length >= 2
+                ? `${Math.min(...years)} – ${Math.max(...years)}`
+                : (years.length === 1 ? `Tahun ${years[0]}` : 'Belum Ada Data');
+            yearLabelEl.textContent = `Tren 3 Tahun (${yText})`;
+        }
+
+        const avgRowEl = document.getElementById('budayaAveragesRow');
+        if (avgRowEl && avgs.length > 0) {
+            const colCls = avgs.length === 1 ? 'col-12' : (avgs.length === 2 ? 'col-6' : 'col-4');
+            avgRowEl.innerHTML = avgs.map((avgRow, idx) => {
+                const isLatest = idx === avgs.length - 1;
+                const valColor = isLatest ? '#007774' : (idx === avgs.length - 2 ? '#0f766e' : '#64748b');
+                const rataStr = Number(avgRow.rata_rata || 0).toFixed(2).replace('.', ',');
+                let deltaHtml = '';
+                if (avgRow.delta !== null && avgRow.delta !== undefined) {
+                    const dNum = Number(avgRow.delta);
+                    const dColor = dNum >= 0 ? '#16a34a' : '#dc2626';
+                    const dPrefix = dNum >= 0 ? '+' : '';
+                    deltaHtml = `<span style="font-size: 0.7rem; font-weight: 700; color: ${dColor};">${dPrefix}${dNum.toFixed(1).replace('.', ',')}%</span>`;
+                }
+                return `<div class="${colCls}"><div class="kpi-mini-box h-100"><div class="kpi-mini-label">Skor ${avgRow.tahun}</div><div class="d-flex align-items-baseline gap-1 flex-wrap"><span class="kpi-mini-value" style="font-size: 1.25rem; color: ${valColor};">${rataStr}%</span>${deltaHtml}</div></div></div>`;
+            }).join('');
+        }
+
+        const legendEl = document.getElementById('budayaLegendRow');
+        if (legendEl && years.length > 0) {
+            legendEl.innerHTML = years.map((yr, idx) =>
+                `<span class="d-inline-flex align-items-center gap-1"><span class="legend-dot" style="background: ${palette[idx] || '#007774'};"></span>${yr}</span>`
+            ).join('');
+        }
+
+        const chart = window.budayaKeselamatanChartInstance || (window.Chart && window.Chart.getChart ? window.Chart.getChart('budayaKeselamatanChart') : null);
+        if (chart && dims.length > 0) {
+            chart.data.labels = dims.map(d => d.nama_singkat);
+            chart.data.datasets = years.map((yr, idx) => ({
+                label: String(yr),
+                data: dims.map(d => (d.scores && d.scores[yr] !== undefined ? d.scores[yr] : null)),
+                backgroundColor: palette[idx] || '#007774',
+                borderRadius: 4,
+                barPercentage: 0.82,
+                categoryPercentage: 0.68,
+                maxBarThickness: 18
+            }));
+            chart.update('none');
+            syncBudayaChartTheme();
+        }
+    }
+
+    async function refreshOverviewRisikoBudaya() {
+        try {
+            const res = await fetch(risikoBudayaUrl, {
+                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+            });
+            if (res.status === 401 || res.status === 419) {
+                window.location.href = loginUrl;
+                return null;
+            }
+            if (!res.ok) throw new Error('Gagal memuat data Risiko & Budaya');
+            const data = await res.json();
+            updateOverviewRisikoDom(data.overviewRisiko);
+            updateOverviewBudayaDom(data.overviewBudaya);
+            return data.updated_at || null;
+        } catch (err) {
+            console.error(err);
+            return null;
+        }
+    }
+
+    async function runTvAutoRefresh() {
+        if (!document.body.classList.contains('tv-mode')) return;
+        const results = await Promise.allSettled([
+            refreshOverviewMutu(),
+            refreshOverviewIkp(),
+            refreshOverviewRisikoBudaya()
+        ]);
+        const rbRes = results[2];
+        const serverTime = (rbRes && rbRes.status === 'fulfilled' && rbRes.value) ? rbRes.value : null;
+        if (tvLastUpdatedEl) {
+            if (serverTime) {
+                tvLastUpdatedEl.textContent = serverTime;
+            } else {
+                const now = new Date();
+                tvLastUpdatedEl.textContent = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+            }
+        }
+    }
+
+    function startTvTimers() {
+        stopTvTimers();
+        updateTvClock();
+        tvClockTimer = setInterval(updateTvClock, 1000);
+        tvRefreshTimer = setInterval(runTvAutoRefresh, 300000); // 5 menit
+    }
+
+    function stopTvTimers() {
+        if (tvClockTimer) {
+            clearInterval(tvClockTimer);
+            tvClockTimer = null;
+        }
+        if (tvRefreshTimer) {
+            clearInterval(tvRefreshTimer);
+            tvRefreshTimer = null;
+        }
+    }
+
+    function enterTvMode(requestFs) {
+        syncTvPeriodLabels();
+        document.body.classList.add('tv-mode');
+        applyTvTheme(getSavedTvTheme());
+        startTvTimers();
+        if (requestFs && document.documentElement.requestFullscreen && !document.fullscreenElement) {
+            document.documentElement.requestFullscreen().catch(() => {});
+        }
+        resizeBudayaChart();
+    }
+
+    function exitTvMode() {
+        tvEnteredByButton = false;
+        document.body.classList.remove('tv-mode', 'tv-dark');
+        syncBudayaChartTheme();
+        stopTvTimers();
+        if (document.fullscreenElement && document.exitFullscreen) {
+            document.exitFullscreen().catch(() => {});
+        }
+        // Bersihkan ?mode=tv dari URL bila halaman dibuka via bookmark TV
+        try {
+            const url = new URL(window.location.href);
+            if (url.searchParams.get('mode') === 'tv') {
+                url.searchParams.delete('mode');
+                window.history.replaceState({}, '', url.pathname + (url.search || '') + (url.hash || ''));
+            }
+        } catch (_) {}
+        resizeBudayaChart();
+    }
+
+    if (btnToggleTvTheme) {
+        btnToggleTvTheme.addEventListener('click', function () {
+            const nextTheme = document.body.classList.contains('tv-dark') ? 'light' : 'dark';
+            saveTvTheme(nextTheme);
+            applyTvTheme(nextTheme);
+        });
+    }
+
+    if (btnEnterTv) {
+        btnEnterTv.addEventListener('click', function () {
+            tvEnteredByButton = true;
+            enterTvMode(true);
+        });
+    }
+
+    if (btnExitTv) {
+        btnExitTv.addEventListener('click', function () {
+            exitTvMode();
+        });
+    }
+
+    document.addEventListener('fullscreenchange', function () {
+        resizeBudayaChart();
+        if (!document.fullscreenElement && document.body.classList.contains('tv-mode') && tvEnteredByButton) {
+            exitTvMode();
+        }
+    });
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && document.body.classList.contains('tv-mode') && (tvEnteredByButton || !tvOpenedFromUrl)) {
+            exitTvMode();
+        }
+    });
+
+    window.addEventListener('resize', function () {
+        if (document.body.classList.contains('tv-mode')) {
+            resizeBudayaChart();
+        }
+    });
+
+    // Bila halaman dibuka langsung melalui /?mode=tv
+    if (document.body.classList.contains('tv-mode')) {
+        syncTvPeriodLabels();
+        applyTvTheme(getSavedTvTheme());
+        startTvTimers();
+        resizeBudayaChart();
     }
 });
 

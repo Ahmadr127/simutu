@@ -1,33 +1,10 @@
 @extends('layouts.app')
 
-@section('title', 'Manajemen Risiko')
-@section('subtitle', 'Pemantauan Risk Register RS, Unit, PPI, K3, dan pengelolaan Usulan Risk Register')
+@section('title', 'Pemantauan Risk Register')
+@section('subtitle', 'Pemantauan bulanan Risk Register RS, Unit, PPI, dan K3')
 
 @push('css')
 <style>
-    .mr-tabs {
-        border: none !important;
-        gap: 8px;
-        margin-bottom: 1.15rem;
-    }
-    .mr-tabs .nav-link {
-        font-weight: 600;
-        color: #475569;
-        border: none !important;
-        box-shadow: none !important;
-        background: #ffffff;
-        border-radius: 8px !important;
-        padding: 0.6rem 1.1rem;
-        transition: background-color 0.15s ease, color 0.15s ease;
-    }
-    .mr-tabs .nav-link:hover {
-        background: #f1f5f9;
-        color: #0f172a;
-    }
-    .mr-tabs .nav-link.active {
-        color: #ffffff !important;
-        background: #007774 !important;
-    }
     .mr-summary-card {
         background: #ffffff;
         border: none;
@@ -133,31 +110,7 @@
 @endphp
 
 <section class="section">
-    {{-- Navigasi Tab Utama: Pemantauan Risk Register & Usulan Risk Register --}}
-    <ul class="nav nav-tabs mr-tabs" role="tablist">
-        <li class="nav-item" role="presentation">
-            <a class="nav-link {{ $activeTab === 'pemantauan' ? 'active' : '' }}"
-               href="{{ route('manajemen-risiko.index', array_filter(['kategori' => $selectedKategori, 'unit_id' => $selectedUnitId, 'tahun' => $selectedTahun, 'bulan' => $selectedBulan])) }}">
-                <i class="bi bi-shield-check me-1"></i> Pemantauan Risk Register
-            </a>
-        </li>
-        <li class="nav-item" role="presentation">
-            <a class="nav-link {{ $activeTab === 'usulan' ? 'active' : '' }}"
-               href="{{ route('manajemen-risiko.index', ['tab' => 'usulan']) }}">
-                <i class="bi bi-lightbulb me-1"></i> Usulan Risk Register
-                @if (($summary['usulan_pending'] ?? 0) > 0)
-                    <span class="badge rounded-pill ms-1" style="background: #fef3c7; color: #92400e; font-size: 0.7rem;">
-                        {{ $summary['usulan_pending'] }}
-                    </span>
-                @endif
-            </a>
-        </li>
-    </ul>
-
-    @if ($activeTab === 'usulan')
-        @include('menu.ManajemenRisiko.partials._tab_usulan')
-    @else
-        @if (!empty($lockBanner) && !empty($isPeriodeLocked))
+    @if (!empty($lockBanner) && !empty($isPeriodeLocked))
             <div class="alert d-flex align-items-center gap-2 mb-3 py-2 px-3 border-0 shadow-sm"
                  style="border-radius: 10px; background: #fef2f2; color: #991b1b; border-left: 4px solid #dc2626 !important;">
                 <i class="bi bi-lock-fill fs-5 flex-shrink-0"></i>
@@ -257,7 +210,16 @@
                         </select>
                     </div>
 
-                    <div class="col-12 col-md-12 col-lg-2">
+                    <div class="col-6 col-md-4 col-lg-2">
+                        <label class="form-label small fw-semibold text-secondary mb-1">Status Pantau</label>
+                        <select name="status_pantau" class="form-select form-select-sm" onchange="this.form.submit()">
+                            <option value="" {{ ($selectedStatusPantau ?? '') === '' ? 'selected' : '' }}>Semua Status</option>
+                            <option value="belum" {{ ($selectedStatusPantau ?? '') === 'belum' ? 'selected' : '' }}>Belum Dipantau</option>
+                            <option value="sudah" {{ ($selectedStatusPantau ?? '') === 'sudah' ? 'selected' : '' }}>Sudah Dipantau</option>
+                        </select>
+                    </div>
+
+                    <div class="col-12 col-md-8 col-lg-2">
                         <label class="form-label small fw-semibold text-secondary mb-1">Cari Risiko</label>
                         <input type="text" name="q" value="{{ $searchQuery }}" class="form-control form-control-sm"
                                placeholder="Kata kunci...">
@@ -268,7 +230,7 @@
                             <button type="submit" class="btn btn-sm btn-primary px-3">
                                 <i class="bi bi-search me-1"></i> Filter
                             </button>
-                            <a href="{{ route('manajemen-risiko.index') }}" class="btn btn-sm btn-outline-secondary px-3">
+                            <a href="{{ route('manajemen-risiko.index') }}" class="btn btn-sm btn-reset-soft px-3">
                                 <i class="bi bi-arrow-counterclockwise me-1"></i> Reset
                             </a>
                         </div>
@@ -493,10 +455,9 @@
                 </div>
             </div>
         </div>
-    @endif
 </section>
 
-@include('menu.ManajemenRisiko.partials._modals')
+@include('menu.ManajemenRisiko.partials._modals', ['showAdaKejadian' => true, 'showReviewUsulan' => false])
 @endsection
 
 @push('js')
@@ -539,10 +500,9 @@ document.addEventListener('DOMContentLoaded', function () {
             }
             return true;
         } catch (err) {
+            console.error('Gagal memperbarui status pemantauan:', err);
             if (typeof window.simutuNotify === 'function') {
-                window.simutuNotify('error', 'Gagal memperbarui status pemantauan. Silakan coba lagi.');
-            } else {
-                alert('Gagal memperbarui status pemantauan. Silakan coba lagi.');
+                window.simutuNotify('error', 'Gagal memperbarui status pemantauan. Silakan coba lagi.', 'Gagal Memperbarui');
             }
             return false;
         } finally {
@@ -661,41 +621,6 @@ document.addEventListener('DOMContentLoaded', function () {
             if (katEl) katEl.dispatchEvent(new Event('change'));
 
             bootstrap.Modal.getOrCreateInstance(document.getElementById('modalEditRisk')).show();
-        });
-    });
-
-    // 4. Buka Modal Review Usulan (Khusus Tim Mutu)
-    document.querySelectorAll('.js-open-review-usulan').forEach(btn => {
-        btn.addEventListener('click', function () {
-            const data = JSON.parse(this.dataset.proposal || '{}');
-            const form = document.getElementById('formReviewUsulan');
-            if (!form) return;
-
-            form.action = data.status_url || '';
-            const setText = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v ?? ''; };
-            const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v ?? ''; };
-
-            setText('reviewUsulanJudul', data.judul_risiko || '-');
-            setText('reviewUsulanMeta', `Tahun ${data.tahun_usulan} · ${data.unit_nama || '-'}`);
-            setText('reviewUsulanUraian', data.uraian_usulan || '-');
-            setVal('reviewStatusUsulan', data.status_usulan || 'diajukan');
-            setVal('reviewCatatanMutu', data.catatan_mutu || '');
-
-            const promoWrap = document.getElementById('reviewPromoteWrap');
-            const statusSel = document.getElementById('reviewStatusUsulan');
-            const promoCb = document.getElementById('reviewPromoteCb');
-            if (promoCb) promoCb.checked = false;
-            const syncPromo = () => {
-                if (promoWrap && statusSel) {
-                    promoWrap.classList.toggle('d-none', statusSel.value !== 'diterima');
-                }
-            };
-            if (statusSel) {
-                statusSel.onchange = syncPromo;
-                syncPromo();
-            }
-
-            bootstrap.Modal.getOrCreateInstance(document.getElementById('modalReviewUsulan')).show();
         });
     });
 });

@@ -196,7 +196,7 @@
         </div>
         <div class="col-12 col-md-2">
             @if ($masterBabFilter || $masterSearch !== '')
-                <a href="{{ route('starkes.master') }}" class="btn btn-sm btn-outline-secondary w-100">Reset</a>
+                <a href="{{ route('starkes.master') }}" class="btn btn-sm btn-reset-soft w-100">Reset</a>
             @endif
         </div>
     </form>

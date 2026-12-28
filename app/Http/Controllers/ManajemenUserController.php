@@ -2,17 +2,42 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\tbl_role;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\Rule;
 
 class ManajemenUserController extends Controller
 {
+    /**
+     * Cek apakah user ini adalah satu-satunya akun Administrator yang masih aktif.
+     */
+    private function isOnlyActiveAdmin(User $user): bool
+    {
+        if ((int) $user->role_id !== 1 || strtolower(trim((string) $user->status_user)) !== 'aktif') {
+            return false;
+        }
+
+        $otherActiveAdmins = User::query()
+            ->where('role_id', 1)
+            ->where('status_user', 'aktif')
+            ->where('id', '!=', $user->id)
+            ->count();
+
+        return $otherActiveAdmins === 0;
+    }
+
     public function index(Request $request)
     {
         $selectedUnit = $request->get('unit_id');
+        $selectedRoleId = $request->filled('role_id') && is_numeric($request->get('role_id'))
+            ? (int) $request->get('role_id')
+            : null;
 
-        $roles = DB::table('tbl_role')->orderBy('id', 'ASC')->get();
+        $roles = DB::table('tbl_role')->orderByRaw(tbl_role::hierarchyOrderSql('nama_role'))->get();
         $units = DB::table('tbl_unit')->where('status_unit', 'aktif')->orderBy('nama_unit')->get();
 
         $query = DB::table('users')
@@ -34,6 +59,10 @@ class ManajemenUserController extends Controller
                             ->where('tbl_user_unit.unit_id', $selectedUnit);
                     });
             });
+        }
+
+        if ($selectedRoleId) {
+            $query->where('users.role_id', $selectedRoleId);
         }
 
         $users = $query->orderBy('users.id', 'ASC')->get();
@@ -70,25 +99,51 @@ class ManajemenUserController extends Controller
             'totalUser',
             'totalAktif',
             'totalNonaktif',
-            'selectedUnit'
+            'selectedUnit',
+            'selectedRoleId'
         ));
+    }
+
+    /**
+     * Pesan validasi berbahasa Indonesia untuk form tambah & edit user.
+     */
+    private function validationMessages(): array
+    {
+        return [
+            'nama_lengkap.required'     => 'Nama lengkap wajib diisi.',
+            'username.required'         => 'Username wajib diisi.',
+            'username.unique'           => 'Username sudah digunakan oleh akun lain.',
+            'email.required'            => 'Email wajib diisi.',
+            'email.email'               => 'Format email tidak valid.',
+            'email.unique'              => 'Email sudah digunakan oleh akun lain.',
+            'nip.unique'                => 'NIP sudah digunakan oleh akun lain.',
+            'password.required'         => 'Password wajib diisi.',
+            'password.min'              => 'Password minimal terdiri dari :min karakter.',
+            'password.confirmed'        => 'Konfirmasi password tidak cocok.',
+            'role_id.required'          => 'Role wajib dipilih.',
+            'role_id.exists'            => 'Role yang dipilih tidak valid.',
+            'unit_ids.required_without' => 'Pilih minimal 1 Unit / Organisasi.',
+            'unit_ids.min'              => 'Pilih minimal 1 Unit / Organisasi.',
+            'status_user.required'      => 'Status user wajib dipilih.',
+        ];
     }
 
     public function store(Request $request)
     {
         $request->validate([
-            'nama_lengkap' => 'required',
-            'nip' => 'nullable|string|max:50',
-            'username' => 'required|unique:users',
-            'email' => 'required|unique:users',
-            'password' => 'required|min:6|confirmed',
-            'role_id' => 'required',
-            'unit_ids' => 'required_without:unit_id|array|min:1',
-            'unit_ids.*' => 'integer|exists:tbl_unit,id',
-            'unit_id' => 'nullable|integer|exists:tbl_unit,id',
-            'profesi' => 'nullable|in:Medis,Non Medis',
-            'atasan_langsung' => 'nullable|string|max:255',
-        ]);
+            'nama_lengkap'    => ['required', 'string', 'max:255'],
+            'nip'             => ['nullable', 'string', 'max:50', 'unique:users,nip'],
+            'username'        => ['required', 'string', 'max:255', 'unique:users,username'],
+            'email'           => ['required', 'email', 'max:255', 'unique:users,email'],
+            'password'        => ['required', 'min:6', 'confirmed'],
+            'role_id'         => ['required', 'integer', 'exists:tbl_role,id'],
+            'unit_ids'        => ['required_without:unit_id', 'array', 'min:1'],
+            'unit_ids.*'      => ['integer', 'exists:tbl_unit,id'],
+            'unit_id'         => ['nullable', 'integer', 'exists:tbl_unit,id'],
+            'profesi'         => ['nullable', Rule::in(['Medis', 'Non Medis'])],
+            'atasan_langsung' => ['nullable', 'string', 'max:255'],
+            'status_user'     => ['nullable', Rule::in(['aktif', 'non-aktif', 'pending'])],
+        ], $this->validationMessages());
 
         $unitIds = collect($request->input('unit_ids', []))
             ->when(empty($request->input('unit_ids')) && $request->filled('unit_id'), fn ($c) => $c->push($request->unit_id))
@@ -99,20 +154,20 @@ class ManajemenUserController extends Controller
             ->all();
 
         $primaryUnitId = $unitIds[0] ?? null;
-        $status = $request->status_user ? 'aktif' : 'non-aktif';
+        $status = $request->status_user ? (string) $request->status_user : 'non-aktif';
 
         DB::transaction(function () use ($request, $unitIds, $primaryUnitId, $status) {
             $user = User::create([
-                'nama_lengkap' => $request->nama_lengkap,
-                'nip' => $request->nip,
-                'username' => $request->username,
-                'email' => $request->email,
-                'password' => bcrypt($request->password),
-                'role_id' => $request->role_id,
-                'unit_id' => $primaryUnitId,
-                'profesi' => $request->profesi,
+                'nama_lengkap'    => $request->nama_lengkap,
+                'nip'             => $request->filled('nip') ? trim((string) $request->nip) : null,
+                'username'        => trim((string) $request->username),
+                'email'           => trim((string) $request->email),
+                'password'        => bcrypt($request->password),
+                'role_id'         => (int) $request->role_id,
+                'unit_id'         => $primaryUnitId,
+                'profesi'         => $request->profesi,
                 'atasan_langsung' => $request->atasan_langsung,
-                'status_user' => $status,
+                'status_user'     => $status,
             ]);
 
             if (!empty($unitIds)) {
@@ -129,18 +184,28 @@ class ManajemenUserController extends Controller
         $user = User::findOrFail($id);
 
         $request->validate([
-            'nama_lengkap' => 'required',
-            'nip' => 'nullable|string|max:50',
-            'username' => 'required|unique:users,username,' . $id,
-            'email' => 'required|unique:users,email,' . $id,
-            'role_id' => 'required',
-            'unit_ids' => 'required_without:unit_id|array|min:1',
-            'unit_ids.*' => 'integer|exists:tbl_unit,id',
-            'unit_id' => 'nullable|integer|exists:tbl_unit,id',
-            'password' => 'nullable|min:6|confirmed',
-            'profesi' => 'nullable|in:Medis,Non Medis',
-            'atasan_langsung' => 'nullable|string|max:255',
-        ]);
+            'nama_lengkap'    => ['required', 'string', 'max:255'],
+            'nip'             => ['nullable', 'string', 'max:50', Rule::unique('users', 'nip')->ignore($user->id)],
+            'username'        => ['required', 'string', 'max:255', Rule::unique('users', 'username')->ignore($user->id)],
+            'email'           => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+            'role_id'         => ['required', 'integer', 'exists:tbl_role,id'],
+            'unit_ids'        => ['required_without:unit_id', 'array', 'min:1'],
+            'unit_ids.*'      => ['integer', 'exists:tbl_unit,id'],
+            'unit_id'         => ['nullable', 'integer', 'exists:tbl_unit,id'],
+            'password'        => ['nullable', 'min:6', 'confirmed'],
+            'profesi'         => ['nullable', Rule::in(['Medis', 'Non Medis'])],
+            'atasan_langsung' => ['nullable', 'string', 'max:255'],
+            'status_user'     => ['required', Rule::in(['aktif', 'non-aktif', 'pending'])],
+        ], $this->validationMessages());
+
+        // Proteksi satu-satunya akun Administrator aktif agar sistem tidak terkunci
+        if (
+            $this->isOnlyActiveAdmin($user)
+            && ((int) $request->role_id !== 1 || strtolower(trim((string) $request->status_user)) !== 'aktif')
+        ) {
+            return redirect()->back()
+                ->with('error', 'Tidak dapat mengubah role atau menonaktifkan satu-satunya akun Administrator yang aktif.');
+        }
 
         $unitIds = collect($request->input('unit_ids', []))
             ->when(empty($request->input('unit_ids')) && $request->filled('unit_id'), fn ($c) => $c->push($request->unit_id))
@@ -153,15 +218,15 @@ class ManajemenUserController extends Controller
         $primaryUnitId = $unitIds[0] ?? $user->unit_id;
 
         $data = [
-            'nama_lengkap' => $request->nama_lengkap,
-            'nip' => $request->nip,
-            'username' => $request->username,
-            'email' => $request->email,
-            'role_id' => $request->role_id,
-            'unit_id' => $primaryUnitId,
-            'profesi' => $request->profesi,
+            'nama_lengkap'    => $request->nama_lengkap,
+            'nip'             => $request->filled('nip') ? trim((string) $request->nip) : null,
+            'username'        => trim((string) $request->username),
+            'email'           => trim((string) $request->email),
+            'role_id'         => (int) $request->role_id,
+            'unit_id'         => $primaryUnitId,
+            'profesi'         => $request->profesi,
             'atasan_langsung' => $request->atasan_langsung,
-            'status_user' => $request->status_user,
+            'status_user'     => $request->status_user,
         ];
 
         if ($request->password != null) {
@@ -180,8 +245,92 @@ class ManajemenUserController extends Controller
     public function destroy($id)
     {
         $user = User::findOrFail($id);
-        $user->clearUnitIdsCache();
-        $user->delete();
+        $userId = (int) $user->id;
+
+        if ((int) Auth::id() === $userId) {
+            return redirect()->back()->with('error', 'Anda tidak dapat menghapus akun Anda sendiri.');
+        }
+
+        if ($this->isOnlyActiveAdmin($user)) {
+            return redirect()->back()
+                ->with('error', 'Tidak dapat menghapus satu-satunya akun Administrator yang aktif.');
+        }
+
+        // Cek seluruh tabel riwayat transaksi yang mereferensikan user ini agar histori tidak terputus / error SQL
+        $historyChecks = [
+            ['table' => 'tbl_ikp',                      'cols' => ['created_by', 'updated_by', 'rekomendasi_updated_by', 'just_culture_updated_by', 'ditugaskan_by', 'selesai_by'], 'label' => 'Laporan IKP'],
+            ['table' => 'tbl_ikp_attachments',          'cols' => ['uploaded_by'],               'label' => 'Lampiran IKP'],
+            ['table' => 'tbl_ikp_notifications',        'cols' => ['assigned_by', 'resolved_by'],'label' => 'Notifikasi IKP'],
+            ['table' => 'tbl_pdsa',                     'cols' => ['created_by'],                'label' => 'PDSA'],
+            ['table' => 'tbl_pdsa_attachments',         'cols' => ['uploaded_by'],               'label' => 'Lampiran PDSA'],
+            ['table' => 'tbl_risk_registers',           'cols' => ['created_by', 'updated_by'],  'label' => 'Risk Register'],
+            ['table' => 'tbl_risk_monitorings',         'cols' => ['updated_by'],                'label' => 'Pemantauan Risiko'],
+            ['table' => 'tbl_risk_proposals',           'cols' => ['created_by'],                'label' => 'Usulan Risk Register'],
+            ['table' => 'tbl_risk_attachments',         'cols' => ['uploaded_by'],               'label' => 'Lampiran Risiko'],
+            ['table' => 'tbl_spi_audits',               'cols' => ['created_by', 'verified_by'], 'label' => 'Audit SPI'],
+            ['table' => 'tbl_spi_attachments',          'cols' => ['uploaded_by'],               'label' => 'Lampiran Audit SPI'],
+            ['table' => 'tbl_spi_reports',              'cols' => ['uploaded_by'],               'label' => 'Laporan Audit SPI'],
+            ['table' => 'tbl_pelaporan_eksternal_logs', 'cols' => ['uploaded_by'],               'label' => 'Pelaporan Eksternal'],
+            ['table' => 'tbl_budaya_survei',            'cols' => ['created_by', 'updated_by'],  'label' => 'Survei Budaya Keselamatan'],
+            ['table' => 'tbl_starkes_penilaian',        'cols' => ['dinilai_oleh'],              'label' => 'Penilaian STARKES'],
+            ['table' => 'tbl_periode_closing',          'cols' => ['closed_by', 'reopened_by'],  'label' => 'Closing Periode'],
+        ];
+
+        $inUse = [];
+        foreach ($historyChecks as $chk) {
+            if (!Schema::hasTable($chk['table'])) {
+                continue;
+            }
+            $validCols = array_values(array_filter($chk['cols'], fn ($c) => Schema::hasColumn($chk['table'], $c)));
+            if (empty($validCols)) {
+                continue;
+            }
+            $count = DB::table($chk['table'])
+                ->where(function ($q) use ($validCols, $userId) {
+                    foreach ($validCols as $idx => $col) {
+                        if ($idx === 0) {
+                            $q->where($col, $userId);
+                        } else {
+                            $q->orWhere($col, $userId);
+                        }
+                    }
+                })
+                ->count();
+            if ($count > 0) {
+                $inUse[] = "{$chk['label']} ({$count})";
+            }
+        }
+
+        if (!empty($inUse)) {
+            return redirect()->back()
+                ->with(
+                    'error',
+                    "Akun \"{$user->nama_lengkap}\" tidak dapat dihapus permanen karena memiliki riwayat data pada: "
+                    . implode(', ', $inUse)
+                    . '. Silakan ubah Status User menjadi Non-Aktif agar jejak histori tetap utuh.'
+                );
+        }
+
+        try {
+            DB::transaction(function () use ($user, $userId) {
+                if (Schema::hasTable('tbl_ikp_autosaves')) {
+                    DB::table('tbl_ikp_autosaves')->where('user_id', $userId)->delete();
+                }
+                if (Schema::hasTable('sessions')) {
+                    DB::table('sessions')->where('user_id', $userId)->delete();
+                }
+                $user->units()->detach();
+                $user->clearUnitIdsCache();
+                $user->delete();
+            });
+        } catch (\Illuminate\Database\QueryException $e) {
+            return redirect()->back()
+                ->with(
+                    'error',
+                    "Akun \"{$user->nama_lengkap}\" tidak dapat dihapus permanen karena masih terhubung dengan data lain di sistem. Silakan ubah Status User menjadi Non-Aktif saja."
+                );
+        }
+
         return redirect()->back()->with('success', 'User berhasil dihapus!');
     }
 }

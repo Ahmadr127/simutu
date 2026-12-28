@@ -156,7 +156,7 @@
                         <button type="submit" class="btn btn-sm btn-primary px-3 flex-shrink-0">
                             <i class="bi bi-search"></i>
                         </button>
-                        <a href="{{ route('audit-spi.reports.index') }}" class="btn btn-sm btn-outline-secondary px-2 flex-shrink-0" title="Reset filter">
+                        <a href="{{ route('audit-spi.reports.index') }}" class="btn btn-sm btn-reset-soft px-2 flex-shrink-0" title="Reset filter">
                             <i class="bi bi-arrow-counterclockwise"></i>
                         </a>
                     </div>
@@ -242,7 +242,7 @@
                                     </a>
                                     @if ($canManage)
                                         <form action="{{ route('audit-spi.reports.destroy', $rep) }}" method="POST" class="d-inline"
-                                              onsubmit="return confirm('Hapus Laporan Lengkap Audit SPI ini secara permanen?');">
+                                              data-confirm="Hapus Laporan Lengkap Audit SPI ini secara permanen?">
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit" class="btn btn-sm btn-outline-danger py-1 px-2" title="Hapus Laporan">

@@ -363,7 +363,7 @@
                                                 <i class="bi bi-arrow-repeat"></i>
                                             </button>
                                             <form action="{{ route('manajemen-risiko.attachment.destroy', $att) }}" method="POST" class="d-inline"
-                                                  onsubmit="return confirm('Hapus dokumen bukti {{ addslashes($att->file_name) }} secara permanen?');">
+                                                  data-confirm="Hapus dokumen bukti {{ $att->file_name }} secara permanen?">
                                                 @csrf
                                                 @method('DELETE')
                                                 <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2" title="Hapus">

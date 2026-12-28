@@ -5,7 +5,7 @@
     <title>Laporan Pemantauan Risk Register {{ $semester }} {{ $tahun }}</title>
     <style>
         @page {
-            margin: 14mm 12mm 16mm 12mm;
+            margin: 18mm 12mm 16mm 12mm;
         }
         body {
             font-family: 'DejaVu Sans', Arial, sans-serif;
@@ -86,23 +86,33 @@
         /* Tabel Data */
         .data-table {
             width: 100%;
+            table-layout: fixed;
             border-collapse: collapse;
             margin-top: 4px;
         }
         .data-table th {
             background-color: #25396f;
             color: #ffffff;
-            font-size: 7.6pt;
+            font-size: 7.3pt;
             font-weight: bold;
-            padding: 6px 5px;
+            padding: 6px 4px;
             border: 1px solid #1e2d57;
             text-align: center;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
         }
         .data-table td {
             border: 1px solid #cbd5e1;
-            padding: 5px 6px;
+            padding: 5px 5px;
             vertical-align: top;
-            font-size: 7.8pt;
+            font-size: 7.5pt;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+        }
+        .data-table th.col-month,
+        .data-table td.col-month {
+            padding: 5px 2px;
+            text-align: center;
         }
         .data-table tr:nth-child(even) td {
             background-color: #fafbfc;
@@ -112,8 +122,8 @@
             background: #dcfce7;
             color: #166534;
             font-weight: bold;
-            font-size: 7pt;
-            padding: 2px 5px;
+            font-size: 6.6pt;
+            padding: 1.5px 4px;
             border-radius: 3px;
         }
         .badge-ada {
@@ -121,8 +131,8 @@
             background: #fee2e2;
             color: #991b1b;
             font-weight: bold;
-            font-size: 7pt;
-            padding: 2px 5px;
+            font-size: 6.6pt;
+            padding: 1.5px 4px;
             border-radius: 3px;
         }
         .badge-empty {
@@ -174,7 +184,16 @@
     ];
 @endphp
 
-{{-- Kop Surat RS Azra --}}
+@include('menu.ExportPdf.partials._running_chrome', [
+    'logoBase64' => $logoBase64 ?? null,
+    'chromeLogoTop' => '-12mm',
+    'chromeCoverPull' => '-14mm',
+    'footerLeft' => 'SIMUTU RS Azra Bogor &middot; Dokumen Laporan Pemantauan Risk Register (' . e($semesterLabel) . ' ' . e($tahun) . ')',
+    'footerRight' => 'Dicetak ' . e($printedAt) . ' WIB',
+])
+
+{{-- Kop Surat RS Azra (menutup running logo pada halaman 1) --}}
+<div class="pdf-first-header-cover">
 <table class="kop-table">
     <tr>
         <td class="kop-logo">
@@ -192,6 +211,7 @@
         </td>
     </tr>
 </table>
+</div>
 
 {{-- Metadata Strip --}}
 <table class="meta-table">
@@ -219,14 +239,14 @@
 <table class="data-table">
     <thead>
         <tr>
-            <th style="width: 24px;">No</th>
-            <th style="width: 115px;">Unit &amp; Kategori</th>
-            <th style="width: 195px;">Pernyataan Risiko &amp; Kendala</th>
-            <th style="width: 175px;">Upaya Mitigasi Awal</th>
+            <th style="width: 3%;">No</th>
+            <th style="width: 13%;">Unit &amp; Kategori</th>
+            <th style="width: 21%;">Pernyataan Risiko &amp; Kendala</th>
+            <th style="width: 21%;">Upaya Mitigasi Awal</th>
             @foreach ($months as $m)
-                <th style="width: 44px;">{{ $bulanSingkat[$m] ?? $m }}</th>
+                <th class="col-month" style="width: 3.5%;">{{ $bulanSingkat[$m] ?? $m }}</th>
             @endforeach
-            <th style="width: 185px;">Status Kejadian &amp; Redesign Mitigasi</th>
+            <th style="width: 21%;">Status Kejadian &amp; Redesign Mitigasi</th>
         </tr>
     </thead>
     <tbody>
@@ -257,7 +277,7 @@
                 <td>{!! nl2br(e($risk->upaya_mitigasi)) !!}</td>
                 @foreach ($months as $m)
                     @php $mRow = $monByMonth->get($m); @endphp
-                    <td style="text-align: center; vertical-align: middle;">
+                    <td class="col-month" style="vertical-align: middle;">
                         @if (!$mRow)
                             <span class="badge-empty">-</span>
                         @elseif ($mRow->status_kejadian === 'ada_kejadian')
@@ -312,8 +332,5 @@
     <span class="badge-empty">-</span> Belum Dipantau
 </div>
 
-<div class="footer">
-    SIMUTU RS Azra Bogor &middot; Dokumen Laporan Pemantauan Risk Register ({{ $semesterLabel }} {{ $tahun }}) &middot; Dicetak {{ $printedAt }} WIB
-</div>
 </body>
 </html>

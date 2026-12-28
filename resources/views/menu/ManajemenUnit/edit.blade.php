@@ -2,41 +2,7 @@
 
 {{-- Bagian Title Halaman --}}
 @section('title', 'Edit Unit')
-
-@section('page-title')
-    <div class="page-header">
-        <div class="page-header-left">
-            <h3>Form Edit Unit</h3>
-            <p class="text-subtitle text-muted">
-                Halaman untuk mengelola unit dalam sistem.
-            </p>
-        </div>
-        <div class="page-header-right">
-            <div class="justify-content-end d-flex">
-                <form method="POST" action="/logout">
-                    <span class="greeting-card"><strong>👋 Hello, {{ Auth::user()->unit->nama_unit }}</strong></span>
-                    @csrf
-                    <button type="submit" class="btn btn-primary logout-btn">
-                        <i class="bi bi-box-arrow-right"></i>
-                        Logout
-                    </button>
-                </form>
-            </div>
-            <div>
-                <nav aria-label="breadcrumb" class="breadcrumb-header float-start float-lg-end">
-                    <ol class="breadcrumb">
-                        <li class="breadcrumb-item">
-                            <a href="{{ url('/') }}">Dashboard</a>
-                        </li>
-                        <li class="breadcrumb-item active" aria-current="page">
-                            Edit Unit
-                        </li>
-                    </ol>
-                </nav>
-            </div>
-        </div>
-    </div>
-@endsection
+@section('subtitle', 'Perbarui informasi dan status unit kerja dalam sistem.')
 
 @section('content')
     <section id="basic-vertical-layouts">

@@ -158,7 +158,7 @@
                         <button type="submit" class="btn btn-sm btn-primary px-2 flex-shrink-0" title="Terapkan filter">
                             <i class="bi bi-search"></i>
                         </button>
-                        <a href="{{ route('manajemen-risiko.master.index') }}" class="btn btn-sm btn-outline-secondary px-2 flex-shrink-0" title="Reset filter">
+                        <a href="{{ route('manajemen-risiko.master.index') }}" class="btn btn-sm btn-reset-soft px-2 flex-shrink-0" title="Reset filter">
                             <i class="bi bi-arrow-counterclockwise"></i>
                         </a>
                     </div>
@@ -273,7 +273,7 @@
                                         <i class="bi bi-pencil-square"></i>
                                     </button>
                                     <form action="{{ route('manajemen-risiko.master.destroy', $risk) }}" method="POST" class="d-inline"
-                                          onsubmit="return confirm('Hapus Master Risk Register ini beserta seluruh riwayat pemantauan dan lampirannya?');">
+                                          data-confirm="Hapus Master Risk Register ini beserta seluruh riwayat pemantauan dan lampirannya?">
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit" class="btn btn-sm btn-danger py-1 px-2" title="Hapus">
@@ -347,7 +347,7 @@
                                 @if (!$restrictUnitScope)
                                     <option value="">-- Tingkat RS / Opsional --</option>
                                 @endif
-                                @foreach ($units as $u)
+                                @foreach (($activeUnits ?? $units) as $u)
                                     <option value="{{ $u->id }}" {{ (string) ($selectedUnitId ?: ($restrictUnitScope ? Auth::user()->unit_id : '')) === (string) $u->id ? 'selected' : '' }}>
                                         {{ $u->nama_unit }}
                                     </option>
@@ -561,8 +561,11 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
                 recalcCounts();
             } catch (err) {
+                console.error('Gagal mengubah status Risk Register:', err);
                 this.checked = !checked;
-                alert('Gagal mengubah status Risk Register. Silakan coba lagi.');
+                if (typeof window.simutuNotify === 'function') {
+                    window.simutuNotify('error', 'Gagal mengubah status Risk Register. Silakan coba lagi.', 'Gagal Memperbarui');
+                }
             } finally {
                 this.disabled = false;
             }

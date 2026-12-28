@@ -8,7 +8,6 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use App\Models\tbl_unit;
-use App\Services\MasterCacheService;
 
 class User extends Authenticatable
 {
@@ -16,16 +15,12 @@ class User extends Authenticatable
     use HasFactory, Notifiable;
 
     /**
-     * Cache ringan per-instance untuk daftar unit_id, role permissions, dan flag SPI/Direktur.
+     * Cache ringan per-instance untuk daftar unit_id dan role permissions.
      *
      * @var array<int>|null
      */
     protected ?array $cachedUnitIds = null;
     protected ?array $cachedPermissions = null;
-    protected ?bool $cachedIsSpi = null;
-    protected ?bool $cachedIsDirektur = null;
-    protected ?bool $cachedIsManager = null;
-    protected ?bool $cachedIsTimMutuOrAdmin = null;
 
     /**
      * The attributes that are mass assignable.
@@ -132,10 +127,6 @@ class User extends Authenticatable
     public function clearUnitIdsCache(): void
     {
         $this->cachedUnitIds = null;
-        $this->cachedIsSpi = null;
-        $this->cachedIsDirektur = null;
-        $this->cachedIsManager = null;
-        $this->cachedIsTimMutuOrAdmin = null;
         if ($this->id) {
             Cache::forget("user_unit_ids_{$this->id}");
         }
@@ -158,112 +149,11 @@ class User extends Authenticatable
     }
 
     /**
-     * Cek apakah user adalah Komite Mutu / Admin (memiliki akses unit_id 1 atau 2).
+     * Cek apakah user memiliki wewenang lintas unit Indikator Mutu / PDSA (dinamis berbasis capability).
      */
     public function isKomiteMutu(): bool
     {
-        return !empty(array_intersect($this->unitIds(), [1, 2]));
-    }
-
-    /**
-     * Cek apakah user adalah Satuan Pengawasan Internal (SPI) berdasarkan role atau unit.
-     */
-    public function isSpi(): bool
-    {
-        if ($this->cachedIsSpi !== null) {
-            return $this->cachedIsSpi;
-        }
-
-        $rolesMap = MasterCacheService::rolesById();
-        $roleName = strtolower(trim((string) ($rolesMap[(int) $this->role_id] ?? '')));
-        if ($roleName === 'spi') {
-            return $this->cachedIsSpi = true;
-        }
-
-        $unitIds = $this->unitIds();
-        if (empty($unitIds)) {
-            return $this->cachedIsSpi = false;
-        }
-
-        $unitsMap = MasterCacheService::unitsById();
-        foreach ($unitIds as $uid) {
-            $u = $unitsMap[$uid] ?? null;
-            if ($u && (strtolower(trim($u['kode_unit'])) === 'spi' || strtolower(trim($u['nama_unit'])) === 'spi')) {
-                return $this->cachedIsSpi = true;
-            }
-        }
-
-        return $this->cachedIsSpi = false;
-    }
-
-    /**
-     * Cek apakah user adalah Direktur berdasarkan role atau unit.
-     */
-    public function isDirektur(): bool
-    {
-        if ($this->cachedIsDirektur !== null) {
-            return $this->cachedIsDirektur;
-        }
-
-        $rolesMap = MasterCacheService::rolesById();
-        $roleName = strtolower(trim((string) ($rolesMap[(int) $this->role_id] ?? '')));
-        if ($roleName === 'direktur') {
-            return $this->cachedIsDirektur = true;
-        }
-
-        $unitIds = $this->unitIds();
-        if (empty($unitIds)) {
-            return $this->cachedIsDirektur = false;
-        }
-
-        $unitsMap = MasterCacheService::unitsById();
-        foreach ($unitIds as $uid) {
-            $u = $unitsMap[$uid] ?? null;
-            if ($u && (strtolower(trim($u['kode_unit'])) === 'dir' || strtolower(trim($u['nama_unit'])) === 'direktur')) {
-                return $this->cachedIsDirektur = true;
-            }
-        }
-
-        return $this->cachedIsDirektur = false;
-    }
-
-    /**
-     * Cek apakah user adalah Administrator atau Tim Mutu (kanonis — menggantikan cek role_id [1, 2] tersebar).
-     */
-    public function isTimMutuOrAdmin(): bool
-    {
-        if ($this->cachedIsTimMutuOrAdmin !== null) {
-            return $this->cachedIsTimMutuOrAdmin;
-        }
-
-        $configuredIds = array_map('intval', config('ikp.tim_mutu_role_ids', [1, 2]));
-        if (in_array((int) $this->role_id, $configuredIds, true)) {
-            return $this->cachedIsTimMutuOrAdmin = true;
-        }
-
-        $rolesMap = MasterCacheService::rolesById();
-        $roleName = strtolower(trim((string) ($rolesMap[(int) $this->role_id] ?? '')));
-
-        return $this->cachedIsTimMutuOrAdmin = in_array(
-            $roleName,
-            ['administrator', 'admin', 'super admin', 'tim mutu', 'komite mutu'],
-            true
-        );
-    }
-
-    /**
-     * Cek apakah user adalah Manager (SOTK baru) berdasarkan nama role via MasterCacheService::rolesById().
-     */
-    public function isManager(): bool
-    {
-        if ($this->cachedIsManager !== null) {
-            return $this->cachedIsManager;
-        }
-
-        $rolesMap = MasterCacheService::rolesById();
-        $roleName = strtolower(trim((string) ($rolesMap[(int) $this->role_id] ?? '')));
-
-        return $this->cachedIsManager = ($roleName === 'manager');
+        return $this->hasPermission('cap_indikator_semua_unit');
     }
 
     /**

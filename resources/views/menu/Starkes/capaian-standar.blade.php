@@ -141,7 +141,7 @@
             <div class="st-filter-right">
                 @if ($statusFilter !== 'semua' || $search !== '')
                     <a href="{{ route('starkes.capaian', array_filter(['periode_id' => $periodeId, 'bab_id' => $selectedBabId])) }}"
-                       class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center px-2" style="height: 32px; font-size: 0.8rem;">Reset Filter</a>
+                       class="btn btn-sm btn-reset-soft d-inline-flex align-items-center px-2" style="height: 32px; font-size: 0.8rem;">Reset Filter</a>
                 @else
                     <span class="small text-muted text-nowrap">{{ $checklistEps->count() }} EP ditampilkan</span>
                 @endif

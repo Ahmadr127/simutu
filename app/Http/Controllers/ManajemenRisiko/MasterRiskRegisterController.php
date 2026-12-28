@@ -37,12 +37,15 @@ class MasterRiskRegisterController extends Controller
             return array_keys(RiskRegister::KATEGORI_LABELS);
         }
 
-        $roleName = strtolower(trim((string) ($user->role?->nama_role ?? '')));
-        if ($roleName === 'ppi') {
-            return [RiskRegister::KATEGORI_PPI];
+        $allowed = [];
+        if ($user->hasPermission('cap_mr_ppi')) {
+            $allowed[] = RiskRegister::KATEGORI_PPI;
         }
-        if ($roleName === 'k3') {
-            return [RiskRegister::KATEGORI_K3];
+        if ($user->hasPermission('cap_mr_k3')) {
+            $allowed[] = RiskRegister::KATEGORI_K3;
+        }
+        if (!empty($allowed)) {
+            return $allowed;
         }
 
         return [RiskRegister::KATEGORI_TINGKAT_UNIT];
@@ -122,6 +125,10 @@ class MasterRiskRegisterController extends Controller
             ? tbl_unit::whereIn('id', $user->unitIds())->orderBy('nama_unit')->get()
             : tbl_unit::orderBy('nama_unit')->get();
 
+        $activeUnits = $units
+            ->filter(fn ($u) => strtolower((string) ($u->status_unit ?? '')) === 'aktif')
+            ->values();
+
         $kategoriLabels = array_intersect_key(
             RiskRegister::KATEGORI_LABELS,
             array_flip($allowedCategories)
@@ -132,6 +139,7 @@ class MasterRiskRegisterController extends Controller
             'restrictUnitScope' => $restrictUnitScope,
             'risks' => $risks,
             'units' => $units,
+            'activeUnits' => $activeUnits,
             'tahunList' => $tahunList,
             'selectedTahun' => $selectedTahun,
             'selectedKategori' => $selectedKategori,

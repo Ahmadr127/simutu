@@ -62,7 +62,7 @@ class AnalisaSpmController extends Controller
         $isPeriodeLocked = PeriodeLockService::isMonthClosed($tahun, $bulan, $user);
         $lockBanner = PeriodeLockService::lockBannerMessage($tahun, $bulan);
 
-        $isAdminMutu = $user->isKomiteMutu() || $user->isTimMutuOrAdmin();
+        $isAdminMutu = $user->hasPermission('cap_indikator_semua_unit');
         $unitIdFilter = $request->unit_id ?? ($filters['unit_id'] ?? null);
         if ($isAdminMutu) {
             if ($request->has('unit_id')) {
@@ -174,7 +174,7 @@ class AnalisaSpmController extends Controller
         $tanggalAnalisa = Carbon::createFromDate($tahun, $bulan, 1);
 
         $spmOwnerUnitId = DB::table('tbl_spm')->where('id', $request->spm_id)->value('unit_id');
-        if ($user->isKomiteMutu()) {
+        if ($user->hasPermission('cap_indikator_semua_unit')) {
             $unitId = $request->unit_id ?? $spmOwnerUnitId ?? $user->unit_id;
         } else {
             $candidateUnitId = (int) ($request->unit_id ?: ($spmOwnerUnitId ?: $user->unit_id));
@@ -213,6 +213,14 @@ class AnalisaSpmController extends Controller
                 'target'    => array_fill(0, 12, null),
                 'realisasi' => array_fill(0, 12, null),
             ]);
+        }
+
+        $user = Auth::user();
+        if (!$user || (!$user->hasPermission('cap_indikator_semua_unit') && !$user->hasUnit((int) $spm->unit_id))) {
+            return response()->json([
+                'message' => 'Anda tidak memiliki akses ke grafik analisa SPM unit lain.',
+                'error_code' => 'ERR-ACC-403',
+            ], 403);
         }
 
         $rows = DB::table('tbl_spm_laporan_dan_analis')

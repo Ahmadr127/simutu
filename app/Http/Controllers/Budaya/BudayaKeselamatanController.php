@@ -29,7 +29,7 @@ class BudayaKeselamatanController extends Controller
     public function index(Request $request): View
     {
         $user = Auth::user();
-        $isAdmin = $user->isTimMutuOrAdmin();
+        $isAdmin = (bool) $user?->hasPermission('cap_budaya_kelola');
 
         $yearsParam = $this->parseYears($request->input('years'));
         $preset = (string) $request->input('preset', '3y');
@@ -596,8 +596,8 @@ class BudayaKeselamatanController extends Controller
 
     private function authorizeAdmin(): void
     {
-        if (!Auth::user()?->isTimMutuOrAdmin()) {
-            abort(403, 'Hanya Admin / Tim Mutu yang berhak mengelola data survei Budaya Keselamatan.');
+        if (!Auth::user()?->hasPermission('cap_budaya_kelola')) {
+            abort(403, 'Anda tidak memiliki izin untuk mengelola data survei Budaya Keselamatan.');
         }
     }
 

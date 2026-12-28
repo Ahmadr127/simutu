@@ -1,57 +1,119 @@
 @extends('layouts.app')
 
 @section('title', 'Manajemen Hak Akses')
+@section('subtitle', 'Kelola hak akses menu navigasi sidebar dan wewenang fitur khusus per role secara dinamis.')
 
-@section('page-title')
-    <div class="page-header">
-        <div class="page-header-left">
-            <h3>Hak Akses</h3>
-            <p class="text-subtitle text-muted">
-                Halaman untuk mengelola hak akses dalam sistem.
-            </p>
-        </div>
-        <div class="page-header-right">
-            <div class="justify-content-end d-flex">
-                <form method="POST" action="/logout">
-                    <span class="greeting-card"><strong>👋 Hello, {{ Auth::user()->unit->nama_unit }}</strong></span>
-                    @csrf
-                    <button type="submit" class="btn btn-primary logout-btn">
-                        <i class="bi bi-box-arrow-right"></i>
-                        Logout
-                    </button>
-                </form>
-            </div>
-            <div>
-                <nav aria-label="breadcrumb" class="breadcrumb-header float-start float-lg-end">
-                    <ol class="breadcrumb">
-                        <li class="breadcrumb-item">
-                            <a href="{{ url('/') }}">Dashboard</a>
-                        </li>
-                        <li class="breadcrumb-item active" aria-current="page">
-                            Manajemen Hak Akses
-                        </li>
-                    </ol>
-                </nav>
-            </div>
-        </div>
-    </div>
-@endsection
-
+@push('css')
+<style>
+    .ha-card {
+        background: #ffffff;
+        border: 0;
+        border-radius: 12px;
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+    }
+    .ha-group-card {
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        background: #ffffff;
+    }
+    .ha-menu-card {
+        transition: all 0.16s ease-in-out;
+        border: 1.5px solid #e2e8f0 !important;
+        border-radius: 10px;
+        background: #ffffff;
+        cursor: pointer;
+    }
+    .ha-menu-card:hover:not(.is-locked) {
+        background-color: #f8fafc;
+        border-color: #007774 !important;
+    }
+    .ha-menu-card.active {
+        background-color: #f0fdfa;
+        border-color: #007774 !important;
+    }
+    .ha-menu-card.is-locked {
+        cursor: default;
+        opacity: 0.85;
+    }
+    .ha-menu-card .form-check-input {
+        cursor: pointer;
+        margin-top: 0.2rem;
+    }
+    .ha-menu-card .form-check-label {
+        cursor: pointer;
+        user-select: none;
+    }
+    .ha-badge-sensitif {
+        display: inline-block;
+        padding: 0.12rem 0.48rem;
+        border-radius: 999px;
+        font-size: 0.68rem;
+        font-weight: 700;
+        background: #fef2f2;
+        border: 1px solid #fecaca;
+        color: #b91c1c;
+        vertical-align: middle;
+    }
+    .ha-section-divider {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 1.5rem 0 1rem;
+    }
+    .ha-section-divider span {
+        font-size: 0.78rem;
+        font-weight: 800;
+        letter-spacing: 0.6px;
+        text-transform: uppercase;
+        color: #007774;
+        white-space: nowrap;
+    }
+    .ha-section-divider::after {
+        content: "";
+        flex: 1;
+        height: 1px;
+        background: #cbd5e1;
+    }
+    .ha-btn-primary {
+        background-color: #007774 !important;
+        border-color: #007774 !important;
+        color: #ffffff !important;
+    }
+    .ha-btn-primary:hover,
+    .ha-btn-primary:focus {
+        background-color: #00615e !important;
+        border-color: #00615e !important;
+        color: #ffffff !important;
+    }
+</style>
+@endpush
 
 @section('content')
-    <div class="card shadow-sm p-4 rounded-4">
+    <div class="ha-card p-3 p-md-4">
 
         {{-- PILIH ROLE --}}
-        <form method="GET" action="">
-            <div class="mb-3">
-                <label class="fw-semibold">Pilih Role</label>
-                <select name="role_id" class="form-select" onchange="this.form.submit()">
+        <form method="GET" action="{{ route('hak-akses.index') }}" class="row g-2 align-items-end mb-3">
+            <div class="col-12 col-md-5 col-lg-4">
+                <label for="selectRoleHakAkses" class="form-label fw-semibold small mb-1">Pilih Role</label>
+                <select id="selectRoleHakAkses" name="role_id" class="form-select" onchange="this.form.submit()">
                     @foreach ($roles as $r)
-                        <option value="{{ $r->id }}" {{ $selectedRole == $r->id ? 'selected' : '' }}>
-                            {{ $r->nama_role }}
+                        <option value="{{ $r->id }}" {{ (int) $selectedRole === (int) $r->id ? 'selected' : '' }}>
+                            {{ $r->nama_role }}{{ (int) $r->id === 1 ? ' (Superadmin)' : '' }}
                         </option>
                     @endforeach
                 </select>
+            </div>
+            <div class="col-12 col-md-7 col-lg-8">
+                @if ($isSuperAdmin)
+                    <div class="alert alert-info mb-0 py-2 px-3 small d-flex align-items-center gap-2 border-0">
+                        <i class="bi bi-shield-lock-fill fs-6"></i>
+                        <span>Role <strong>Administrator</strong> memiliki akses penuh permanen ke seluruh menu dan fitur khusus. Pengaturan dikunci agar sistem tidak pernah kehilangan superadmin.</span>
+                    </div>
+                @else
+                    <div class="small text-muted text-md-end pb-1">
+                        Centang menu sidebar dan wewenang fitur khusus yang diizinkan untuk role terpilih, lalu klik <strong>Simpan Perubahan</strong>.
+                    </div>
+                @endif
             </div>
         </form>
 
@@ -61,112 +123,185 @@
             @method('PUT')
             <input type="hidden" name="role_id" value="{{ $selectedRole }}">
 
+            {{-- BAGIAN 1: AKSES MENU SIDEBAR --}}
+            <div class="ha-section-divider">
+                <span><i class="bi bi-layout-sidebar-inset me-1"></i> Akses Menu Navigasi Sidebar</span>
+            </div>
+
+            @php
+                $groupIcons = [
+                    'menu_utama'          => 'bi-grid-fill',
+                    'manajemen_data_mutu' => 'bi-layers-fill',
+                    'pengaturan'          => 'bi-gear-fill',
+                ];
+            @endphp
+
             @foreach ($menuStructure as $groupKey => $group)
-                <div class="card border-0 shadow-sm rounded-4 mb-4">
-                    <div class="card-body">
-
-                        <h5 class="fw-bold mb-3 d-flex align-items-center gap-2">
-                            @if ($groupKey === 'main')
-                                <i class="bi bi-grid-fill"></i>
-                            @elseif($groupKey === 'manajemen')
-                                <i class="bi bi-layers-fill"></i>
-                            @else
-                                <i class="bi bi-folder-fill"></i>
-                            @endif
+                @php
+                    $iconClass = $groupIcons[$groupKey] ?? 'bi-folder-fill';
+                    $groupDomId = 'group-menu-' . $groupKey;
+                @endphp
+                <div class="ha-group-card p-3 mb-3" data-group-container="{{ $groupDomId }}">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                        <h6 class="fw-bold mb-0 d-flex align-items-center gap-2 text-dark">
+                            <i class="bi {{ $iconClass }}" style="color: #007774;"></i>
                             {{ $group['title'] }}
-                        </h5>
+                        </h6>
+                        @if (!$isSuperAdmin)
+                            <div class="d-flex gap-1">
+                                <button type="button" class="btn btn-sm ha-btn-primary py-0 px-2 js-group-select-all"
+                                        data-group="{{ $groupDomId }}" style="font-size: 0.74rem;">
+                                    Pilih Semua
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 js-group-clear-all"
+                                        data-group="{{ $groupDomId }}" style="font-size: 0.74rem;">
+                                    Kosongkan
+                                </button>
+                            </div>
+                        @endif
+                    </div>
 
-                        <div class="row g-3">
-                            @foreach ($group['menus'] as $menu)
-                                <div class="col-md-6">
-                                    <div class="border rounded-3 p-3 d-flex align-items-center menu-card" 
-                                         style="cursor: pointer;"
-                                         data-target="checkbox-{{ $menu['key'] }}">
-                                        <div class="form-check m-0">
-                                            <input class="form-check-input" type="checkbox" name="menu_key[]"
-                                                id="checkbox-{{ $menu['key'] }}"
-                                                value="{{ $menu['key'] }}"
-                                                {{ in_array($menu['key'], $hakAkses) ? 'checked' : '' }}>
-                                            <label class="form-check-label fw-semibold" for="checkbox-{{ $menu['key'] }}">
-                                                {{ $menu['label'] }}
-                                            </label>
-                                        </div>
+                    <div class="row g-2">
+                        @foreach ($group['menus'] as $menu)
+                            @php $checked = $isSuperAdmin || in_array($menu['key'], $hakAkses, true); @endphp
+                            <div class="col-12 col-md-6 col-xl-4">
+                                <div class="p-2 px-3 d-flex align-items-center ha-menu-card {{ $checked ? 'active' : '' }} {{ $isSuperAdmin ? 'is-locked' : '' }}">
+                                    <div class="form-check m-0 w-100">
+                                        <input class="form-check-input js-ha-cb"
+                                               type="checkbox"
+                                               name="menu_key[]"
+                                               id="checkbox-{{ $menu['key'] }}"
+                                               value="{{ $menu['key'] }}"
+                                               {{ $checked ? 'checked' : '' }}
+                                               {{ $isSuperAdmin ? 'disabled' : '' }}>
+                                        <label class="form-check-label fw-semibold small d-block" for="checkbox-{{ $menu['key'] }}">
+                                            {{ $menu['label'] }}
+                                        </label>
                                     </div>
                                 </div>
-                            @endforeach
-                        </div>
-
+                            </div>
+                        @endforeach
                     </div>
                 </div>
             @endforeach
 
-            <button class="btn btn-primary px-4 py-2">
-                Simpan Perubahan
-            </button>
+            {{-- BAGIAN 2: WEWENANG & AKSES FITUR KHUSUS (CAPABILITIES) --}}
+            <div class="ha-section-divider">
+                <span><i class="bi bi-key-fill me-1"></i> Wewenang &amp; Akses Fitur Khusus</span>
+            </div>
+
+            @foreach ($capabilityGroups as $grupLabel => $caps)
+                @php $capDomId = 'group-cap-' . \Illuminate\Support\Str::slug($grupLabel); @endphp
+                <div class="ha-group-card p-3 mb-3" data-group-container="{{ $capDomId }}">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                        <h6 class="fw-bold mb-0 d-flex align-items-center gap-2 text-dark">
+                            <i class="bi bi-shield-check" style="color: #007774;"></i>
+                            {{ $grupLabel }}
+                        </h6>
+                        @if (!$isSuperAdmin)
+                            <div class="d-flex gap-1">
+                                <button type="button" class="btn btn-sm ha-btn-primary py-0 px-2 js-group-select-all"
+                                        data-group="{{ $capDomId }}" style="font-size: 0.74rem;">
+                                    Pilih Semua
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 js-group-clear-all"
+                                        data-group="{{ $capDomId }}" style="font-size: 0.74rem;">
+                                    Kosongkan
+                                </button>
+                            </div>
+                        @endif
+                    </div>
+
+                    <div class="row g-2">
+                        @foreach ($caps as $capKey => $meta)
+                            @php
+                                $checked = $isSuperAdmin || in_array($capKey, $hakAkses, true);
+                                $isSensitif = !empty($meta['sensitif']);
+                            @endphp
+                            <div class="col-12 col-md-6">
+                                <div class="p-3 d-flex align-items-start ha-menu-card h-100 {{ $checked ? 'active' : '' }} {{ $isSuperAdmin ? 'is-locked' : '' }}">
+                                    <div class="form-check m-0 w-100">
+                                        <input class="form-check-input js-ha-cb"
+                                               type="checkbox"
+                                               name="menu_key[]"
+                                               id="checkbox-{{ $capKey }}"
+                                               value="{{ $capKey }}"
+                                               {{ $checked ? 'checked' : '' }}
+                                               {{ $isSuperAdmin ? 'disabled' : '' }}>
+                                        <label class="form-check-label d-block" for="checkbox-{{ $capKey }}">
+                                            <span class="fw-semibold small text-dark">{{ $meta['label'] }}</span>
+                                            @if ($isSensitif)
+                                                <span class="ha-badge-sensitif ms-1">Sensitif</span>
+                                            @endif
+                                            @if (!empty($meta['deskripsi']))
+                                                <span class="d-block text-muted mt-1" style="font-size: 0.76rem; line-height: 1.35;">
+                                                    {{ $meta['deskripsi'] }}
+                                                </span>
+                                            @endif
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            @endforeach
+
+            @if (!$isSuperAdmin)
+                <div class="d-flex justify-content-end mt-3">
+                    <button type="submit" class="btn btn-success fw-semibold px-4 py-2" style="background: #007774; border-color: #007774;">
+                        <i class="bi bi-save me-1"></i> Simpan Perubahan
+                    </button>
+                </div>
+            @endif
 
         </form>
 
     </div>
-
-@push('css')
-<style>
-    .menu-card {
-        transition: all 0.2s ease-in-out;
-        border: 2px solid #e2e8f0 !important;
-    }
-    .menu-card:hover {
-        background-color: #f8f9fa;
-        border-color: #198754 !important;
-        transform: translateY(-2px);
-    }
-    .menu-card.active {
-        background-color: #e8f5e9;
-        border-color: #198754 !important;
-    }
-    .menu-card .form-check-input {
-        cursor: pointer;
-    }
-    .menu-card .form-check-label {
-        cursor: pointer;
-        user-select: none;
-    }
-</style>
-@endpush
+@endsection
 
 @push('js')
 <script>
-    document.addEventListener('DOMContentLoaded', function() {
-        const cards = document.querySelectorAll('.menu-card');
-        
-        cards.forEach(card => {
-            const checkbox = card.querySelector('.form-check-input');
-            
-            // Initial active state
-            if (checkbox.checked) {
-                card.classList.add('active');
+document.addEventListener('DOMContentLoaded', function () {
+    const cards = document.querySelectorAll('.ha-menu-card:not(.is-locked)');
+
+    cards.forEach(function (card) {
+        const checkbox = card.querySelector('.js-ha-cb');
+        if (!checkbox) return;
+
+        card.addEventListener('click', function (e) {
+            if (e.target.tagName === 'INPUT' || e.target.tagName === 'LABEL' || e.target.closest('label')) {
+                return;
             }
-            
-            card.addEventListener('click', function(e) {
-                // If clicking the checkbox or its label, the browser handles the toggle.
-                // We just need to let it bubble up, but AVOID re-toggling here.
-                if (e.target.tagName === 'INPUT' || e.target.tagName === 'LABEL') {
-                    return;
-                }
-                
-                // If they clicked the card background/whitespace
-                checkbox.checked = !checkbox.checked;
-                checkbox.dispatchEvent(new Event('change'));
-            });
-            
-            checkbox.addEventListener('change', function() {
-                if (checkbox.checked) {
-                    card.classList.add('active');
-                } else {
-                    card.classList.remove('active');
-                }
-            });
+            checkbox.checked = !checkbox.checked;
+            checkbox.dispatchEvent(new Event('change'));
+        });
+
+        checkbox.addEventListener('change', function () {
+            card.classList.toggle('active', checkbox.checked);
         });
     });
+
+    function toggleGroup(groupId, checkedState) {
+        const container = document.querySelector(`[data-group-container="${groupId}"]`);
+        if (!container) return;
+        container.querySelectorAll('.js-ha-cb:not(:disabled)').forEach(function (cb) {
+            cb.checked = checkedState;
+            cb.dispatchEvent(new Event('change'));
+        });
+    }
+
+    document.querySelectorAll('.js-group-select-all').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            toggleGroup(this.dataset.group, true);
+        });
+    });
+
+    document.querySelectorAll('.js-group-clear-all').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            toggleGroup(this.dataset.group, false);
+        });
+    });
+});
 </script>
 @endpush
-@endsection

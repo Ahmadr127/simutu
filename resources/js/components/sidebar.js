@@ -1,18 +1,28 @@
 import isDesktop from "./isDesktop";
 
 const calculateChildrenHeight = (el, deep = false) => {
+    if (!el) return 0;
     const children = el.children;
 
     let height = 0;
     for (let i = 0; i < el.childElementCount; i++) {
         const child = children[i];
-        height += child.querySelector(".submenu-link").clientHeight;
+        const submenuLink = child.querySelector(".submenu-link");
+        if (submenuLink) {
+            height += submenuLink.clientHeight;
+        } else {
+            const style = window.getComputedStyle(child);
+            height +=
+                (child.offsetHeight || child.clientHeight || 0) +
+                (parseFloat(style.marginTop) || 0) +
+                (parseFloat(style.marginBottom) || 0);
+        }
 
         // 2-level menu
         if (deep && child.classList.contains("has-sub")) {
             const subsubmenu = child.querySelector(".submenu");
 
-            if (subsubmenu.classList.contains("submenu-open")) {
+            if (subsubmenu && subsubmenu.classList.contains("submenu-open")) {
                 const childrenHeight = ~~[
                     ...subsubmenu.querySelectorAll(".submenu-link"),
                 ].reduce((acc, curr) => acc + curr.clientHeight, 0);
@@ -64,6 +74,7 @@ class Sidebar {
         window.addEventListener("resize", this.onResize.bind(this));
 
         const toggleSubmenu = (el) => {
+            if (!el) return;
             if (el.classList.contains("submenu-open")) {
                 el.classList.remove("submenu-open");
                 el.classList.add("submenu-closed");
@@ -80,10 +91,10 @@ class Sidebar {
         let sidebarItems = document.querySelectorAll(".sidebar-item.has-sub");
         for (var i = 0; i < sidebarItems.length; i++) {
             let sidebarItem = sidebarItems[i];
+            const sidebarLink = sidebarItem.querySelector(".sidebar-link");
 
-            sidebarItems[i]
-                .querySelector(".sidebar-link")
-                .addEventListener("click", function (e) {
+            if (sidebarLink) {
+                sidebarLink.addEventListener("click", function (e) {
                     const rawHref = this.getAttribute("href") || "";
                     const isRealLink = rawHref !== "" && rawHref !== "#";
                     const currentPath = window.location.pathname.replace(/\/+$/, "");
@@ -99,24 +110,28 @@ class Sidebar {
 
                     e.preventDefault();
                     let parentItem = this.closest(".sidebar-item.has-sub");
-                    let submenu = parentItem.querySelector(":scope > .submenu");
+                    let submenu = parentItem ? parentItem.querySelector(":scope > .submenu") : null;
                     toggleSubmenu(submenu);
                 });
+            }
 
             const submenuItems = sidebarItem.querySelectorAll(
                 ".submenu-item.has-sub"
             );
             submenuItems.forEach((item) => {
                 const link = item.querySelector(":scope > a.submenu-link");
+                if (!link) return;
 
                 link.addEventListener("click", function (e) {
                     e.preventDefault();
 
                     let parentItem = this.closest(".submenu-item.has-sub");
-                    let submenu = parentItem.querySelector(":scope > .submenu");
+                    let submenu = parentItem ? parentItem.querySelector(":scope > .submenu") : null;
 
                     toggleSubmenu(submenu);
-                    calculateChildrenHeight(parentItem.parentElement, true);
+                    if (parentItem && parentItem.parentElement) {
+                        calculateChildrenHeight(parentItem.parentElement, true);
+                    }
                 });
             });
         }

@@ -2,11 +2,11 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <title>Rapor Audit Akreditasi (STARKES)</title>
+    <title>Rapor Standar Akreditasi (STARKES)</title>
     <style>
         @page {
             size: A4 portrait;
-            margin: 14mm 13mm 16mm 13mm;
+            margin: 19mm 13mm 17mm 13mm;
         }
         * { box-sizing: border-box; }
         body {
@@ -114,15 +114,13 @@
     </style>
 </head>
 <body>
-    <div class="pdf-footer">
-        <table>
-            <tr>
-                <td>SIMMUTU RS Azra &middot; Rapor Audit Akreditasi (STARKES)</td>
-                <td style="text-align: right;">Dicetak {{ $printedAt }} WIB oleh {{ $printedBy }}</td>
-            </tr>
-        </table>
-    </div>
+    @include('menu.ExportPdf.partials._running_chrome', [
+        'logoBase64' => $logoBase64 ?? null,
+        'footerLeft' => 'SIMMUTU RS Azra &middot; Rapor Standar Akreditasi (STARKES)',
+        'footerRight' => 'Dicetak ' . e($printedAt) . ' WIB oleh ' . e($printedBy),
+    ])
 
+    <div class="pdf-first-header-cover">
     <table class="kop-table">
         <tr>
             <td class="kop-logo">
@@ -132,12 +130,13 @@
             </td>
             <td class="kop-center">
                 <div class="kop-rs">Rumah Sakit Azra Bogor</div>
-                <div class="kop-doc">RAPOR AUDIT AKREDITASI (STARKES — 16 BAB KEMENKES)</div>
+                <div class="kop-doc">RAPOR STANDAR AKREDITASI (STARKES — 16 BAB KEMENKES)</div>
                 <div class="kop-sub">Komite Mutu &amp; Keselamatan Pasien &middot; Periode {{ $selectedPeriode?->nama_periode ?? '-' }}</div>
             </td>
             <td class="kop-meta"></td>
         </tr>
     </table>
+    </div>
 
     <table class="meta-strip">
         <tr>

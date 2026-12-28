@@ -2105,3 +2105,18 @@ a {
   animation: simutuDropdownIn 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
   transform-origin: top center;
 }
+
+/* Tombol Reset seragam: abu-abu soft solid tanpa hover abu-abu gelap */
+.btn-reset-soft {
+  background-color: #f1f5f9 !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #475569 !important;
+  font-weight: 600;
+}
+.btn-reset-soft:hover,
+.btn-reset-soft:focus-visible,
+.btn-reset-soft:active {
+  background-color: #e2e8f0 !important;
+  border-color: #94a3b8 !important;
+  color: #1e293b !important;
+}

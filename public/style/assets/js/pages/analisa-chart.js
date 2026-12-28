@@ -4,6 +4,7 @@ let chart = null;
 let chartType = 'line';
 let currentCategory = 'Nasional'; // State to store current category
 let isSpmMode = false; // State to store if we are in SPM mode
+let currentIsAbsolut = false;
 
 function getIndicatorColors(category, type = 'line') {
     let color = '#e63757'; // Default Red (Nasional)
@@ -71,7 +72,7 @@ const pencapaianLabelPlugin = {
             const yPos = x.bottom + 14;
 
             const label = (value !== null && value !== undefined)
-                ? formatNumber(value) + '%'
+                ? (currentIsAbsolut ? String(formatNumber(value)) : (formatNumber(value) + '%'))
                 : '-';
 
             ctx.fillStyle = '#555';
@@ -89,6 +90,27 @@ function renderChart(targetData = [], realisasiData = []) {
     if (chart) {
         chart.destroy();
     }
+
+    const numericRealisasi = (realisasiData || []).filter(v => v !== null && v !== undefined && !isNaN(parseFloat(v))).map(Number);
+    const numericTarget = (targetData || []).filter(v => v !== null && v !== undefined && !isNaN(parseFloat(v))).map(Number);
+    const maxVal = Math.max(0, ...numericRealisasi, ...numericTarget);
+
+    const yScale = currentIsAbsolut
+        ? {
+            beginAtZero: true,
+            suggestedMax: Math.max(5, Math.ceil(maxVal) + 1),
+            ticks: {
+                precision: 0,
+                callback: value => String(value)
+            }
+        }
+        : {
+            beginAtZero: true,
+            ticks: {
+                stepSize: 10,
+                callback: value => value + "%"
+            }
+        };
 
     chart = new Chart(ctx.getContext('2d'), {
         type: chartType,
@@ -134,27 +156,22 @@ function renderChart(targetData = [], realisasiData = []) {
                 legend: {
                     display: false
                 },
-                // Tooltip saat hover — tampilkan 2 desimal
+                // Tooltip saat hover — tampilkan 2 desimal (tanpa % untuk absolut)
                 tooltip: {
                     callbacks: {
                         label: function (context) {
                             const value = context.parsed.y;
                             if (value === null || value === undefined) return '-';
-                            return ` ${context.dataset.label.trim()}: ${formatNumberDetail(value)}%`;
+                            const suffix = currentIsAbsolut ? '' : '%';
+                            return ` ${context.dataset.label.trim()}: ${formatNumberDetail(value)}${suffix}`;
                         }
                     }
                 },
-                // Label langsung di atas titik — tampilkan 2 desimal
+                // Label langsung di atas titik
                 datalabels: false
             },
             scales: {
-                y: {
-                    beginAtZero: true,
-                    ticks: {
-                        stepSize: 10,
-                        callback: value => value + "%"
-                    }
-                },
+                y: yScale,
                 x: {
                     ticks: {
                         padding: 4
@@ -202,11 +219,14 @@ window.loadChart = function (indikatorId, namaIndikator, namaUnit, kategori, uni
             return res.json();
         })
         .then(res => {
+            currentIsAbsolut = Boolean(res.is_absolut || res.tipe_pengukuran === 'absolut');
             renderChart(res.target, res.realisasi);
         })
         .catch(err => {
             console.error(err);
-            alert("Gagal memuat data chart");
+            if (typeof window.simutuNotify === 'function') {
+                window.simutuNotify('error', 'Gagal memuat data grafik. Silakan muat ulang halaman.', 'Gagal Memuat Grafik');
+            }
         });
 };
 
@@ -256,13 +276,19 @@ window.saveAnalysis = function () {
         .then(res => res.json())
         .then(res => {
             if (res.success) {
-                alert("Analisa berhasil disimpan");
-                location.reload();
+                if (typeof window.simutuNotify === 'function') {
+                    window.simutuNotify('success', 'Analisa berhasil disimpan.', 'Berhasil');
+                }
+                setTimeout(() => location.reload(), 650);
+            } else if (typeof window.simutuNotify === 'function') {
+                window.simutuNotify('error', res.message || 'Gagal menyimpan analisa. Silakan periksa kembali isian Anda.', 'Gagal Menyimpan');
             }
         })
         .catch(err => {
             console.error(err);
-            alert("Terjadi error di server");
+            if (typeof window.simutuNotify === 'function') {
+                window.simutuNotify('error', 'Terjadi kendala pada server saat menyimpan analisa. Silakan coba lagi.', 'Gagal Menyimpan');
+            }
         });
 };
 

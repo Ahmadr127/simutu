@@ -71,6 +71,7 @@
     .status-ditugaskan { background: #f5f3ff; color: #6d28d9; border: 1px solid #c4b5fd; font-weight: 700; }
     .status-selesai { background: #dcfce7; color: #166534; border: 1px solid #bbf7d0; }
     .ikp-row-ditugaskan td { background-color: #faf5ff !important; }
+    .ikp-pagination-wrap .pagination { margin-bottom: 0; }
 
     .ikp-table th {
         font-size: 0.75rem;
@@ -265,11 +266,11 @@
                     </select>
                 </div>
 
-                @if ($isTimMutu)
+                @if ($isTimMutu || ($canSelectUnit ?? auth()->user()->hasMultipleUnits()))
                     <div class="col-6 col-md-4 col-lg-3">
                         <label class="form-label small fw-semibold text-secondary mb-1">Unit Pelapor</label>
                         <select name="unit_id" class="form-select form-select-sm" onchange="this.form.submit()">
-                            <option value="">Semua Unit Pelapor</option>
+                            <option value="">{{ $isTimMutu ? 'Semua Unit Pelapor' : 'Semua Unit Saya' }}</option>
                             @foreach ($units as $u)
                                 <option value="{{ $u->id }}" {{ (string) request('unit_id') === (string) $u->id ? 'selected' : '' }}>
                                     {{ $u->nama_unit }}
@@ -320,7 +321,7 @@
                         <button type="submit" class="btn btn-sm btn-primary px-3">
                             <i class="bi bi-search me-1"></i> Filter
                         </button>
-                        <a href="{{ route('ikp.index') }}" class="btn btn-sm btn-outline-secondary px-3" title="Kosongkan semua filter">
+                        <a href="{{ route('ikp.index') }}" class="btn btn-sm btn-reset-soft px-3" title="Kosongkan semua filter">
                             <i class="bi bi-arrow-counterclockwise me-1"></i> Reset
                         </a>
                     </div>
@@ -389,7 +390,7 @@
                                         <span>
                                             <i class="bi bi-geo-alt me-1"></i>{{ $item->tempat_insiden_detail ?: '-' }}
                                         </span>
-                                        @if ($isTimMutu && $item->unit)
+                                        @if (($isTimMutu || ($canSelectUnit ?? false)) && $item->unit)
                                             <span class="text-secondary">|</span>
                                             <span>
                                                 <i class="bi bi-building me-1"></i>Pelapor: <strong class="fw-semibold text-dark">{{ $item->unit->nama_unit }}</strong>
@@ -452,7 +453,7 @@
                                         </a>
                                         @if ($bisaHapus)
                                             <form action="{{ route('ikp.destroy', $item) }}" method="POST" class="d-inline"
-                                                  onsubmit="return confirm('Hapus laporan IKP ini secara permanen?');">
+                                                  data-confirm="Hapus laporan IKP ini secara permanen?">
                                                 @csrf
                                                 @method('DELETE')
                                                 <button type="submit" class="btn btn-sm btn-secondary py-1 px-2" title="Hapus">
@@ -476,7 +477,7 @@
                                             <p class="text-muted small mb-3">
                                                 Tidak ada laporan Insiden Keselamatan Pasien yang sesuai dengan filter yang dipilih.
                                             </p>
-                                            <a href="{{ route('ikp.index') }}" class="btn btn-sm btn-outline-secondary px-3">
+                                            <a href="{{ route('ikp.index') }}" class="btn btn-sm btn-reset-soft px-3">
                                                 <i class="bi bi-arrow-counterclockwise me-1"></i> Reset Filter
                                             </a>
                                         @else
@@ -497,12 +498,12 @@
             </div>
 
             @if ($laporan->hasPages())
-                <div class="d-flex flex-wrap justify-content-between align-items-center px-3 py-3 border-top">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-3 py-3 border-top">
                     <small class="text-muted">
                         Menampilkan {{ $laporan->firstItem() }}–{{ $laporan->lastItem() }} dari {{ $laporan->total() }} laporan
                     </small>
-                    <div>
-                        {{ $laporan->links('pagination::bootstrap-5') }}
+                    <div class="ikp-pagination-wrap">
+                        {{ $laporan->links('pagination::bootstrap-4') }}
                     </div>
                 </div>
             @endif

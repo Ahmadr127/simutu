@@ -44,7 +44,7 @@
 }
 body {
   margin: 0;
-  font-family: "Nunito";
+  font-family: "Nunito", var(--bs-font-sans-serif);
   font-size: 1rem;
   font-weight: 400;
   /* line-height: 1.5; */
@@ -293,9 +293,12 @@ label {
 button {
   border-radius: 0;
 }
-button:focus {
-  outline: 1px dotted;
-  outline: 5px auto -webkit-focus-ring-color;
+button:focus:not(:focus-visible) {
+  outline: 0;
+}
+button:focus-visible {
+  outline: 2px solid #007774;
+  outline-offset: 2px;
 }
 button,
 input,
@@ -5059,7 +5062,7 @@ fieldset:disabled .btn {
   z-index: 1070;
   display: block;
   margin: 0;
-  font-family: "Nunito";
+  font-family: "Nunito", var(--bs-font-sans-serif);
   font-style: normal;
   font-weight: 400;
   line-height: 1.5;

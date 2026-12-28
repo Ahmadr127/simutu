@@ -17,23 +17,22 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class SpiReportController extends Controller
 {
     /**
-     * Pastikan hanya SPI, Direktur, dan Administrator yang bisa mengakses Laporan Lengkap Audit SPI.
-     * User unit biasa atau Tim Mutu biasa WAJIB menerima 403 Forbidden.
+     * Pastikan hanya role dengan capability cap_spi_laporan_lengkap yang dapat mengakses Laporan Lengkap Audit SPI.
      */
     private function authorizeOversight(): void
     {
-        if (!AuditSpiController::isOversight(Auth::user())) {
-            abort(403, 'Akses ditolak. Laporan Lengkap Audit SPI bersifat rahasia dan hanya dapat diakses oleh SPI, Direktur, dan Administrator.');
+        if (!Auth::user()?->hasPermission('cap_spi_laporan_lengkap')) {
+            abort(403, 'Akses ditolak. Laporan Lengkap Audit SPI bersifat rahasia dan memerlukan izin khusus.');
         }
     }
 
     /**
-     * Pastikan hanya SPI dan Administrator yang dapat mengunggah atau menghapus Laporan Lengkap Audit SPI.
+     * Pastikan hanya role dengan capability cap_spi_laporan_kelola yang dapat mengunggah atau menghapus Laporan Lengkap Audit SPI.
      */
     private function authorizeManage(): void
     {
-        if (!AuditSpiController::canVerify(Auth::user())) {
-            abort(403, 'Akses ditolak. Hanya SPI atau Administrator yang dapat mengunggah atau menghapus Laporan Lengkap Audit SPI.');
+        if (!Auth::user()?->hasPermission('cap_spi_laporan_kelola')) {
+            abort(403, 'Akses ditolak. Anda tidak memiliki izin untuk mengunggah atau menghapus Laporan Lengkap Audit SPI.');
         }
     }
 
@@ -43,7 +42,7 @@ class SpiReportController extends Controller
 
         $user = Auth::user();
         $isOversight = true;
-        $canManage = AuditSpiController::canVerify($user);
+        $canManage = (bool) $user?->hasPermission('cap_spi_laporan_kelola');
 
         $tahunBerjalan = (int) now()->year;
         $selectedTahun = $request->filled('tahun') ? (int) $request->input('tahun') : $tahunBerjalan;

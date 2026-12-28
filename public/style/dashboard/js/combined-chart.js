@@ -64,6 +64,85 @@
         return { chartColor, bgColor };
     }
 
+    function isAbsolutItem(item) {
+        return Boolean(item && (item.is_absolut || item.tipe_pengukuran === 'absolut'));
+    }
+
+    function formatCleanVal(num) {
+        const rounded = Math.round(num * 100) / 100;
+        return String(Number.isInteger(rounded) ? rounded : parseFloat(rounded.toFixed(2)));
+    }
+
+    function formatTargetDisplay(item) {
+        if (!item) return '-';
+        if (item.target_label) return item.target_label;
+        const t = parseFloat(item.target_value !== undefined ? item.target_value : item.target_indikator);
+        if (isNaN(t)) return '-';
+        const tStr = formatCleanVal(t);
+        if (isAbsolutItem(item)) {
+            if (Math.abs(t) < 0.00001) return '0';
+            return `${item.arah_target === 'lebih_kecil' ? '≤' : '≥'} ${tStr}`;
+        }
+        return `${item.arah_target === 'lebih_kecil' ? '≤' : '≥'} ${tStr}%`;
+    }
+
+    function buildYScaleConfig(item, hasilValues, opts = {}) {
+        const isAbsolut = isAbsolutItem(item);
+        const fontSize = opts.fontSize ?? 9;
+        const fontWeight = opts.fontWeight ?? '500';
+        const color = opts.color ?? '#718af0';
+        const padding = opts.padding ?? 8;
+        const grid = opts.grid ?? { color: '#edf2f9', drawBorder: false };
+
+        if (isAbsolut) {
+            const numericVals = (hasilValues || [])
+                .filter(v => v !== null && v !== undefined && !isNaN(parseFloat(v)))
+                .map(v => parseFloat(v));
+            const targetNum = parseFloat(item.target_value !== undefined ? item.target_value : item.target_indikator);
+            const maxVal = Math.max(0, isNaN(targetNum) ? 0 : targetNum, ...numericVals);
+            return {
+                beginAtZero: true,
+                suggestedMax: Math.max(5, Math.ceil(maxVal) + 1),
+                grid,
+                ticks: {
+                    font: { size: fontSize, weight: fontWeight },
+                    color,
+                    precision: 0,
+                    padding,
+                    callback: (v) => String(v)
+                }
+            };
+        }
+
+        const targetVal = parseFloat(item.target_value !== undefined ? item.target_value : item.target_indikator);
+        return {
+            beginAtZero: true,
+            grid,
+            ticks: {
+                font: { size: fontSize, weight: fontWeight },
+                color,
+                stepSize: 20,
+                padding,
+                callback: function (v) {
+                    if (!isNaN(targetVal) && v === targetVal) {
+                        const formattedTarget = Number.isInteger(v) ? v : v.toFixed(2);
+                        return (item.arah_target === 'lebih_kecil' ? '≤' : '≥') + formattedTarget + '%';
+                    }
+                    return v + '%';
+                }
+            },
+            afterBuildTicks: (axis) => {
+                if (!isNaN(targetVal)) {
+                    axis.ticks = axis.ticks.filter(t => Math.abs(t.value - targetVal) > 5);
+                    if (!axis.ticks.some(t => t.value === targetVal)) {
+                        axis.ticks.push({ value: targetVal });
+                        axis.ticks.sort((a, b) => a.value - b.value);
+                    }
+                }
+            }
+        };
+    }
+
     // Safely convert PHP data (could be object, string, null) to a proper JS array
     function toArray(val) {
         if (Array.isArray(val)) return val;
@@ -148,6 +227,8 @@
             const textOffsetY = tickPadding + tickFontSize + (isHighRes ? 8 : 4);
             const dotOffsetY = textOffsetY + (fontSize / 2);
 
+            const isAbsolut = !!pluginOpts.isAbsolut;
+
             ctx.save();
             ctx.font = isHighRes ? `700 ${fontSize}px sans-serif` : `600 ${fontSize}px sans-serif`;
             ctx.textBaseline = 'top';
@@ -157,8 +238,11 @@
                 if (isNaN(xPos)) return;
 
                 const labelValue = (value !== null && value !== undefined) ? parseFloat(value) : null;
-                const label = (labelValue !== null)
-                    ? (Number.isInteger(labelValue) ? labelValue : labelValue.toFixed(2)) + '%'
+                const numText = (labelValue !== null)
+                    ? (Number.isInteger(labelValue) ? String(labelValue) : labelValue.toFixed(2))
+                    : null;
+                const label = (numText !== null)
+                    ? (isAbsolut ? numText : (numText + '%'))
                     : '-';
                 const textWidth = ctx.measureText(label).width;
                 const totalWidth = (dotRadius * 2) + spacing + textWidth;
@@ -634,7 +718,14 @@
         }
 
         if (indikators.length === 0) {
-            grid.innerHTML = `<div class="chart-grid-loader col-12">${currentSearch ? 'Tidak ada indikator yang sesuai dengan pencarian.' : 'Tidak ada data indikator untuk jenis dan tahun ini.'}</div>`;
+            grid.classList.remove('is-single-chart');
+            const emptyMsg = currentSearch
+                ? 'Tidak ada indikator yang sesuai dengan pencarian.'
+                : (config.emptyMessage || 'Tidak ada data indikator untuk jenis dan tahun ini.');
+            grid.innerHTML = `<div class="chart-grid-loader col-12 flex-column gap-2 py-5 text-muted">
+                <i class="bi bi-bar-chart-line fs-2 opacity-50"></i>
+                <div class="fw-medium">${emptyMsg}</div>
+            </div>`;
             return;
         }
 
@@ -646,9 +737,13 @@
         // ------------------------------------
 
         if (currentChartType === 'table') {
+            grid.classList.remove('is-single-chart');
             renderCapaianTable(grid, type, indikators);
             return;
         }
+
+        // Jika hanya 1 kartu grafik, otomatis melebar penuh (100% / full-width)
+        grid.classList.toggle('is-single-chart', indikators.length === 1);
 
         // Use requestAnimationFrame to chunk the grid building and avoid long tasks (TBT Optimization)
         let chunkIndex = 0;
@@ -704,7 +799,7 @@
                 </div>
                 <div class="d-flex align-items-center flex-shrink-0 ms-auto">
                     <div class="dropdown me-3">
-                        <button class="btn btn-danger btn-sm rounded d-flex align-items-center justify-content-center border-0 dropdown-toggle-custom btn-pdf-export text-white" type="button" data-bs-toggle="dropdown" aria-expanded="false" data-bs-boundary="window" title="Opsi Cetak PDF" style="width: 32px; height: 32px; padding: 0; transition: all 0.2s;">
+                        <button class="btn btn-sm rounded d-flex align-items-center justify-content-center dropdown-toggle-custom btn-card-download" type="button" data-bs-toggle="dropdown" aria-expanded="false" data-bs-boundary="window" title="Unduh Grafik" aria-label="Unduh Grafik" style="width: 32px; height: 32px; padding: 0;">
                             <i class="bi bi-download"></i>
                         </button>
                         <ul class="dropdown-menu shadow-lg border-0 py-2 mt-1" style="font-size: 0.85rem; border-radius: 10px; min-width: 14rem;">
@@ -719,7 +814,7 @@
                             <span class="legend-dot pencapaian" style="background-color: ${getIndicatorColors(currentType).chartColor}"></span> <small>Pencapaian</small>
                         </span>
                         <span class="legend-item">
-                            <span class="legend-dot standar"></span> <small>Standar: ${ind.arah_target === 'lebih_kecil' ? '≤' : '≥'} ${ind.target_value}%</small>
+                            <span class="legend-dot standar"></span> <small>Standar: ${escHtml(formatTargetDisplay(ind))}</small>
                         </span>
                     </div>
                 </div>
@@ -780,6 +875,7 @@
         if (chartInstances[ind.uniqueKey]) chartInstances[ind.uniqueKey].destroy();
 
         const { chartColor, bgColor } = getIndicatorColors(currentType, currentChartType);
+        const isAbsolut = isAbsolutItem(ind);
 
         chartInstances[ind.uniqueKey] = new Chart(ctx, {
             type: currentChartType,
@@ -820,52 +916,28 @@
                 layout: { padding: { bottom: 50 } },
                 plugins: {
                     legend: { display: false },
-                    pencapaianLabel: { enabled: true },
+                    pencapaianLabel: { enabled: true, isAbsolut },
                     tooltip: {
                         mode: 'index',
                         intersect: false,
                         callbacks: {
                             label: (ctx) => {
                                 const val = ctx.parsed.y;
+                                if (val === null || val === undefined) return ` ${ctx.dataset.label}: -`;
                                 const formatted = (Number.isInteger(val) ? val : val.toFixed(2));
-                                return ` ${ctx.dataset.label}: ${formatted}%`;
+                                return ` ${ctx.dataset.label}: ${formatted}${isAbsolut ? '' : '%'}`;
                             }
                         }
                     }
                 },
                 scales: {
-                    y: {
-                        beginAtZero: true,
-                        grid: {
-                            color: '#edf2f9',
-                            drawBorder: false
-                        },
-                        ticks: {
-                            font: { size: 9, weight: '500' },
-                            color: '#718af0',
-                            stepSize: 20,
-                            padding: 8,
-                            callback: function (v) {
-                                if (v === parseFloat(ind.target_value)) {
-                                    const formattedTarget = Number.isInteger(v) ? v : v.toFixed(2);
-                                    return (ind.arah_target === 'lebih_kecil' ? '≤' : '≥') + formattedTarget + '%';
-                                }
-                                return v + '%';
-                            }
-                        },
-                        afterBuildTicks: (axis) => {
-                            const targetVal = parseFloat(ind.target_value);
-                            if (!isNaN(targetVal)) {
-                                // Remove any ticks too close to the target to avoid overlap
-                                axis.ticks = axis.ticks.filter(t => Math.abs(t.value - targetVal) > 5);
-
-                                if (!axis.ticks.some(t => t.value === targetVal)) {
-                                    axis.ticks.push({ value: targetVal });
-                                    axis.ticks.sort((a, b) => a.value - b.value);
-                                }
-                            }
-                        }
-                    },
+                    y: buildYScaleConfig(ind, hasil, {
+                        fontSize: 9,
+                        fontWeight: '500',
+                        color: '#718af0',
+                        padding: 8,
+                        grid: { color: '#edf2f9', drawBorder: false }
+                    }),
                     x: {
                         grid: { display: false },
                         ticks: {
@@ -880,13 +952,17 @@
         });
     }
 
-    function formatPctNumber(num) {
+    function formatPctNumber(num, isAbsolut = false) {
         if (num === null || num === undefined || isNaN(num)) return 'N/A';
-        const rounded = Math.round(num * 100) / 100;
-        return `${Number.isInteger(rounded) ? rounded : parseFloat(rounded.toFixed(2))}%`;
+        const clean = formatCleanVal(num);
+        return isAbsolut ? clean : `${clean}%`;
     }
 
     function formatTargetBracket(ind) {
+        if (isAbsolutItem(ind)) {
+            const lbl = formatTargetDisplay(ind);
+            return lbl && lbl !== '-' ? `(${lbl})` : '';
+        }
         const t = parseFloat(ind.target_value);
         if (isNaN(t)) return '';
         const tStr = Number.isInteger(t) ? `${t}%` : `${parseFloat(t.toFixed(2))}%`;
@@ -949,6 +1025,7 @@
         const rowsHtml = indikators.map((ind, idx) => {
             const hasilArr = toArray(ind.hasil);
             const zebraClass = (idx % 2 === 1) ? 'cell-even' : 'cell-odd';
+            const isAbsolut = isAbsolutItem(ind);
 
             let validVals = [];
             const monthData = activeMonths.map(mIdx => {
@@ -958,8 +1035,12 @@
                 return num;
             });
 
+            const sumVals = validVals.reduce((acc, v) => acc + v, 0);
+            const targetValNum = parseFloat(ind.target_value);
             const avgVal = validVals.length > 0
-                ? validVals.reduce((acc, v) => acc + v, 0) / validVals.length
+                ? ((isAbsolut && !isNaN(targetValNum) && Math.abs(targetValNum) < 0.00001)
+                    ? sumVals
+                    : (sumVals / validVals.length))
                 : null;
             const avgMet = isTargetMet(avgVal, ind);
             const rowIsBad = (avgMet === false);
@@ -983,7 +1064,7 @@
                 } else if (met === false) {
                     pdfCellClass = 'cell-bad';
                 }
-                const text = formatPctNumber(num);
+                const text = formatPctNumber(num, isAbsolut);
                 exportCells.push({ text, cls: pdfCellClass });
 
                 const webValClass = (met === false) ? 'val-not-met' : 'val-met';
@@ -999,7 +1080,7 @@
                 ? `<span class="ind-meta-sub">${metaParts.join(' &bull; ')}</span>`
                 : '';
 
-            const avgText = formatPctNumber(avgVal);
+            const avgText = formatPctNumber(avgVal, isAbsolut);
             const avgBadgeCls = avgVal === null ? 'is-na' : (rowIsBad ? 'is-not-met' : 'is-met');
 
             exportRows.push({
@@ -1138,13 +1219,22 @@
         submitPdfExport(null, nama, indId);
     };
 
+    function notifyChart(type, message, title) {
+        if (typeof window.simutuNotify === 'function') {
+            window.simutuNotify(type, message, title);
+        } else {
+            console.error('[SIMUTU Chart]', title || type, message);
+        }
+    }
+
     window.downloadSemuaPDF = async function (e) {
         e.preventDefault();
 
         // Jika sedang di Mode Tabel: langsung export PDF Tabel Capaian
         if (currentChartType === 'table') {
             if (!currentTableExportPayload || !currentTableExportPayload.rows?.length) {
-                return alert('Data tabel kosong');
+                notifyChart('warning', 'Data tabel masih kosong untuk diekspor.', 'Data Kosong');
+                return;
             }
             const tableForm = document.getElementById('exportTablePdfForm');
             if (!tableForm) return;
@@ -1159,7 +1249,10 @@
 
         const cacheKey = getCacheKey();
         const json = dataCache[cacheKey];
-        if (!json || !json.indikators?.length) return alert('Data kosong');
+        if (!json || !json.indikators?.length) {
+            notifyChart('warning', 'Tidak ada data grafik indikator untuk diekspor.', 'Data Kosong');
+            return;
+        }
 
         const indicators = json.indikators;
         const total = indicators.length;
@@ -1215,7 +1308,7 @@
             }
         } catch (err) {
             console.error('Batch export error:', err);
-            alert('Gagal menyiapkan laporan batch: ' + err.message);
+            notifyChart('error', 'Gagal menyiapkan laporan batch PDF. Silakan coba lagi.', 'Gagal Ekspor PDF');
         } finally {
             if (overlay) overlay.style.display = 'none';
         }
@@ -1270,36 +1363,16 @@
                 layout: { padding: { bottom: 75, left: 15, right: 15 } },
                 plugins: {
                     legend: { display: false },
-                    pencapaianLabel: { enabled: true, isHighRes: true }
+                    pencapaianLabel: { enabled: true, isHighRes: true, isAbsolut: isAbsolutItem(ind) }
                 },
                 scales: {
-                    y: {
-                        beginAtZero: true,
-                        grid: { color: '#edf2f9', lineWidth: 2 },
-                        ticks: {
-                            font: { size: fontSize, weight: '700' },
-                            color: '#1a2b4b',
-                            stepSize: 20,
-                            padding: isBatch ? 5 : 8,
-                            callback: function (v) {
-                                if (v === parseFloat(ind.target_value)) {
-                                    const formattedTarget = Number.isInteger(v) ? v : v.toFixed(2);
-                                    return (ind.arah_target === 'lebih_kecil' ? '≤' : '≥') + formattedTarget + '%';
-                                }
-                                return v + '%';
-                            }
-                        },
-                        afterBuildTicks: (axis) => {
-                            const targetVal = parseFloat(ind.target_value);
-                            if (!isNaN(targetVal)) {
-                                axis.ticks = axis.ticks.filter(t => Math.abs(t.value - targetVal) > 5);
-                                if (!axis.ticks.some(t => t.value === targetVal)) {
-                                    axis.ticks.push({ value: targetVal });
-                                    axis.ticks.sort((a, b) => a.value - b.value);
-                                }
-                            }
-                        }
-                    },
+                    y: buildYScaleConfig(ind, hasil, {
+                        fontSize,
+                        fontWeight: '700',
+                        color: '#1a2b4b',
+                        padding: isBatch ? 5 : 8,
+                        grid: { color: '#edf2f9', lineWidth: 2 }
+                    }),
                     x: {
                         grid: { display: false },
                         ticks: { font: { size: fontSize, weight: '700' }, color: '#1a2b4b', padding: isBatch ? 5 : 8 }
@@ -1335,7 +1408,8 @@
 
         if (!ind) {
             document.body.removeChild(tempCanvas);
-            return alert('Data tidak ditemukan');
+            notifyChart('warning', 'Data indikator tidak ditemukan untuk diekspor.', 'Data Tidak Ditemukan');
+            return;
         }
 
         const activeIndices = getActiveMonthIndices();
@@ -1384,36 +1458,16 @@
                 layout: { padding: { bottom: 75, left: 15, right: 15 } },
                 plugins: {
                     legend: { display: false },
-                    pencapaianLabel: { enabled: true } // Ensure plugin runs
+                    pencapaianLabel: { enabled: true, isAbsolut: isAbsolutItem(ind) } // Ensure plugin runs
                 },
                 scales: {
-                    y: {
-                        beginAtZero: true,
-                        grid: { color: '#edf2f9', lineWidth: 2 },
-                        ticks: {
-                            font: { size: 22, weight: '700' }, // Much larger for PDF
-                            color: '#1a2b4b',
-                            stepSize: 20,
-                            padding: 15,
-                            callback: function (v) {
-                                if (v === parseFloat(ind.target_value)) {
-                                    const formattedTarget = Number.isInteger(v) ? v : v.toFixed(2);
-                                    return (ind.arah_target === 'lebih_kecil' ? '≤' : '≥') + formattedTarget + '%';
-                                }
-                                return v + '%';
-                            }
-                        },
-                        afterBuildTicks: (axis) => {
-                            const targetVal = parseFloat(ind.target_value);
-                            if (!isNaN(targetVal)) {
-                                axis.ticks = axis.ticks.filter(t => Math.abs(t.value - targetVal) > 5);
-                                if (!axis.ticks.some(t => t.value === targetVal)) {
-                                    axis.ticks.push({ value: targetVal });
-                                    axis.ticks.sort((a, b) => a.value - b.value);
-                                }
-                            }
-                        }
-                    },
+                    y: buildYScaleConfig(ind, hasil, {
+                        fontSize: 22,
+                        fontWeight: '700',
+                        color: '#1a2b4b',
+                        padding: 15,
+                        grid: { color: '#edf2f9', lineWidth: 2 }
+                    }),
                     x: {
                         grid: { display: false },
                         ticks: { font: { size: 22, weight: '700' }, color: '#1a2b4b', padding: 10 }
@@ -1512,11 +1566,13 @@
         const data = cachedModalData;
         if (!data) return;
 
+            const isAbsolut = isAbsolutItem(data.meta);
+
             // Populate Meta
             document.getElementById('mdIndikatorTitle').textContent = data.meta.nama_indikator;
             document.getElementById('mdIndikatorUnit').innerHTML = `<i class="bi bi-hospital me-1"></i> ${data.meta.nama_unit ?? 'Seluruh Rumah Sakit'}`;
             document.getElementById('mdIndikatorKategori').innerHTML = `<i class="bi bi-tags me-1"></i> ${data.meta.kategori_indikator}`;
-            document.getElementById('mdIndikatorStandar').innerHTML = `<i class="bi bi-bullseye me-1"></i> Standar: ${data.meta.arah_target === 'lebih_kecil' ? '≤' : '≥'}${parseFloat(data.meta.target_indikator)}%`;
+            document.getElementById('mdIndikatorStandar').innerHTML = `<i class="bi bi-bullseye me-1"></i> Standar: ${escHtml(formatTargetDisplay(data.meta))}`;
             
             // Slice Monthly Table and Chart Data based on currentModalQuarter
             let activeIndices = [];
@@ -1546,27 +1602,32 @@
 
             activeMonthlyData.forEach((m, idx) => {
                 const target = parseFloat(data.meta.target_indikator);
+                const hasPencapaian = (m.pencapaian !== null && m.pencapaian !== undefined);
                 let achieved = false;
-                if (data.meta.arah_target === 'lebih_kecil') {
-                    achieved = m.pencapaian <= target && m.pencapaian !== null;
-                } else {
-                    achieved = m.pencapaian >= target && m.pencapaian !== null;
+                if (hasPencapaian) {
+                    if (data.meta.arah_target === 'lebih_kecil') {
+                        achieved = parseFloat(m.pencapaian) <= target;
+                    } else {
+                        achieved = parseFloat(m.pencapaian) >= target;
+                    }
                 }
-                const colorClass = achieved ? 'text-success' : 'text-danger';
+                const colorClass = !hasPencapaian ? 'text-muted' : (achieved ? 'text-success' : 'text-danger');
 
-                // Format pencapaian to remove trailing .00
-                const pencapaianVal = m.pencapaian !== null ? Number(m.pencapaian).toLocaleString('id-ID', { maximumFractionDigits: 2 }) + '%' : '-';
+                const pencapaianVal = hasPencapaian
+                    ? (Number(m.pencapaian).toLocaleString('id-ID', { maximumFractionDigits: 2 }) + (isAbsolut ? '' : '%'))
+                    : '-';
+                const denCellText = isAbsolut ? '-' : m.denominator.toLocaleString('id-ID');
 
                 tbodyBulanan.innerHTML += `
                     <tr>
                         <td class="fw-bold bg-light py-1">${activeMonths[idx]}</td>
-                        <td class="py-1">${m.numerator.toLocaleString('id-ID')}</td>
-                        <td class="py-1">${m.denominator.toLocaleString('id-ID')}</td>
+                        <td class="py-1">${hasPencapaian ? m.numerator.toLocaleString('id-ID') : '-'}</td>
+                        <td class="py-1">${hasPencapaian ? denCellText : '-'}</td>
                         <td class="fw-bold ${colorClass} py-1">${pencapaianVal}</td>
                     </tr>
                 `;
 
-                if (m.pencapaian !== null) {
+                if (hasPencapaian) {
                     totalPencapaian += parseFloat(m.pencapaian);
                     totalNum += parseFloat(m.numerator);
                     totalDen += parseFloat(m.denominator);
@@ -1576,18 +1637,29 @@
 
             // Add Summary Row for filter (Quarter/Semester/Custom)
             if (currentModalQuarter !== 'Tahun') {
-                const avgPencapaian = totalDen > 0 ? (totalNum / totalDen * 100) : 0;
                 const target = parseFloat(data.meta.target_indikator);
+                let avgPencapaian = null;
+                if (validMonths > 0) {
+                    if (isAbsolut) {
+                        avgPencapaian = (Math.abs(target) < 0.00001) ? totalNum : (totalPencapaian / validMonths);
+                    } else {
+                        avgPencapaian = totalDen > 0 ? (totalNum / totalDen * 100) : 0;
+                    }
+                }
                 let avgAchieved = false;
-                if (data.meta.arah_target === 'lebih_kecil') {
-                    avgAchieved = avgPencapaian <= target;
-                } else {
-                    avgAchieved = avgPencapaian >= target;
+                if (avgPencapaian !== null) {
+                    if (data.meta.arah_target === 'lebih_kecil') {
+                        avgAchieved = avgPencapaian <= target;
+                    } else {
+                        avgAchieved = avgPencapaian >= target;
+                    }
                 }
                 
-                const avgColorClass = avgAchieved ? 'text-success' : 'text-danger';
-                const avgLabel = avgAchieved ? 'Tercapai' : 'Tidak Tercapai';
-                const avgPencapaianVal = Number(avgPencapaian).toLocaleString('id-ID', { maximumFractionDigits: 2 }) + '%';
+                const avgColorClass = avgPencapaian === null ? 'text-muted' : (avgAchieved ? 'text-success' : 'text-danger');
+                const avgLabel = avgPencapaian === null ? 'Belum Ada Data' : (avgAchieved ? 'Tercapai' : 'Tidak Tercapai');
+                const avgPencapaianVal = avgPencapaian !== null
+                    ? (Number(avgPencapaian).toLocaleString('id-ID', { maximumFractionDigits: 2 }) + (isAbsolut ? '' : '%'))
+                    : '-';
                 
                 let periodLabel = 'Kuartal';
                 if (currentModalQuarter.startsWith('S')) periodLabel = 'Semester';
@@ -1696,14 +1768,29 @@
                 maintainAspectRatio: false,
                 plugins: {
                     legend: { display: false },
-                    pencapaianLabel: { enabled: true, isHighRes: false }
+                    pencapaianLabel: { enabled: true, isHighRes: false, isAbsolut },
+                    tooltip: {
+                        mode: 'index',
+                        intersect: false,
+                        callbacks: {
+                            label: (ctx) => {
+                                const val = ctx.parsed.y;
+                                if (val === null || val === undefined) return ` ${ctx.dataset.label}: -`;
+                                const formatted = (Number.isInteger(val) ? val : val.toFixed(2));
+                                return ` ${ctx.dataset.label}: ${formatted}${isAbsolut ? '' : '%'}`;
+                            }
+                        }
+                    }
                 },
                 layout: { padding: { bottom: 45 } },
                 scales: {
-                    y: {
-                        beginAtZero: true,
+                    y: buildYScaleConfig(data.meta, activeHasilData, {
+                        fontSize: 10,
+                        fontWeight: '500',
+                        color: '#748194',
+                        padding: 6,
                         grid: { borderDash: [4, 4] }
-                    },
+                    }),
                     x: {
                         grid: { display: false },
                         ticks: {

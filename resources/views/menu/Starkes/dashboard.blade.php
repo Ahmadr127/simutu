@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'Dashboard STARKES')
-@section('subtitle', 'Ringkasan capaian audit akreditasi 16 Bab Kemenkes, grafik progres per Bab, dan daftar temuan tindak lanjut')
+@section('subtitle', 'Ringkasan capaian Standar Akreditasi 16 Bab Kemenkes, grafik progres per Bab, dan daftar temuan tindak lanjut')
 
 @push('css')
     @include('menu.Starkes.partials._styles')
@@ -129,7 +129,7 @@
 <div class="st-panel p-3 p-md-4 mb-3">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div>
-            <h6 class="fw-bold mb-0 text-dark">Grafik Capaian Audit Akreditasi per 16 Bab</h6>
+            <h6 class="fw-bold mb-0 text-dark">Grafik Capaian Standar Akreditasi per 16 Bab</h6>
             <div class="small text-muted">
                 Periode {{ $selectedPeriode?->nama_periode ?? '-' }} &middot; Ambang Rapor:
                 <span class="fw-semibold" style="color: {{ $aturan['warna_hijau'] ?? '#059669' }};">&ge; {{ number_format($aturan['batas_hijau'], 0) }}% ({{ $aturan['label_hijau'] }})</span>,
@@ -148,7 +148,7 @@
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div>
             <h6 class="fw-bold mb-0 text-dark">Rekapitulasi Capaian 16 Bab STARKES</h6>
-            <div class="small text-muted">Klik "Nilai Bab Ini" untuk langsung membuka checklist Capaian Standar pada Bab terkait.</div>
+            <div class="small text-muted">Klik baris Bab atau batang grafik untuk langsung membuka checklist Capaian Standar pada Bab terkait.</div>
         </div>
     </div>
 
@@ -170,7 +170,10 @@
             </thead>
             <tbody>
                 @forelse ($babRecap as $b)
-                    <tr>
+                    @php
+                        $babCapaianUrl = route('starkes.capaian', array_filter(['periode_id' => $periodeId, 'bab_id' => $b['id']]));
+                    @endphp
+                    <tr class="js-starkes-bab-row" data-href="{{ $babCapaianUrl }}" style="cursor: pointer;" title="Buka Capaian Standar {{ $b['kode'] }}">
                         <td>
                             <span class="px-2 py-1 rounded fw-bold"
                                   style="font-size: 0.7rem; background: {{ $b['kelompok_style']['bg'] }}; color: {{ $b['kelompok_style']['text'] }}; border: 1px solid {{ $b['kelompok_style']['border'] }};">
@@ -178,8 +181,10 @@
                             </span>
                         </td>
                         <td>
-                            <div class="fw-bold text-dark">{{ $b['kode'] }}</div>
-                            <div class="small text-muted" style="font-size: 0.78rem;">{{ $b['nama'] }}</div>
+                            <a href="{{ $babCapaianUrl }}" class="text-decoration-none d-block">
+                                <div class="fw-bold text-dark">{{ $b['kode'] }}</div>
+                                <div class="small text-muted" style="font-size: 0.78rem;">{{ $b['nama'] }}</div>
+                            </a>
                         </td>
                         <td class="text-center fw-semibold">{{ $b['ep_aktif'] }}</td>
                         <td class="text-center">{{ $b['ep_terisi'] }}</td>
@@ -275,7 +280,7 @@
             </select>
             @if ($filterBabId || $filterStatusTl)
                 <a href="{{ route('starkes.dashboard', array_filter(['periode_id' => $periodeId])) }}"
-                   class="btn btn-sm btn-outline-secondary">Reset</a>
+                   class="btn btn-sm btn-reset-soft">Reset</a>
             @endif
         </form>
     </div>
@@ -362,13 +367,30 @@
 document.addEventListener('DOMContentLoaded', function () {
     const canvas = document.getElementById('starkesBabChart');
     const babData = @json($babRecap);
+    const capaianBaseUrl = @json(route('starkes.capaian'));
+    const activePeriodeId = @json($periodeId);
+
+    function buildBabCapaianUrl(babId) {
+        const params = new URLSearchParams();
+        if (activePeriodeId) params.set('periode_id', String(activePeriodeId));
+        params.set('bab_id', String(babId));
+        return `${capaianBaseUrl}?${params.toString()}`;
+    }
+
+    document.querySelectorAll('.js-starkes-bab-row').forEach(function (row) {
+        row.addEventListener('click', function (e) {
+            if (e.target.closest('a, button, select, input')) return;
+            const href = this.dataset.href;
+            if (href) window.location.href = href;
+        });
+    });
 
     if (canvas && window.Chart && Array.isArray(babData) && babData.length > 0) {
         const labels = babData.map(b => `${b.kode} — ${b.nama}`);
         const values = babData.map(b => b.capaian_persen !== null ? Number(b.capaian_persen) : 0);
         const colors = babData.map(b => b.capaian_persen !== null ? (b.status?.color || '#007774') : '#cbd5e1');
 
-        new Chart(canvas.getContext('2d'), {
+        const chartInstance = new Chart(canvas.getContext('2d'), {
             type: 'bar',
             data: {
                 labels: labels,
@@ -384,6 +406,28 @@ document.addEventListener('DOMContentLoaded', function () {
                 indexAxis: 'y',
                 responsive: true,
                 maintainAspectRatio: false,
+                onHover: function (event, elements) {
+                    const target = event?.native?.target;
+                    if (!target) return;
+                    const yScale = chartInstance.scales?.y;
+                    const overRow = elements.length > 0 || (yScale && event.y >= yScale.top && event.y <= yScale.bottom);
+                    target.style.cursor = overRow ? 'pointer' : 'default';
+                },
+                onClick: function (event, elements) {
+                    let idx = elements.length > 0 ? elements[0].index : null;
+                    if (idx === null && chartInstance.scales?.y) {
+                        const yScale = chartInstance.scales.y;
+                        if (event.y >= yScale.top && event.y <= yScale.bottom) {
+                            const valIdx = yScale.getValueForPixel(event.y);
+                            if (Number.isInteger(valIdx) && valIdx >= 0 && valIdx < babData.length) {
+                                idx = valIdx;
+                            }
+                        }
+                    }
+                    if (idx !== null && babData[idx]) {
+                        window.location.href = buildBabCapaianUrl(babData[idx].id);
+                    }
+                },
                 scales: {
                     x: {
                         min: 0,

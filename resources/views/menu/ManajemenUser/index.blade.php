@@ -6,6 +6,62 @@
 {{-- Bagian Breadcrumb dan Halaman Title --}}
 @section('subtitle', 'Halaman untuk mengelola user dalam sistem.')
 
+@push('css')
+    <style>
+        #userFilterToolbar,
+        #userFilterToolbar form,
+        #table-search-header,
+        #table-search-header .dt-search-container,
+        #table-search-header .dt-search,
+        #table-search-header .dataTables_filter,
+        #table-search-header label {
+            display: inline-flex !important;
+            align-items: center !important;
+            margin: 0 !important;
+            padding: 0 !important;
+        }
+        #table-search-header label:empty {
+            display: none !important;
+        }
+        #userFilterToolbar .form-select-sm,
+        #table-search-header input[type="search"],
+        #table-search-header input.dt-input,
+        #table-search-header .form-control,
+        #btnResetUserFilter {
+            height: 34px !important;
+            min-height: 34px !important;
+            margin: 0 !important;
+            padding-top: 0 !important;
+            padding-bottom: 0 !important;
+            font-size: 0.875rem !important;
+            line-height: 32px !important;
+            box-sizing: border-box !important;
+        }
+        #btnResetUserFilter:not(.d-none) {
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            padding-left: 0.75rem !important;
+            padding-right: 0.75rem !important;
+            line-height: 1 !important;
+        }
+        #table-search-header input[type="search"],
+        #table-search-header input.dt-input,
+        #table-search-header .form-control {
+            padding-left: 0.65rem !important;
+            padding-right: 0.65rem !important;
+            width: 200px !important;
+            border-radius: 0.25rem !important;
+        }
+        #table-search-header input[type="search"]::-webkit-search-cancel-button,
+        #table-search-header input[type="search"]::-webkit-search-decoration {
+            -webkit-appearance: none;
+            appearance: none;
+            display: none;
+        }
+    </style>
+@endpush
+
 {{-- Bagian Konten Utama --}}
 @section('content')
     <section class="section">
@@ -83,10 +139,10 @@
                                         </div>
                                         <div class="col-12">
                                             <div class="form-group has-icon-left">
-                                                <label for="nip" class="small fw-bold">NIP <span class="text-danger">*</span></label>
+                                                <label for="nip" class="small fw-bold">NIP (Opsional)</label>
                                                 <div class="position-relative">
                                                     <input type="text" class="form-control" name="nip"
-                                                        placeholder="Masukkan NIP" id="nip" required />
+                                                        placeholder="Masukkan NIP (opsional)" id="nip" />
                                                     <div class="form-control-icon">
                                                         <i class="bi bi-card-heading"></i>
                                                     </div>
@@ -109,7 +165,7 @@
                                             <div class="form-group has-icon-left">
                                                 <label for="email" class="small fw-bold">Email <span class="text-danger">*</span></label>
                                                 <div class="position-relative">
-                                                    <input type="text" class="form-control" name="email"
+                                                    <input type="email" class="form-control" name="email"
                                                         placeholder="Masukkan alamat email" id="email" required />
                                                     <div class="form-control-icon">
                                                         <i class="bi bi-envelope"></i>
@@ -122,7 +178,7 @@
                                                 <label for="password" class="small fw-bold">Password <span class="text-danger">*</span></label>
                                                 <div class="position-relative">
                                                     <input type="password" class="form-control" name="password"
-                                                        placeholder="Masukkan password" id="password" required />
+                                                        placeholder="Masukkan password" id="password" autocomplete="new-password" required />
                                                     <div class="form-control-icon">
                                                         <i class="bi bi-lock"></i>
                                                     </div>
@@ -135,7 +191,7 @@
                                                         class="text-danger">*</span></label>
                                                 <div class="position-relative">
                                                     <input type="password" class="form-control" name="password_confirmation"
-                                                        placeholder="Ulangi password" id="password_confirmation" required />
+                                                        placeholder="Ulangi password" id="password_confirmation" autocomplete="new-password" required />
                                                     <div class="form-control-icon">
                                                         <i class="bi bi-lock-fill"></i>
                                                     </div>
@@ -239,22 +295,42 @@
             </div>
             <div class="col-md-8 col-12">
                 <div class="card">
-                    <div class="card-header d-flex justify-content-between align-items-center">
-                        <div>
-                            <form action="" method="GET" class="d-flex align-items-center">
-                                <select name="unit_id" class="form-select" onchange="this.form.submit()"
-                                    style="min-width: 200px;">
-                                    <option value="">Semua Unit</option>
+                    @php $hasServerFilter = !empty($selectedRoleId) || !empty($selectedUnit); @endphp
+                    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div id="userFilterToolbar" class="d-flex align-items-center flex-wrap gap-2">
+                            <form action="{{ route('manajemen-user.index') }}" method="GET" class="d-flex align-items-center flex-wrap gap-2 mb-0">
+                                <select name="role_id" class="form-select form-select-sm w-auto" onchange="this.form.submit()"
+                                    style="min-width: 150px;" aria-label="Filter Role">
+                                    <option value="">-- Semua Role --</option>
+                                    @foreach ($roles as $r)
+                                        <option value="{{ $r->id }}"
+                                            {{ (string) ($selectedRoleId ?? '') === (string) $r->id ? 'selected' : '' }}>
+                                            {{ $r->nama_role }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                                <select name="unit_id" class="form-select form-select-sm w-auto" onchange="this.form.submit()"
+                                    style="min-width: 165px;" aria-label="Filter Unit">
+                                    <option value="">-- Semua Unit --</option>
                                     @foreach ($units as $u)
                                         <option value="{{ $u->id }}"
-                                            {{ ($selectedUnit ?? '') == $u->id ? 'selected' : '' }}>
+                                            {{ (string) ($selectedUnit ?? '') === (string) $u->id ? 'selected' : '' }}>
                                             {{ $u->nama_unit }}
                                         </option>
                                     @endforeach
                                 </select>
                             </form>
+                            <div id="table-search-header" class="d-flex align-items-center"></div>
+                            <a href="{{ route('manajemen-user.index') }}"
+                                id="btnResetUserFilter"
+                                data-has-server-filter="{{ $hasServerFilter ? '1' : '0' }}"
+                                class="btn btn-sm btn-reset-soft {{ $hasServerFilter ? '' : 'd-none' }}">
+                                Reset
+                            </a>
                         </div>
-                        <div id="table-search-header"></div>
+                        <span id="userCountBadge" class="badge bg-light text-dark border fw-normal">
+                            Menampilkan {{ $users->count() }} user
+                        </span>
                     </div>
                     <div class="card-body">
 
@@ -316,7 +392,7 @@
                                                     <button class="btn btn-warning btn-sm" onclick='openEditModal(@json($u))'>
                                                         <i class="bi bi-pencil"></i>
                                                     </button>
-                                                    <form action="{{ route('manajemen-user.destroy', $u->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Hapus user ini?')">
+                                                    <form action="{{ route('manajemen-user.destroy', $u->id) }}" method="POST" class="d-inline" data-confirm="Hapus user ini?">
                                                         @csrf
                                                         @method('DELETE')
                                                         <button class="btn btn-danger btn-sm">
@@ -344,7 +420,7 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
 
-                <form id="formEditUser" method="POST">
+                <form id="formEditUser" method="POST" autocomplete="off">
                     @csrf
                     @method('PUT')
 
@@ -388,13 +464,15 @@
                             <div class="col-md-6">
 
                                 <div class="mb-3">
-                                    <label class="form-label">Password (Opsional)</label>
-                                    <input type="password" name="password" class="form-control">
+                                    <label class="form-label">Password Baru <span class="text-muted fw-normal small">(Opsional)</span></label>
+                                    <input type="password" id="ePassword" name="password" class="form-control"
+                                        autocomplete="new-password" placeholder="Kosongkan jika tidak ingin mengubah password">
                                 </div>
 
-                                <div class="mb-3">
-                                    <label class="form-label">Konfirmasi Password</label>
-                                    <input type="password" name="password_confirmation" class="form-control">
+                                <div class="mb-3 d-none" id="ePasswordConfirmWrap">
+                                    <label class="form-label">Konfirmasi Password Baru <span class="text-danger">*</span></label>
+                                    <input type="password" id="ePasswordConfirm" name="password_confirmation" class="form-control"
+                                        autocomplete="new-password" placeholder="Ulangi password baru">
                                 </div>
 
                                 <div class="mb-3">
@@ -441,6 +519,7 @@
                                     <select name="status_user" id="eStatus" class="form-control">
                                         <option value="aktif">Aktif</option>
                                         <option value="non-aktif">Non-Aktif</option>
+                                        <option value="pending">Pending</option>
                                     </select>
                                 </div>
 
@@ -482,6 +561,13 @@
             document.getElementById('eProfesi').value = user.profesi ?? "";
             document.getElementById('eAtasan').value = user.atasan_langsung ?? "";
             document.getElementById('eStatus').value = user.status_user;
+
+            const ePass = document.getElementById('ePassword');
+            const ePassConfirm = document.getElementById('ePasswordConfirm');
+            const ePassConfirmWrap = document.getElementById('ePasswordConfirmWrap');
+            if (ePass) ePass.value = '';
+            if (ePassConfirm) ePassConfirm.value = '';
+            if (ePassConfirmWrap) ePassConfirmWrap.classList.add('d-none');
 
             const assignedIds = Array.isArray(user.unit_ids) && user.unit_ids.length
                 ? user.unit_ids.map(Number)
@@ -527,13 +613,30 @@
             wireUnitPicker('searchCreateUnit', '.create-unit-item', '.create-unit-cb', 'createUnitCount');
             wireUnitPicker('searchEditUnit', '.edit-unit-item', '.edit-unit-cb', 'editUnitCount');
 
+            // Tampilkan Konfirmasi Password di modal Edit hanya jika admin mengisi Password Baru
+            const ePasswordInput = document.getElementById('ePassword');
+            const ePasswordConfirmInput = document.getElementById('ePasswordConfirm');
+            const ePasswordConfirmWrap = document.getElementById('ePasswordConfirmWrap');
+            if (ePasswordInput && ePasswordConfirmWrap) {
+                const syncEditPasswordConfirm = function () {
+                    const hasVal = ePasswordInput.value.length > 0;
+                    ePasswordConfirmWrap.classList.toggle('d-none', !hasVal);
+                    if (!hasVal && ePasswordConfirmInput) {
+                        ePasswordConfirmInput.value = '';
+                    }
+                };
+                ePasswordInput.addEventListener('input', syncEditPasswordConfirm);
+            }
+
             // Validasi minimal 1 unit dipilih pada form tambah & edit
             document.querySelectorAll('form[action="{{ route('manajemen-user.store') }}"], #formEditUser').forEach(function (form) {
                 form.addEventListener('submit', function (e) {
                     const cbClass = form.id === 'formEditUser' ? '.edit-unit-cb' : '.create-unit-cb';
                     if (form.querySelectorAll(cbClass + ':checked').length === 0) {
                         e.preventDefault();
-                        alert('Pilih minimal 1 Unit / Organisasi.');
+                        if (typeof window.simutuNotify === 'function') {
+                            window.simutuNotify('warning', 'Pilih minimal 1 Unit / Organisasi.', 'Periksa Isian');
+                        }
                     }
                 });
             });
@@ -543,11 +646,66 @@
                 const headerPlaceholder = document.getElementById('table-search-header');
                 if (searchContainer && headerPlaceholder) {
                     headerPlaceholder.appendChild(searchContainer);
+                    const searchInput = searchContainer.querySelector('input');
+                    if (searchInput) {
+                        searchInput.classList.add('form-control-sm');
+                        searchInput.style.marginBottom = '0';
+                    }
+                    const searchLabel = searchContainer.querySelector('label');
+                    if (searchLabel) {
+                        searchLabel.style.marginBottom = '0';
+                    }
                 }
                 // Hide the empty control bar if it remains
                 const emptyControl = document.querySelector('.table-custom-controls');
                 if (emptyControl && !emptyControl.innerText.trim()) {
                     emptyControl.style.display = 'none';
+                }
+
+                // Sinkronkan badge jumlah user & tombol Reset secara real-time dengan DataTables
+                if (window.jQuery && window.jQuery.fn && window.jQuery.fn.DataTable && window.jQuery.fn.DataTable.isDataTable('#table1')) {
+                    const dt = window.jQuery('#table1').DataTable();
+                    const resetBtn = document.getElementById('btnResetUserFilter');
+                    const hasServerFilter = resetBtn && resetBtn.dataset.hasServerFilter === '1';
+
+                    const syncUserToolbar = () => {
+                        const badge = document.getElementById('userCountBadge');
+                        if (badge) {
+                            const count = dt.rows({ search: 'applied' }).count();
+                            badge.textContent = 'Menampilkan ' + count + ' user';
+                        }
+                        if (resetBtn) {
+                            const hasSearch = (dt.search() || '').trim().length > 0;
+                            resetBtn.classList.toggle('d-none', !(hasServerFilter || hasSearch));
+                        }
+                    };
+
+                    dt.on('draw.dt search.dt', syncUserToolbar);
+                    syncUserToolbar();
+
+                    if (resetBtn) {
+                        resetBtn.addEventListener('click', (e) => {
+                            dt.search('').draw();
+                            dt.state.clear();
+                            try {
+                                Object.keys(localStorage).forEach((k) => {
+                                    if (k.startsWith('DataTables_table1_')) {
+                                        localStorage.removeItem(k);
+                                    }
+                                });
+                            } catch (_) {}
+
+                            const searchInput = document.querySelector('#table-search-header input');
+                            if (searchInput) {
+                                searchInput.value = '';
+                            }
+
+                            if (!hasServerFilter) {
+                                e.preventDefault();
+                                syncUserToolbar();
+                            }
+                        });
+                    }
                 }
             }, 300);
         });

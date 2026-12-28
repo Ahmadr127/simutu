@@ -78,7 +78,7 @@
                                         <select name="unit_id" class="form-control" required>
                                             <option value="">-- Pilih Unit --</option>
                                             @foreach ($units as $unit)
-                                                <option value="{{ $unit->id }}">
+                                                <option value="{{ $unit->id }}" {{ old('unit_id') == $unit->id ? 'selected' : '' }}>
                                                     {{ $unit->nama_unit }}
                                                 </option>
                                             @endforeach
@@ -87,6 +87,23 @@
                                         <input type="text" class="form-control" value="{{ $unitUser->nama_unit }}" readonly>
                                         <input type="hidden" name="unit_id" value="{{ $unitUser->id }}">
                                     @endif
+                                </div>
+                            </div>
+
+                            {{-- ================= SUB UNIT (OPSIONAL / FREE TEXT) ================= --}}
+                            <div class="row mb-3 align-items-start">
+                                <div class="col-md-4 pt-md-2">
+                                    <label>Sub Unit</label>
+                                </div>
+                                <div class="col-md-8">
+                                    <input type="text" name="sub_unit" maxlength="150"
+                                        class="form-control @error('sub_unit') is-invalid @enderror"
+                                        value="{{ old('sub_unit') }}"
+                                        placeholder="Contoh: Kesehatan Lingkungan, CSSD, Laundry (opsional)">
+                                    <small class="text-muted">Opsional — hanya sebagai keterangan tambahan, tidak memengaruhi hak akses unit.</small>
+                                    @error('sub_unit')
+                                        <small class="text-danger d-block mt-1">{{ $message }}</small>
+                                    @enderror
                                 </div>
                             </div>
 

@@ -57,7 +57,7 @@ class AnalisaController extends Controller
         $isPeriodeLocked = PeriodeLockService::isMonthClosed($tahun, $bulan, $user);
         $lockBanner = PeriodeLockService::lockBannerMessage($tahun, $bulan);
 
-        $isAdminMutu = $user->isKomiteMutu() || $user->isTimMutuOrAdmin();
+        $isAdminMutu = $user->hasPermission('cap_indikator_semua_unit');
         $unitIdFilter = $request->unit_id ?? ($filters['unit_id'] ?? null);
         if ($isAdminMutu) {
             if ($request->has('unit_id')) {
@@ -156,7 +156,7 @@ class AnalisaController extends Controller
         $tanggalAnalisa = Carbon::createFromDate($tahun, $bulan, 1);
 
         $indikatorOwnerUnitId = DB::table('tbl_indikator')->where('id', $request->indikator_id)->value('unit_id');
-        if ($user->isKomiteMutu()) {
+        if ($user->hasPermission('cap_indikator_semua_unit')) {
             $unitId = $request->unit_id ?? $indikatorOwnerUnitId ?? $user->unit_id;
         } else {
             $candidateUnitId = (int) ($request->unit_id ?: ($indikatorOwnerUnitId ?: $user->unit_id));
@@ -195,33 +195,49 @@ class AnalisaController extends Controller
             return response()->json([
                 'target' => array_fill(0, 12, null),
                 'realisasi' => array_fill(0, 12, null),
+                'tipe_pengukuran' => 'persentase',
+                'is_absolut' => false,
+                'target_label' => '-',
             ]);
         }
+
+        $user = Auth::user();
+        if (!$user || (!$user->hasPermission('cap_indikator_semua_unit') && !$user->hasUnit((int) $indikator->unit_id))) {
+            return response()->json([
+                'message' => 'Anda tidak memiliki akses ke grafik analisa indikator unit lain.',
+                'error_code' => 'ERR-ACC-403',
+            ], 403);
+        }
+
+        $isAbsolut = \App\Models\tbl_indikator::isAbsolutRow($indikator);
 
         $rows = DB::table('tbl_laporan_dan_analis')
             ->where('indikator_id', $indikatorId)
             ->whereBetween('tanggal_laporan', ["$tahun-01-01", "$tahun-12-31"])
-            ->selectRaw('
-                EXTRACT(MONTH FROM tanggal_laporan) as bulan,
-                CASE 
-                    WHEN SUM(denominator) > 0 THEN ROUND(SUM(numerator) * 100.0 / SUM(denominator), 2)
-                    ELSE NULL
-                END as nilai
-            ')
+            ->selectRaw(
+                $isAbsolut
+                    ? 'EXTRACT(MONTH FROM tanggal_laporan) as bulan, CASE WHEN COUNT(id) > 0 THEN SUM(numerator) ELSE NULL END as nilai'
+                    : 'EXTRACT(MONTH FROM tanggal_laporan) as bulan, CASE WHEN SUM(denominator) > 0 THEN ROUND(SUM(numerator) * 100.0 / SUM(denominator), 2) ELSE NULL END as nilai'
+            )
             ->groupByRaw('EXTRACT(MONTH FROM tanggal_laporan)')
             ->orderBy('bulan')
             ->get();
 
-        $target = array_fill(0, 12, $indikator->target_indikator);
+        $target = array_fill(0, 12, (float) $indikator->target_indikator);
         $realisasi = array_fill(0, 12, null);
 
         foreach ($rows as $row) {
-            $realisasi[$row->bulan - 1] = $row->nilai;
+            $realisasi[(int) $row->bulan - 1] = $row->nilai !== null ? (float) $row->nilai : null;
         }
 
         return response()->json([
             'target' => $target,
-            'realisasi' => $realisasi
+            'realisasi' => $realisasi,
+            'tipe_pengukuran' => $indikator->tipe_pengukuran ?? 'persentase',
+            'is_absolut' => $isAbsolut,
+            'target_label' => \App\Models\tbl_indikator::formatTargetRow($indikator),
+            'arah_target' => $indikator->arah_target ?? 'lebih_besar',
+            'target_value' => (float) $indikator->target_indikator,
         ]);
     }
 }

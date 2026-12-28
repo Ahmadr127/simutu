@@ -49,7 +49,7 @@
                 <div class="card mb-4 shadow-sm">
                     <div class="card-header border-bottom py-3 d-flex justify-content-between align-items-center">
                         <h4 class="card-title mb-0">Informasi Penugasan</h4>
-                        @if (in_array(Auth::user()->unit_id, [1, 2]))
+                        @if (!empty($isKomiteMutu) || Auth::user()->isKomiteMutu())
                             <button type="button" class="btn btn-outline-primary btn-sm"
                                 data-bs-toggle="modal" data-bs-target="#modalEditCatatanMutu"
                                 title="Ubah Penugasan & Catatan">
@@ -392,7 +392,7 @@
                     @endif
 
                     {{-- Modal Ubah Catatan & Batas Waktu PDSA (Tim Mutu) --}}
-                    @if (in_array(Auth::user()->unit_id, [1, 2]))
+                    @if (!empty($isKomiteMutu) || Auth::user()->isKomiteMutu())
                         <div class="modal fade" id="modalEditCatatanMutu" tabindex="-1" aria-labelledby="modalEditCatatanMutuLabel" aria-hidden="true">
                             <div class="modal-dialog modal-dialog-centered">
                                 <div class="modal-content border-0 shadow">

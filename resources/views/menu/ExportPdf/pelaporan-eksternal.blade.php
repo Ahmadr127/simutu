@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <title>Laporan Matriks Pelaporan Eksternal Tahun {{ $tahun }}</title>
     <style>
-        @page { margin: 12mm 9mm 14mm 9mm; }
+        @page { margin: 17mm 9mm 15mm 9mm; }
         * { box-sizing: border-box; }
         body {
             font-family: 'DejaVu Sans', Arial, sans-serif;
@@ -90,6 +90,16 @@
         : 0;
 @endphp
 
+@include('menu.ExportPdf.partials._running_chrome', [
+    'logoBase64' => $logoBase64 ?? null,
+    'chromeLogoTop' => '-12mm',
+    'chromeCoverPull' => '-14mm',
+    'chromeFooterBottom' => '-10mm',
+    'footerLeft' => 'SIMUTU RS Azra Bogor &middot; Matriks Riwayat Pelaporan Eksternal Tahun ' . e($tahun),
+    'footerRight' => 'Dicetak ' . e($printedAt) . ' WIB',
+])
+
+<div class="pdf-first-header-cover">
 <table class="kop-table">
     <tr>
         <td class="kop-logo">
@@ -107,6 +117,7 @@
         </td>
     </tr>
 </table>
+</div>
 
 <table class="meta-table">
     <tr>
@@ -207,8 +218,5 @@
     <span class="b-na">&mdash;</span> Non-jadwal{{ !empty($summary['triwulan_summary']) ? ' (' . $summary['triwulan_summary'] . ')' : '' }}
 </div>
 
-<div class="footer">
-    SIMUTU RS Azra Bogor &middot; Matriks Riwayat Pelaporan Eksternal Tahun {{ $tahun }} &middot; Dicetak {{ $printedAt }} WIB
-</div>
 </body>
 </html>

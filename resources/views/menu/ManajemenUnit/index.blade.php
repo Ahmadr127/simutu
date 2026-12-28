@@ -136,8 +136,8 @@
                         <h5 class="card-title">Daftar Unit</h5>
                     </div>
                     <div class="card-body">
-
-                        <table class="table table-striped table-sm" id="table1">
+                        <div class="table-responsive">
+                            <table class="table table-striped table-sm align-middle" id="table1">
                                 <thead>
                                     <tr>
                                         <th>No</th>
@@ -162,7 +162,7 @@
                                                     <span class="badge bg-secondary">Non-Aktif</span>
                                                 @endif
                                             </td>
-                                            <td>
+                                            <td class="text-nowrap">
                                                 <a href="{{ route('manajemen-unit.edit', $item->id) }}"
                                                     class="btn btn-warning btn-sm">
                                                     <i class="bi bi-pencil"></i>
@@ -170,7 +170,7 @@
 
                                                 <form action="{{ route('manajemen-unit.destroy', $item->id) }}"
                                                     method="POST" class="d-inline"
-                                                    onsubmit="return confirm('Yakin ingin menghapus unit ini?')">
+                                                    data-confirm="Yakin ingin menghapus unit ini?">
                                                     @csrf
                                                     @method('DELETE')
                                                     <button class="btn btn-danger btn-sm">
@@ -182,6 +182,7 @@
                                     @endforeach
                                 </tbody>
                             </table>
+                        </div>
                     </div>
                 </div>
             </div>

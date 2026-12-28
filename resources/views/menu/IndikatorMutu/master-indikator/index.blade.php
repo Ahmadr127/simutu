@@ -1,8 +1,6 @@
 @extends('layouts.app')
 
 @section('title', 'Master Indikator')
-
-@section('title', 'Master Indikator')
 @section('subtitle', 'Halaman pengelolaan data target dan realisasi indikator mutu')
 
 @section('content')
@@ -13,11 +11,12 @@
                 <div class="col">
                     <form method="GET" action="{{ route('master-indikator.index') }}" class="row g-3 align-items-end">
                         @php
-                            $isAdminMutu = auth()->user()->isKomiteMutu();
+                            $isAdminMutu = $isAdminMutu ?? auth()->user()->hasPermission('cap_indikator_semua_unit');
+                            $canManageMaster = $canManageMaster ?? auth()->user()->hasPermission('master_indikator');
                             $canSelectUnit = $isAdminMutu || auth()->user()->hasMultipleUnits();
                         @endphp
                         @if ($canSelectUnit)
-                            <div class="col-md-4">
+                            <div class="col-md-3">
                                 <label class="filter-label">Unit / Organisasi</label>
                                 <select name="unit_id" class="form-select" onchange="this.form.submit()">
                                     <option value="">-- {{ $isAdminMutu ? 'Semua Unit' : 'Semua Unit Saya' }} --</option>
@@ -29,6 +28,17 @@
                                 </select>
                             </div>
                         @endif
+                        <div class="col-md-3">
+                            <label class="filter-label">Kategori Indikator</label>
+                            <select name="kategori_indikator" class="form-select" onchange="this.form.submit()">
+                                <option value="">-- Semua Kategori --</option>
+                                @foreach (\App\Models\tbl_kamus_indikator::KATEGORI_FILTER_ORDER as $katOpt)
+                                    <option value="{{ $katOpt }}" {{ request('kategori_indikator') === $katOpt ? 'selected' : '' }}>
+                                        {{ $katOpt }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
                         <div class="col-md-2">
                             <label class="filter-label">Tahun Periode</label>
                             <select name="periode_id" class="form-select" onchange="this.form.submit()">
@@ -41,15 +51,21 @@
                         </div>
                         <div class="col-md-4">
                             <label class="filter-label">Cari Indikator / SPK / Mitra</label>
-                            <div class="input-group">
-                                <input type="text" name="q" value="{{ request('q') }}" class="form-control"
+                            <div class="d-flex align-items-stretch">
+                                <input type="text" name="q" value="{{ request('q') }}"
+                                    class="form-control"
+                                    style="border-top-right-radius: 0; border-bottom-right-radius: 0;"
                                     placeholder="Nama indikator, SPK/MoU, mitra...">
-                                <button type="submit" class="btn btn-outline-primary" title="Cari">
+                                <button type="submit" class="btn btn-outline-primary d-inline-flex align-items-center justify-content-center px-3"
+                                    style="border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px;{{ request()->filled('q') ? ' border-top-right-radius: 0; border-bottom-right-radius: 0;' : '' }}"
+                                    title="Cari">
                                     <i class="bi bi-search"></i>
                                 </button>
                                 @if (request()->filled('q'))
-                                    <a href="{{ route('master-indikator.index', array_filter(['unit_id' => request('unit_id'), 'periode_id' => $periodeId])) }}"
-                                        class="btn btn-outline-secondary" title="Reset pencarian">
+                                    <a href="{{ route('master-indikator.index', array_filter(['unit_id' => request('unit_id'), 'periode_id' => $periodeId, 'kategori_indikator' => request('kategori_indikator')])) }}"
+                                        class="btn btn-reset-soft d-inline-flex align-items-center justify-content-center px-2"
+                                        style="border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px;"
+                                        title="Reset pencarian">
                                         <i class="bi bi-x-lg"></i>
                                     </a>
                                 @endif
@@ -68,40 +84,46 @@
                 <div class="card shadow-sm border-0">
                     <div class="card-body">
                         {{-- Integrated Actions for DataTable --}}
-                        <div id="table-actions-content" class="d-none">
-                            <a href="{{ route('master-indikator.create') }}" class="btn btn-primary shadow-sm btn-sm">
-                                <i class="bi bi-plus-lg"></i> Tambah Data
-                            </a>
-                        </div>
+                        @if ($canManageMaster)
+                            <div id="table-actions-content" class="d-none">
+                                <a href="{{ route('master-indikator.create') }}" class="btn btn-primary shadow-sm btn-sm">
+                                    <i class="bi bi-plus-lg"></i> Tambah Data
+                                </a>
+                            </div>
+                        @endif
 
-                        {{-- Integrated Legend for DataTable --}}
+                        {{-- Integrated Legend for DataTable (6 Kategori — Grid 3x2 Ringkas) --}}
                         <div id="table-legend-content" class="d-none">
-                            <div class="d-flex flex-wrap gap-3">
-                                <div class="d-flex align-items-center">
+                            <div style="display: grid; grid-template-columns: repeat(3, auto); gap: 6px 14px; align-items: center;">
+                                <div class="d-flex align-items-center text-nowrap">
                                     <span class="badge bg-danger me-2" style="width: 12px; height: 12px; border-radius: 4px;">&nbsp;</span>
                                     <small class="text-muted fw-medium">Nasional</small>
                                 </div>
-                                <div class="d-flex align-items-center">
+                                <div class="d-flex align-items-center text-nowrap">
                                     <span class="badge bg-success me-2" style="width: 12px; height: 12px; border-radius: 4px;">&nbsp;</span>
                                     <small class="text-muted fw-medium">Prioritas RS</small>
                                 </div>
-                                <div class="d-flex align-items-center">
-                                    <span class="badge bg-light border me-2" style="width: 12px; height: 12px; border-radius: 4px;">&nbsp;</span>
+                                <div class="d-flex align-items-center text-nowrap">
+                                    <span class="badge me-2" style="width: 12px; height: 12px; border-radius: 4px; background: #cbd5e1; border: 1px solid #94a3b8;">&nbsp;</span>
                                     <small class="text-muted fw-medium">Prioritas Unit</small>
                                 </div>
-                                <div class="d-flex align-items-center">
+                                <div class="d-flex align-items-center text-nowrap">
                                     <span class="badge me-2" style="width: 12px; height: 12px; border-radius: 4px; background: #2563eb;">&nbsp;</span>
                                     <small class="text-muted fw-medium">Kontrak Klinis</small>
                                 </div>
-                                <div class="d-flex align-items-center">
+                                <div class="d-flex align-items-center text-nowrap">
                                     <span class="badge me-2" style="width: 12px; height: 12px; border-radius: 4px; background: #7c3aed;">&nbsp;</span>
                                     <small class="text-muted fw-medium">Kontrak Manajemen</small>
+                                </div>
+                                <div class="d-flex align-items-center text-nowrap">
+                                    <span class="badge me-2" style="width: 12px; height: 12px; border-radius: 4px; background: #0dcaf0;">&nbsp;</span>
+                                    <small class="text-muted fw-medium">Mutu Unit</small>
                                 </div>
                             </div>
                         </div>
 
 
-                        <table class="table table-striped" id="table1" style="width: 100%; min-width: 1000px;">
+                        <table class="table table-striped" id="table1" data-length-change="true" style="width: 100%; min-width: 1000px;">
                                 <thead>
                                     <tr>
                                         <th class="text-center">NO</th>
@@ -110,7 +132,7 @@
                                             <th class="text-center">UNIT</th>
                                         @endif
                                         <th class="text-center">TARGET</th>
-                                        <th class="text-center">KETERANGAN</th>
+                                        <th class="text-center">KELENGKAPAN PROFIL</th>
                                         <th class="text-center">STATUS</th>
                                         <th class="text-center">AKSI</th>
                                     </tr>
@@ -119,39 +141,32 @@
                                     @foreach ($indikators as $i => $row)
                                         @php
                                             $colColor = '';
+                                            $colStyle = '';
+                                            $filterKat = strtolower((string) request('kategori_indikator', ''));
                                             $kategori = $row->kategori_indikator ?? '';
-                                            if (str_contains($kategori, 'Nasional')) {
+                                            $targetKat = $filterKat !== '' ? $filterKat : strtolower($kategori);
+
+                                            if (str_contains($targetKat, 'nasional')) {
                                                 $colColor = 'table-danger';
-                                            } elseif (str_contains($kategori, 'Prioritas RS')) {
+                                            } elseif (str_contains($targetKat, 'prioritas rs')) {
                                                 $colColor = 'table-success';
-                                            } elseif (str_contains($kategori, 'Prioritas Unit')) {
+                                            } elseif (str_contains($targetKat, 'prioritas unit')) {
                                                 $colColor = 'table-secondary';
-                                            } elseif (str_contains($kategori, 'Mutu Kontrak Klinis')) {
+                                            } elseif (str_contains($targetKat, 'mutu kontrak klinis')) {
+                                                $colStyle = '--bs-table-bg: #dbeafe; --bs-table-accent-bg: #dbeafe; background-color: #dbeafe !important;';
+                                            } elseif (str_contains($targetKat, 'mutu kontrak manajemen')) {
+                                                $colStyle = '--bs-table-bg: #f3e8ff; --bs-table-accent-bg: #f3e8ff; background-color: #f3e8ff !important;';
+                                            } elseif (str_contains($targetKat, 'mutu unit')) {
                                                 $colColor = 'table-info';
-                                            } elseif (str_contains($kategori, 'Mutu Kontrak Manajemen')) {
-                                                $colColor = 'table-warning';
-                                            } elseif (str_contains($kategori, 'Mutu Unit')) {
-                                                $colColor = 'table-primary';
                                             }
                                         @endphp
                                         <tr>
                                             <td class="text-center">{{ $i + 1 }}</td>
-                                            <td class="{{ $colColor }} fw-semibold">
-                                                <div class="d-flex flex-wrap align-items-center gap-1">
-                                                    <span>{{ $row->nama_indikator }}</span>
-                                                    @if (stripos($kategori, 'Mutu Kontrak Klinis') !== false)
-                                                        <span class="badge" style="background: #dbeafe; color: #1d4ed8; border: 1px solid #93c5fd; font-size: 0.68rem;">
-                                                            Kontrak Klinis
-                                                        </span>
-                                                    @elseif (stripos($kategori, 'Mutu Kontrak Manajemen') !== false)
-                                                        <span class="badge" style="background: #f3e8ff; color: #6b21a8; border: 1px solid #d8b4fe; font-size: 0.68rem;">
-                                                            Kontrak Manajemen
-                                                        </span>
-                                                    @endif
-                                                </div>
+                                            <td class="{{ $colColor }} fw-semibold" @if ($colStyle) style="{{ $colStyle }}" @endif>
+                                                <div>{{ $row->nama_indikator }}</div>
                                                 @if (!empty($row->nama_spk_mou))
                                                     <div class="fw-normal mt-1" style="font-size: 0.76rem; color: #334155;">
-                                                        <i class="bi bi-file-earmark-text me-1 text-primary"></i>SPK/MoU: <strong>{{ $row->nama_spk_mou }}</strong>
+                                                        {{ $row->nama_spk_mou }}
                                                     </div>
                                                 @endif
                                                 @if (!empty($row->root_indikator_id))
@@ -167,27 +182,32 @@
                                                 <td class="text-center">{{ $row->nama_unit ?? '-' }}</td>
                                             @endif
 
-                                            <td class="text-center">
+                                            <td class="text-center text-nowrap">
                                                 @php
-                                                    $arah = '';
-                                                    if ($row->arah_target == 'lebih_besar') {
-                                                        $arah = '≥ ';
-                                                    } elseif ($row->arah_target == 'lebih_kecil') {
-                                                        $arah = '≤ ';
-                                                    }
+                                                    $isAbsolutRow = \App\Models\tbl_indikator::isAbsolutRow($row);
                                                 @endphp
-
-                                                @if($row->arah_target == 'range')
-                                                    {{ rtrim(rtrim($row->target_min, '0'), '.') }} -
-                                                    {{ rtrim(rtrim($row->target_max, '0'), '.') }} %
-                                                @else
-                                                    {{ $arah }}{{ rtrim(rtrim($row->target_indikator, '0'), '.') }} %
-                                                @endif
+                                                <div class="fw-semibold">{{ \App\Models\tbl_indikator::formatTargetRow($row) }}</div>
+                                                <div>
+                                                    <span class="badge" style="background: {{ $isAbsolutRow ? '#f1f5f9' : '#f8fafc' }}; color: {{ $isAbsolutRow ? '#334155' : '#64748b' }}; border: 1px solid #cbd5e1; font-weight: 500; font-size: 0.68rem; padding: 0.14rem 0.42rem;">
+                                                        {{ $isAbsolutRow ? 'Absolut' : '%' }}
+                                                    </span>
+                                                </div>
                                             </td>
                                             <td class="text-center">
-                                                {{ !empty($row->keterangan) 
-                                                    ? $row->keterangan 
-                                                    : 'Persentase (Numerator / Denominator)' }}
+                                                @if (!empty($row->profil_lengkap))
+                                                    <span class="badge" style="background: #ffffff; color: #1f2937; border: 1px solid rgba(17, 24, 39, 0.28); font-weight: 500; font-size: 0.74rem; padding: 0.28rem 0.55rem;">
+                                                        <i class="bi bi-check-circle me-1" style="color: #15803d;"></i>Profil Lengkap
+                                                    </span>
+                                                @else
+                                                    <span class="badge" style="background: #ffffff; color: #1f2937; border: 1px solid rgba(17, 24, 39, 0.28); font-weight: 500; font-size: 0.74rem; padding: 0.28rem 0.55rem;">
+                                                        <i class="bi bi-exclamation-circle me-1" style="color: #d97706;"></i>Profil Belum Lengkap
+                                                    </span>
+                                                @endif
+                                                @if (!empty($row->is_inm) && !$isAdminMutu)
+                                                    <div class="text-muted mt-1" style="font-size: 0.72rem;">
+                                                        <i class="bi bi-lock-fill me-1"></i>Profil INM dikelola Tim Mutu
+                                                    </div>
+                                                @endif
                                             </td>
 
                                             <td class="text-center">
@@ -199,30 +219,58 @@
                                                 @endif
                                             </td>
 
-                                            <td class="text-center">
-                                                <a href="{{ route('master-indikator.edit', $row->id) }}" class="btn btn-warning btn-sm">
-                                                    <i class="bi bi-pencil"></i>
-                                                </a>
+                                            <td class="text-center text-nowrap">
+                                                <div class="d-inline-flex align-items-center gap-1">
+                                                    @if (!empty($row->kamus_id))
+                                                        <a href="{{ route('export.profile', $row->kamus_id) }}"
+                                                            class="btn btn-info btn-sm text-white"
+                                                            target="_blank"
+                                                            title="Lihat / Cetak PDF Profil Indikator">
+                                                            <i class="bi bi-file-earmark-pdf"></i>
+                                                        </a>
+                                                    @endif
 
-                                                <form action="{{ route('master-indikator.destroy', $row->id) }}" method="POST"
-                                                    class="d-inline" onsubmit="return confirm('Yakin ingin menghapus indikator ini?')">
-                                                    @csrf
-                                                    @method('DELETE')
-                                                    <button type="submit" class="btn btn-danger btn-sm">
-                                                        <i class="bi bi-trash"></i>
-                                                    </button>
-                                                </form>
+                                                    @if (!empty($row->can_edit_profil))
+                                                        <a href="{{ route('kamus-indikator.edit', $row->kamus_id) . (!empty($periodeId) ? '?periode_id=' . $periodeId : '') }}"
+                                                            class="btn btn-primary btn-sm"
+                                                            title="{{ !empty($row->profil_lengkap) ? 'Edit Profil Indikator' : 'Lengkapi Profil Indikator' }}">
+                                                            <i class="bi bi-file-earmark-text"></i>
+                                                            @if (empty($row->can_edit_master))
+                                                                <span class="ms-1">{{ !empty($row->profil_lengkap) ? 'Edit Profil' : 'Lengkapi Profil' }}</span>
+                                                            @endif
+                                                        </a>
+                                                    @endif
 
-                                                @if($isAdminMutu && $periodeAktif && $periodeDipilih && $periodeDipilih->id != $periodeAktif->id && is_null($row->sudah_di_periode_aktif))
-                                                    <form action="{{ route('indikator.active', $row->id) }}" method="POST" class="d-inline">
-                                                        @csrf
-                                                        <button type="submit" class="btn btn-primary btn-sm"
-                                                            onclick="return confirm('Masukkan indikator ini ke periode aktif ({{ $periodeAktif->tahun }})?')"
-                                                            title="Aktifkan ke periode aktif">
-                                                            <i class="bi bi-plus-circle"></i>
-                                                        </button>
-                                                    </form>
-                                                @endif
+                                                    @if (!empty($row->can_edit_master))
+                                                        <a href="{{ route('master-indikator.edit', $row->id) . (!empty($periodeId) ? '?periode_id=' . $periodeId : '') }}"
+                                                            class="btn btn-warning btn-sm"
+                                                            title="Edit Master & Profil Indikator">
+                                                            <i class="bi bi-pencil"></i>
+                                                        </a>
+
+                                                        <form action="{{ route('master-indikator.destroy', $row->id) }}" method="POST"
+                                                            class="d-inline" data-confirm="Yakin ingin menghapus indikator ini?">
+                                                            @csrf
+                                                            @method('DELETE')
+                                                            <button type="submit" class="btn btn-danger btn-sm" title="Hapus / Nonaktifkan">
+                                                                <i class="bi bi-trash"></i>
+                                                            </button>
+                                                        </form>
+
+                                                        @if($isAdminMutu && $periodeAktif && $periodeDipilih && $periodeDipilih->id != $periodeAktif->id && is_null($row->sudah_di_periode_aktif))
+                                                            <form action="{{ route('indikator.active', $row->id) }}" method="POST" class="d-inline">
+                                                                @csrf
+                                                                <button type="submit" class="btn btn-success btn-sm"
+                                                                    data-confirm="Masukkan indikator ini ke periode aktif ({{ $periodeAktif->tahun }})?"
+                                                                    data-confirm-title="Aktifkan ke Periode Aktif"
+                                                                    data-confirm-ok="Ya, Masukkan"
+                                                                    title="Aktifkan ke periode aktif">
+                                                                    <i class="bi bi-plus-circle"></i>
+                                                                </button>
+                                                            </form>
+                                                        @endif
+                                                    @endif
+                                                </div>
                                             </td>
                                         </tr>
                                     @endforeach

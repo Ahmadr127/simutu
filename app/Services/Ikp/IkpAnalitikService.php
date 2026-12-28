@@ -119,45 +119,25 @@ class IkpAnalitikService
                 'jumlah' => (int) ($perJenis[$o->kode] ?? 0),
             ])->values()->all();
 
-        // 2. Grafik Pita Risiko (dinamis + menghormati snapshot label & warna historis per laporan)
+        // 2. Grafik Pita Risiko (dikelompokkan per kode unik grade_risiko memakai label & warna aktif master)
         $gradeRows = $total > 0
             ? $base()
                 ->whereNotNull('grade_risiko')
-                ->selectRaw('grade_risiko, grade_label_snapshot, grade_warna_snapshot, COUNT(*) AS jumlah')
-                ->groupBy('grade_risiko', 'grade_label_snapshot', 'grade_warna_snapshot')
+                ->selectRaw('grade_risiko, COUNT(*) AS jumlah, MAX(grade_label_snapshot) AS snap_label, MAX(grade_warna_snapshot) AS snap_warna')
+                ->groupBy('grade_risiko')
                 ->get()
             : collect();
 
         $allGrades = \App\Services\MasterCacheService::ikpGrades(false);
-        $gradesByKey = $allGrades->keyBy('grade');
-        $bucketsByGrade = [];
         $perGradeTotal = [];
-
+        $fallbackMeta = [];
         foreach ($gradeRows as $row) {
             $gKey = (string) $row->grade_risiko;
-            $cnt = (int) $row->jumlah;
-            $masterG = $gradesByKey->get($gKey);
-
-            $lbl = trim((string) ($row->grade_label_snapshot ?? ''));
-            if ($lbl === '') {
-                $lbl = $masterG?->label ?: ucfirst($gKey);
-            }
-            $hexRaw = trim((string) ($row->grade_warna_snapshot ?? ''));
-            $hex = preg_match('/^#[0-9a-fA-F]{6}$/', $hexRaw)
-                ? strtolower($hexRaw)
-                : ($masterG ? $masterG->hexColor('#64748b') : '#64748b');
-
-            $perGradeTotal[$gKey] = ($perGradeTotal[$gKey] ?? 0) + $cnt;
-            $bKey = strtolower($lbl) . '|' . $hex;
-            if (!isset($bucketsByGrade[$gKey][$bKey])) {
-                $bucketsByGrade[$gKey][$bKey] = [
-                    'key' => $gKey,
-                    'label' => $lbl,
-                    'color' => $hex,
-                    'jumlah' => 0,
-                ];
-            }
-            $bucketsByGrade[$gKey][$bKey]['jumlah'] += $cnt;
+            $perGradeTotal[$gKey] = (int) $row->jumlah;
+            $fallbackMeta[$gKey] = [
+                'label' => trim((string) ($row->snap_label ?? '')),
+                'warna' => trim((string) ($row->snap_warna ?? '')),
+            ];
         }
 
         $pitaData = [];
@@ -177,29 +157,29 @@ class IkpAnalitikService
                 }
             }
 
-            if (!empty($bucketsByGrade[$gKey])) {
-                foreach ($bucketsByGrade[$gKey] as $bucket) {
-                    $pitaData[] = $bucket;
-                }
-                continue;
-            }
-
-            if ($g->is_aktif === false) {
+            if ($cnt === 0 && $g->is_aktif === false) {
                 continue;
             }
 
             $pitaData[] = [
                 'key' => $gKey,
-                'label' => $g->label,
+                'label' => $g->label ?: ucfirst($gKey),
                 'color' => $g->hexColor('#64748b'),
-                'jumlah' => 0,
+                'jumlah' => $cnt,
             ];
         }
-        foreach ($bucketsByGrade as $gKey => $buckets) {
+        foreach ($perGradeTotal as $gKey => $cnt) {
             if (!isset($seenGrades[$gKey])) {
-                foreach ($buckets as $bucket) {
-                    $pitaData[] = $bucket;
-                }
+                $fb = $fallbackMeta[$gKey] ?? [];
+                $lbl = ($fb['label'] ?? '') !== '' ? $fb['label'] : ucfirst($gKey);
+                $hexRaw = $fb['warna'] ?? '';
+                $hex = preg_match('/^#[0-9a-fA-F]{6}$/', $hexRaw) ? strtolower($hexRaw) : '#64748b';
+                $pitaData[] = [
+                    'key' => $gKey,
+                    'label' => $lbl,
+                    'color' => $hex,
+                    'jumlah' => $cnt,
+                ];
             }
         }
 

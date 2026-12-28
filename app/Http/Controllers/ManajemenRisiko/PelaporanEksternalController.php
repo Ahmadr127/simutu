@@ -234,7 +234,7 @@ class PelaporanEksternalController extends Controller
         rsort($tahunList);
 
         $user = Auth::user();
-        $canManageMaster = IkpAksesService::isTimMutu($user);
+        $canManageMaster = (bool) $user?->hasPermission('cap_mr_kelola_semua_unit');
         $isPeriodeLocked = PeriodeLockService::isMonthClosed($selectedTahun, $selectedBulan, $user);
         $lockBanner = PeriodeLockService::lockBannerMessage($selectedTahun, $selectedBulan);
         $matrix = $this->buildMatrixData($selectedTahun, $selectedBulan, $canManageMaster);
@@ -274,7 +274,7 @@ class PelaporanEksternalController extends Controller
             ->first();
 
         $user = Auth::user();
-        $isTimMutu = IkpAksesService::isTimMutu($user);
+        $isTimMutu = (bool) $user?->hasPermission('cap_mr_kelola_semua_unit');
         PeriodeLockService::abortIfLocked($tahun, $bulan, $user);
 
         if ($existing !== null && !$isTimMutu && $master->isOverdue($tahun, $bulan)) {
@@ -373,7 +373,7 @@ class PelaporanEksternalController extends Controller
     public function destroy(Request $request, PelaporanEksternalLog $log): RedirectResponse
     {
         $user = Auth::user();
-        $isTimMutu = IkpAksesService::isTimMutu($user);
+        $isTimMutu = (bool) $user?->hasPermission('cap_mr_kelola_semua_unit');
         PeriodeLockService::abortIfLocked((int) $log->tahun, (int) $log->bulan, $user);
         $master = $log->master;
 
@@ -429,8 +429,8 @@ class PelaporanEksternalController extends Controller
     // ------------------------------------------------------------------
     private function authorizeMasterManager(): void
     {
-        if (!IkpAksesService::isTimMutu(Auth::user())) {
-            abort(403, 'Halaman Kelola Master Pelaporan Eksternal hanya dapat diakses oleh Administrator dan Tim Mutu.');
+        if (!Auth::user()?->hasPermission('cap_mr_kelola_semua_unit')) {
+            abort(403, 'Anda tidak memiliki izin untuk mengelola Master Pelaporan Eksternal.');
         }
     }
 

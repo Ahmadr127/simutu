@@ -491,7 +491,7 @@
             @endif
             @if ($bisaHapus && empty($isPeriodeLocked))
                 <form action="{{ route('ikp.destroy', $ikp) }}" method="POST" class="d-inline"
-                      onsubmit="return confirm('Hapus laporan IKP ini secara permanen?');">
+                      data-confirm="Hapus laporan IKP ini secara permanen?">
                     @csrf
                     @method('DELETE')
                     <button type="submit" class="btn btn-sm btn-danger">
@@ -691,8 +691,21 @@
 
             <div class="ikp-detail-row">
                 <div class="ikp-detail-label">3. Kronologis Insiden</div>
-                <div class="ikp-detail-val ikp-detail-text">
-                    {!! $ikp->kronologis ? nl2br(e($ikp->kronologis)) : '<span class="text-muted">-</span>' !!}
+                <div class="ikp-detail-val">
+                    <div class="d-flex justify-content-between align-items-start gap-3">
+                        <div class="ikp-detail-text flex-grow-1">
+                            {!! $ikp->kronologis ? nl2br(e($ikp->kronologis)) : '<span class="text-muted">-</span>' !!}
+                        </div>
+                        @if (!empty($ikp->kronologis))
+                            <button type="button" id="btnCopyKronologi"
+                                    class="btn btn-outline-secondary btn-sm flex-shrink-0 d-inline-flex align-items-center gap-1"
+                                    style="font-size: 0.76rem; padding: 0.22rem 0.6rem;">
+                                <i class="bi bi-clipboard"></i>
+                                <span>Salin Kronologi</span>
+                            </button>
+                            <textarea id="ikpKronologisRaw" class="d-none" aria-hidden="true">{{ $ikp->kronologis }}</textarea>
+                        @endif
+                    </div>
                 </div>
             </div>
 
@@ -767,7 +780,14 @@
 
             <div class="ikp-detail-row">
                 <div class="ikp-detail-label">13. Tindak Lanjut Dilakukan Oleh</div>
-                <div class="ikp-detail-val">{{ $ikp->tindakLanjutOleh?->nama ?? '-' }}</div>
+                <div class="ikp-detail-val">
+                    <div>{{ $ikp->tindakLanjutOleh?->nama ?? '-' }}</div>
+                    @if (!empty($ikp->tindak_lanjut_oleh_detail))
+                        <div class="small text-muted mt-1">
+                            <strong>Terdiri dari:</strong> {!! nl2br(e($ikp->tindak_lanjut_oleh_detail)) !!}
+                        </div>
+                    @endif
+                </div>
             </div>
 
             <div class="ikp-detail-row">
@@ -975,19 +995,19 @@
                     </div>
                 </div>
 
-                @if ($ikp->pembelajaran)
-                    <div class="ikp-detail-row">
-                        <div class="ikp-detail-label">15. Pembelajaran</div>
-                        <div class="ikp-detail-val ikp-detail-text">{!! nl2br(e($ikp->pembelajaran)) !!}</div>
+                <div class="ikp-detail-row">
+                    <div class="ikp-detail-label">15. Pembelajaran</div>
+                    <div class="ikp-detail-val ikp-detail-text">
+                        {!! $ikp->pembelajaran ? nl2br(e($ikp->pembelajaran)) : '<span class="text-muted">-</span>' !!}
                     </div>
-                @endif
+                </div>
 
-                @if ($ikp->safety_alert)
-                    <div class="ikp-detail-row">
-                        <div class="ikp-detail-label">16. Safety Alert</div>
-                        <div class="ikp-detail-val ikp-detail-text">{!! nl2br(e($ikp->safety_alert)) !!}</div>
+                <div class="ikp-detail-row">
+                    <div class="ikp-detail-label">16. Safety Alert</div>
+                    <div class="ikp-detail-val ikp-detail-text">
+                        {!! $ikp->safety_alert ? nl2br(e($ikp->safety_alert)) : '<span class="text-muted">-</span>' !!}
                     </div>
-                @endif
+                </div>
             </div>
         @endif
             </div>
@@ -1051,6 +1071,56 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         });
     });
+
+    // Salin Kronologi (Clipboard API + fallback textarea/execCommand untuk intranet HTTP non-HTTPS)
+    const btnCopyKron = document.getElementById('btnCopyKronologi');
+    const rawKronEl = document.getElementById('ikpKronologisRaw');
+    if (btnCopyKron && rawKronEl) {
+        let copyResetTimer = null;
+
+        function fallbackCopyText(text) {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.top = '-9999px';
+            ta.style.left = '-9999px';
+            document.body.appendChild(ta);
+            ta.focus();
+            ta.select();
+            let ok = false;
+            try {
+                ok = document.execCommand('copy');
+            } catch (_) {
+                ok = false;
+            }
+            document.body.removeChild(ta);
+            return ok;
+        }
+
+        function showCopiedState() {
+            clearTimeout(copyResetTimer);
+            btnCopyKron.classList.remove('btn-outline-secondary');
+            btnCopyKron.classList.add('btn-success');
+            btnCopyKron.innerHTML = '<i class="bi bi-check2"></i><span>Tersalin</span>';
+            copyResetTimer = setTimeout(function () {
+                btnCopyKron.classList.remove('btn-success');
+                btnCopyKron.classList.add('btn-outline-secondary');
+                btnCopyKron.innerHTML = '<i class="bi bi-clipboard"></i><span>Salin Kronologi</span>';
+            }, 2000);
+        }
+
+        btnCopyKron.addEventListener('click', function () {
+            const plainText = rawKronEl.value || '';
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(plainText).then(showCopiedState).catch(function () {
+                    if (fallbackCopyText(plainText)) showCopiedState();
+                });
+            } else {
+                if (fallbackCopyText(plainText)) showCopiedState();
+            }
+        });
+    }
 });
 </script>
 @endpush

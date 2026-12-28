@@ -5,6 +5,19 @@
             max-height: 999px !important;
         }
     }
+    #sidebar .sidebar-wrapper {
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+    }
+    #sidebar .sidebar-wrapper::-webkit-scrollbar {
+        display: none;
+        width: 0;
+        height: 0;
+    }
+    #sidebar .sidebar-wrapper .ps__rail-y,
+    #sidebar .sidebar-wrapper .ps__rail-x {
+        display: none !important;
+    }
 </style>
 <div id="sidebar" class="active">
     <div class="sidebar-wrapper active">
@@ -46,24 +59,12 @@
 
                         @if ($groupKey === 'menu_utama')
                             {{-- Special handling for Dashboard as it's the first item --}}
-                            @php $dashboard = collect($group['menus'])->firstWhere('key', 'dashboard'); @endphp
+                            @php
+                                $dashboard = collect($group['menus'])->firstWhere('key', 'dashboard');
+                                $canOverviewDash = auth()->user()->hasPermission('cap_dashboard_overview');
+                            @endphp
                             @if (auth()->user()->hasPermission('dashboard'))
-                                @php
-                                    $canOverviewDash = in_array((int) auth()->user()->role_id, [1, 2], true)
-                                        || auth()->user()->isDirektur()
-                                        || auth()->user()->isSpi()
-                                        || auth()->user()->isManager();
-                                @endphp
                                 @if ($canOverviewDash)
-                                    <style>
-                                        .sidebar-wrapper {
-                                            scrollbar-width: none;
-                                            -ms-overflow-style: none;
-                                        }
-                                        .sidebar-wrapper::-webkit-scrollbar {
-                                            display: none;
-                                        }
-                                    </style>
                                     <li class="sidebar-item {{ Request::is('/') || Request::is('dashboard') ? 'active' : '' }}">
                                         <a href="{{ route('dashboard') }}" class="sidebar-link">
                                             <div class="sidebar-icon">
@@ -87,6 +88,7 @@
                             {{-- Indikator Mutu Submenu (termasuk Dashboard Indikator Mutu, PDSA & SPM) --}}
                             @php
                                 $indikatorMenus = [
+                                    'grafik_indikator',
                                     'master_indikator',
                                     'kamus_indikator',
                                     'laporan_analis',
@@ -122,25 +124,25 @@
 
                             @if ($hasIndikatorAccess)
                                 <li class="sidebar-item has-sub sidebar-hover-sub {{ $isIndikatorActive ? 'active' : '' }}">
-                                    <a href="{{ !empty($canOverviewDash) ? route('dashboard.indikator-mutu') : '#' }}" class="sidebar-link">
+                                    <a href="#" class="sidebar-link">
                                         <div class="sidebar-icon">
                                             <i class="bi bi-file-earmark-medical-fill"></i>
                                         </div>
                                         <span>Indikator Mutu</span>
                                     </a>
                                     <ul class="submenu {{ $isIndikatorActive ? 'active' : '' }}">
-                                        @if (auth()->user()->hasPermission('master_indikator'))
+                                        @if (auth()->user()->hasPermission('grafik_indikator'))
                                             <li
-                                                class="submenu-item {{ request()->is('master-indikator*') ? 'active' : '' }}">
-                                                <a href="{{ route('master-indikator.index') }}" class="submenu-link"
-                                                    style="text-decoration: none;">Master Indikator</a>
+                                                class="submenu-item {{ request()->is('dashboard/indikator-mutu*') ? 'active' : '' }}">
+                                                <a href="{{ route('dashboard.indikator-mutu') }}" class="submenu-link"
+                                                    style="text-decoration: none;">Grafik Indikator</a>
                                             </li>
                                         @endif
-                                        @if (auth()->user()->hasPermission('kamus_indikator'))
+                                        @if (auth()->user()->hasPermission('master_indikator') || auth()->user()->hasPermission('kamus_indikator'))
                                             <li
-                                                class="submenu-item {{ request()->is('kamus-indikator*') ? 'active' : '' }}">
-                                                <a href="{{ route('kamus-indikator.index') }}" class="submenu-link"
-                                                    style="text-decoration: none;">Profil Indikator</a>
+                                                class="submenu-item {{ request()->is('master-indikator*') || request()->is('kamus-indikator*') ? 'active' : '' }}">
+                                                <a href="{{ route('master-indikator.index') }}" class="submenu-link"
+                                                    style="text-decoration: none;">Master Indikator</a>
                                             </li>
                                         @endif
                                         @if (auth()->user()->hasPermission('laporan_analis'))
@@ -252,7 +254,7 @@
                                                 Analisis dan Grafik IKP
                                             </a>
                                         </li>
-                                        @if (\App\Services\Ikp\IkpAksesService::isTimMutu(auth()->user()))
+                                        @if (auth()->user()->hasPermission('cap_ikp_semua_unit'))
                                             <li class="submenu-item {{ request()->is('ikp/master-risiko*') ? 'active' : '' }}">
                                                 <a href="{{ route('ikp.master-risiko.index') }}" class="submenu-link" style="text-decoration: none;">
                                                     Master Pita dan Matriks
@@ -278,7 +280,7 @@
                                         || request()->is('pelaporan-eksternal*')
                                         || request()->is('master-referensi*');
                                     $isMrMaster = request()->is('manajemen-risiko/master*');
-                                    $isMrUsulan = request()->is('manajemen-risiko*') && !$isMrMaster && request('tab') === 'usulan';
+                                    $isMrUsulan = request()->is('manajemen-risiko/usulan*') || (request()->is('manajemen-risiko*') && !$isMrMaster && request('tab') === 'usulan');
                                 @endphp
                                 <li class="sidebar-item has-sub {{ $isMrGroupActive ? 'active' : '' }}">
                                     <a href="#" class="sidebar-link">
@@ -302,7 +304,7 @@
                                                 </a>
                                             </li>
                                             <li class="submenu-item {{ $isMrUsulan ? 'active' : '' }}">
-                                                <a href="{{ route('manajemen-risiko.index', ['tab' => 'usulan']) }}" class="submenu-link" style="text-decoration: none;">
+                                                <a href="{{ route('manajemen-risiko.usulan.index') }}" class="submenu-link" style="text-decoration: none;">
                                                     Usulan Risk Register
                                                 </a>
                                             </li>
@@ -310,7 +312,7 @@
                                         @if ($canSpi)
                                             @php
                                                 $isSpiReportsRoute = request()->is('audit-spi/laporan-lengkap*');
-                                                $canSpiReports = \App\Http\Controllers\ManajemenRisiko\AuditSpiController::isOversight(auth()->user());
+                                                $canSpiReports = auth()->user()->hasPermission('cap_spi_laporan_lengkap');
                                             @endphp
                                             <li class="submenu-item {{ (request()->is('audit-spi*') && !$isSpiReportsRoute) ? 'active' : '' }}">
                                                 <a href="{{ route('audit-spi.index') }}" class="submenu-link" style="text-decoration: none;">
@@ -332,7 +334,7 @@
                                                 </a>
                                             </li>
                                         @endif
-                                        @if (\App\Services\Ikp\IkpAksesService::isTimMutu(auth()->user()))
+                                        @if (auth()->user()->hasPermission('cap_ikp_semua_unit') || auth()->user()->hasPermission('cap_mr_kelola_semua_unit'))
                                             <li class="submenu-item {{ request()->is('master-referensi*') ? 'active' : '' }}">
                                                 <a href="{{ route('master-referensi.index') }}" class="submenu-link" style="text-decoration: none;">
                                                     Master Referensi Risiko

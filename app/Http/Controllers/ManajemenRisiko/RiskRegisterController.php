@@ -33,7 +33,7 @@ class RiskRegisterController extends Controller
             return false;
         }
 
-        return $user->isTimMutuOrAdmin() || $user->isKomiteMutu();
+        return $user->hasPermission('cap_mr_kelola_semua_unit');
     }
 
     private function canAccessRisk(User $user, RiskRegister $risk): bool
@@ -58,12 +58,16 @@ class RiskRegisterController extends Controller
         return (bool) $risk->status_aktif && $risk->unit_id !== null && $user->hasUnit((int) $risk->unit_id);
     }
 
-    public function index(Request $request): View
+    public function index(Request $request): View|RedirectResponse
     {
+        // Redirect backward-compatible bagi tautan lama ?tab=usulan ke halaman terpisah Usulan Risk Register
+        if ($request->input('tab') === 'usulan') {
+            return redirect()->route('manajemen-risiko.usulan.index', $request->except('tab'));
+        }
+
         $user = Auth::user();
         $isTimMutu = self::isTimMutu($user);
 
-        $activeTab = $request->input('tab') === 'usulan' ? 'usulan' : 'pemantauan';
         $tahunBerjalan = PeriodeLockService::getActiveYear();
         $bulanBerjalan = (int) now()->month;
 
@@ -81,104 +85,75 @@ class RiskRegisterController extends Controller
                 $selectedUnitId = $reqUid;
             }
         }
+        $selectedStatusPantau = in_array((string) $request->input('status_pantau', ''), ['belum', 'sudah'], true)
+            ? (string) $request->input('status_pantau')
+            : '';
         $q = trim((string) $request->input('q', ''));
 
-        // Daftar tahun tersedia (dari periode terdaftar + risk register + proposals + tahun aktif & depan)
+        // Daftar tahun tersedia (dari periode terdaftar + risk register + tahun aktif & depan)
         $tahunRisk = RiskRegister::query()->distinct()->pluck('tahun')->map(fn ($y) => (int) $y)->all();
-        $tahunProp = RiskProposal::query()->distinct()->pluck('tahun_usulan')->map(fn ($y) => (int) $y)->all();
-        $tahunList = array_values(array_unique(array_merge([$tahunBerjalan, $tahunBerjalan + 1], PeriodeLockService::getPeriodeYears(), $tahunRisk, $tahunProp)));
+        $tahunList = array_values(array_unique(array_merge([$tahunBerjalan, $tahunBerjalan + 1], PeriodeLockService::getPeriodeYears(), $tahunRisk)));
         rsort($tahunList);
 
-        // Query pemantauan Risk Register — hanya dieksekusi saat tab aktif = pemantauan
-        $risks = collect();
-        $totalRisiko = 0;
+        $riskQuery = RiskRegister::query()
+            ->with([
+                'unit:id,nama_unit',
+                'monitorings' => fn ($mq) => $mq->where('tahun', $selectedTahun)->orderBy('bulan'),
+                'attachments.uploader:id,nama_lengkap,username',
+            ])
+            ->where('tahun', $selectedTahun)
+            ->where('status_aktif', true)
+            ->when(!$isTimMutu, function ($qb) use ($user) {
+                $qb->where(function ($sub) use ($user) {
+                    $sub->whereIn('unit_id', $user->unitIds())
+                        ->orWhere('kategori', RiskRegister::KATEGORI_TINGKAT_RS);
+                });
+            })
+            ->when($selectedKategori !== '', fn ($qb) => $qb->where('kategori', $selectedKategori))
+            ->when($selectedUnitId, fn ($qb) => $qb->where('unit_id', $selectedUnitId))
+            ->when($q !== '', function ($qb) use ($q) {
+                $like = '%' . $q . '%';
+                $qb->where(function ($sub) use ($like) {
+                    $sub->where('pernyataan_risiko', 'ILIKE', $like)
+                        ->orWhere('upaya_mitigasi', 'ILIKE', $like)
+                        ->orWhere('keterangan_kendala', 'ILIKE', $like);
+                });
+            })
+            ->orderByDesc('status_aktif')
+            ->orderBy('kategori')
+            ->orderBy('id');
+
+        $risks = $riskQuery->get();
+
+        // Hitung ringkasan aktif bulan terpilih
+        $totalRisiko = $risks->where('status_aktif', true)->count();
         $terpantauBulan = 0;
         $adaKejadianBulan = 0;
         $tidakAdaKejadianBulan = 0;
-
-        if ($activeTab === 'pemantauan') {
-            $riskQuery = RiskRegister::query()
-                ->with([
-                    'unit:id,nama_unit',
-                    'monitorings' => fn ($mq) => $mq->where('tahun', $selectedTahun)->orderBy('bulan'),
-                    'attachments.uploader:id,nama_lengkap,username',
-                ])
-                ->where('tahun', $selectedTahun)
-                ->where('status_aktif', true)
-                ->when(!$isTimMutu, function ($qb) use ($user) {
-                    $qb->where(function ($sub) use ($user) {
-                        $sub->whereIn('unit_id', $user->unitIds())
-                            ->orWhere('kategori', RiskRegister::KATEGORI_TINGKAT_RS);
-                    });
-                })
-                ->when($selectedKategori !== '', fn ($qb) => $qb->where('kategori', $selectedKategori))
-                ->when($selectedUnitId, fn ($qb) => $qb->where('unit_id', $selectedUnitId))
-                ->when($q !== '', function ($qb) use ($q) {
-                    $like = '%' . $q . '%';
-                    $qb->where(function ($sub) use ($like) {
-                        $sub->where('pernyataan_risiko', 'ILIKE', $like)
-                            ->orWhere('upaya_mitigasi', 'ILIKE', $like)
-                            ->orWhere('keterangan_kendala', 'ILIKE', $like);
-                    });
-                })
-                ->orderByDesc('status_aktif')
-                ->orderBy('kategori')
-                ->orderBy('id');
-
-            $risks = $riskQuery->get();
-
-            // Hitung ringkasan aktif bulan terpilih
-            $totalRisiko = $risks->where('status_aktif', true)->count();
-            foreach ($risks as $r) {
-                if (!$r->status_aktif) {
-                    continue;
-                }
-                $m = $r->monitorings->firstWhere('bulan', $selectedBulan);
-                if ($m) {
-                    $terpantauBulan++;
-                    if ($m->status_kejadian === RiskMonitoring::STATUS_ADA) {
-                        $adaKejadianBulan++;
-                    } else {
-                        $tidakAdaKejadianBulan++;
-                    }
+        foreach ($risks as $r) {
+            if (!$r->status_aktif) {
+                continue;
+            }
+            $m = $r->monitorings->firstWhere('bulan', $selectedBulan);
+            if ($m) {
+                $terpantauBulan++;
+                if ($m->status_kejadian === RiskMonitoring::STATUS_ADA) {
+                    $adaKejadianBulan++;
+                } else {
+                    $tidakAdaKejadianBulan++;
                 }
             }
         }
 
-        // Daftar Usulan Risk Register — pada tab pemantauan cukup 1 query COUNT untuk badge pending
-        $usulanSelectedTahun = $request->filled('usulan_tahun') ? (int) $request->input('usulan_tahun') : null;
-        $usulanSelectedMonths = IkpAnalitikService::parseMonths($request->input('usulan_bulan'));
-        $jenisRisikoList = MasterCacheService::jenisRisikoDescriptions();
-        $usulanSelectedJenis = $request->filled('usulan_jenis') && array_key_exists((string) $request->input('usulan_jenis'), $jenisRisikoList)
-            ? (string) $request->input('usulan_jenis')
-            : '';
-
-        $proposalBaseScope = RiskProposal::query()
-            ->when(!$isTimMutu, function ($qb) use ($user) {
-                $qb->where(function ($sub) use ($user) {
-                    $sub->whereIn('unit_id', $user->unitIds())
-                        ->orWhere('created_by', $user->id);
-                });
-            });
-
-        if ($activeTab === 'usulan') {
-            $proposals = (clone $proposalBaseScope)
-                ->with(['unit:id,nama_unit', 'pembuat:id,nama_lengkap,username'])
-                ->when($usulanSelectedTahun, fn ($qb) => $qb->where('tahun_usulan', $usulanSelectedTahun))
-                ->when(!empty($usulanSelectedMonths), fn ($qb) => $qb->whereIn('bulan', $usulanSelectedMonths))
-                ->when($usulanSelectedJenis !== '', fn ($qb) => $qb->where('jenis_risiko', $usulanSelectedJenis))
-                ->when($request->filled('status_usulan'), fn ($qb) => $qb->where('status_usulan', (string) $request->input('status_usulan')))
-                ->orderByRaw("CASE WHEN status_usulan = 'diajukan' THEN 0 WHEN status_usulan = 'diterima' THEN 1 ELSE 2 END ASC")
-                ->orderByDesc('tahun_usulan')
-                ->orderByDesc('bulan')
-                ->orderByDesc('id')
-                ->get();
-            $usulanPendingCount = $proposals->where('status_usulan', RiskProposal::STATUS_DIAJUKAN)->count();
-        } else {
-            $proposals = collect();
-            $usulanPendingCount = (clone $proposalBaseScope)
-                ->where('status_usulan', RiskProposal::STATUS_DIAJUKAN)
-                ->count();
+        if ($selectedStatusPantau === 'belum') {
+            $risks = $risks->filter(function ($r) use ($selectedBulan, $isTimMutu, $user) {
+                if (!$isTimMutu && (!$r->unit_id || !$user->hasUnit((int) $r->unit_id))) {
+                    return false;
+                }
+                return !$r->monitorings->firstWhere('bulan', $selectedBulan);
+            })->values();
+        } elseif ($selectedStatusPantau === 'sudah') {
+            $risks = $risks->filter(fn ($r) => (bool) $r->monitorings->firstWhere('bulan', $selectedBulan))->values();
         }
 
         $allUnits = MasterCacheService::units();
@@ -190,9 +165,7 @@ class RiskRegisterController extends Controller
 
         return view('menu.ManajemenRisiko.index', [
             'isTimMutu' => $isTimMutu,
-            'activeTab' => $activeTab,
             'risks' => $risks,
-            'proposals' => $proposals,
             'units' => $units,
             'tahunList' => $tahunList,
             'selectedTahun' => $selectedTahun,
@@ -200,22 +173,17 @@ class RiskRegisterController extends Controller
             'isPeriodeLocked' => $isPeriodeLocked,
             'lockBanner' => $lockBanner,
             'selectedKategori' => $selectedKategori,
-            'usulanSelectedTahun' => $usulanSelectedTahun,
-            'usulanSelectedMonths' => $usulanSelectedMonths,
-            'usulanSelectedJenis' => $usulanSelectedJenis,
-            'jenisRisikoList' => MasterCacheService::jenisRisikoDescriptions(),
+            'selectedStatusPantau' => $selectedStatusPantau,
             'selectedUnitId' => $selectedUnitId,
             'searchQuery' => $q,
             'defaultSemester' => $defaultSemester,
             'kategoriLabels' => RiskRegister::KATEGORI_LABELS,
             'jenisDokumenLabels' => RiskAttachment::JENIS_LABELS,
-            'statusUsulanLabels' => RiskProposal::STATUS_LABELS,
             'summary' => [
                 'total_risiko' => $totalRisiko,
                 'terpantau' => $terpantauBulan,
                 'ada_kejadian' => $adaKejadianBulan,
                 'tidak_ada_kejadian' => $tidakAdaKejadianBulan,
-                'usulan_pending' => $usulanPendingCount,
             ],
         ]);
     }
@@ -656,7 +624,22 @@ class RiskRegisterController extends Controller
             ? 'data:image/png;base64,' . base64_encode(file_get_contents($logoPath))
             : null;
 
-        $unitName = $unitId ? (tbl_unit::find($unitId)?->nama_unit ?? 'Semua Unit') : ($isTimMutu ? 'Seluruh Unit' : ($user->unit?->nama_unit ?? '-'));
+        if ($unitId) {
+            $unitName = tbl_unit::find($unitId)?->nama_unit ?? 'Semua Unit';
+        } elseif ($isTimMutu) {
+            $unitName = 'Seluruh Unit';
+        } elseif ($user->hasMultipleUnits()) {
+            $unitsMap = MasterCacheService::unitsById();
+            $managedNames = array_values(array_filter(array_map(
+                fn (int $uid) => (string) ($unitsMap[$uid]['nama_unit'] ?? ''),
+                $user->unitIds()
+            )));
+            $unitName = !empty($managedNames)
+                ? 'Semua Unit Binaan (' . implode(', ', $managedNames) . ')'
+                : ($user->unit?->nama_unit ?? '-');
+        } else {
+            $unitName = $user->unit?->nama_unit ?? '-';
+        }
         $kategoriTitle = $kategori !== '' ? (RiskRegister::KATEGORI_LABELS[$kategori] ?? $kategori) : 'Seluruh Kategori Risk Register';
 
         $pdf = Pdf::loadView('menu.ExportPdf.risk-register', [
@@ -668,7 +651,7 @@ class RiskRegisterController extends Controller
             'kategoriTitle' => $kategoriTitle,
             'unitName' => $unitName,
             'logoBase64' => $logoBase64,
-            'printedAt' => now()->format('d/m/Y H:i'),
+            'printedAt' => now('Asia/Jakarta')->format('d/m/Y H:i'),
         ])->setPaper('A4', 'landscape');
 
         $slug = $riskId ? "Risk_Register_{$riskId}_{$semester}_{$tahun}" : "Laporan_Risk_Register_{$semester}_{$tahun}";

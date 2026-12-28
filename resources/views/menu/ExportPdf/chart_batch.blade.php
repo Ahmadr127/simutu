@@ -178,14 +178,17 @@
                 </table>
             </div>
 
+            @php
+                $isAbsolutPdf = \App\Models\tbl_indikator::isAbsolutRow($indicator);
+            @endphp
+
             {{-- ── Indicator Name & Meta ── --}}
             <div class="ind-header">
                 <div class="ind-title">{{ $indicator->nama_indikator }}</div>
                 <div class="ind-meta">
                     <strong>Unit:</strong> {{ $indicator->nama_unit ?? 'Seluruh Rumah Sakit' }} &nbsp; | &nbsp;
                     <strong>Kategori:</strong> {{ $indicator->kategori_indikator }} &nbsp; | &nbsp;
-                    <strong>Standar:</strong> {{ $indicator->arah_target === 'lebih_kecil' ? '≤' : '≥' }}
-                    {{ round($indicator->target_indikator) }}%
+                    <strong>Standar:</strong> {{ \App\Models\tbl_indikator::formatTargetRow($indicator) }}
                     @if (!empty($indicator->nama_spk_mou))
                         <br><strong>SPK / MoU / Mitra:</strong> {{ $indicator->nama_spk_mou }}
                     @endif
@@ -207,27 +210,45 @@
                         Bulanan</div>
                     <table class="data-table">
                         <thead>
-                            <tr>
-                                <th rowspan="2">Bulan</th>
-                                <th colspan="2">Data Dasar</th>
-                                <th rowspan="2">%</th>
-                            </tr>
-                            <tr>
-                                <th>N</th>
-                                <th>D</th>
-                            </tr>
+                            @if ($isAbsolutPdf)
+                                <tr>
+                                    <th>Bulan</th>
+                                    <th>Jumlah Kejadian</th>
+                                    <th>Capaian</th>
+                                </tr>
+                            @else
+                                <tr>
+                                    <th rowspan="2">Bulan</th>
+                                    <th colspan="2">Data Dasar</th>
+                                    <th rowspan="2">%</th>
+                                </tr>
+                                <tr>
+                                    <th>N</th>
+                                    <th>D</th>
+                                </tr>
+                            @endif
                         </thead>
                         <tbody>
                             @foreach ($monthlyData as $row)
+                                @php
+                                    $valPencapaian = $row['pencapaian'];
+                                    $rowTercapai = $row['tercapai'] ?? ($valPencapaian !== null ? \App\Models\tbl_indikator::isTercapaiRow($indicator, $valPencapaian) : null);
+                                    $valColor = $rowTercapai === null ? '#64748b' : ($rowTercapai ? '#198754' : '#dc3545');
+                                @endphp
                                 <tr>
-                                    <td style="text-align: left; font-weight: bold;">{{ substr($row['bulan'], 0, 3) }}
-                                    </td>
-                                    <td>{{ number_format($row['numerator'], 0, ',', '.') }}</td>
-                                    <td>{{ number_format($row['denominator'], 0, ',', '.') }}</td>
-                                    <td
-                                        style="font-weight: bold; color: {{ $row['pencapaian'] >= $row['target'] ? '#198754' : '#dc3545' }};">
-                                        {{ floor($row['pencapaian']) }}%
-                                    </td>
+                                    <td style="text-align: left; font-weight: bold;">{{ substr($row['bulan'], 0, 3) }}</td>
+                                    @if ($isAbsolutPdf)
+                                        <td>{{ !empty($row['has_data']) ? number_format($row['numerator'], 0, ',', '.') : '-' }}</td>
+                                        <td style="font-weight: bold; color: {{ $valColor }};">
+                                            {{ $valPencapaian !== null ? \App\Models\tbl_indikator::formatCapaianRow($indicator, $valPencapaian) : '-' }}
+                                        </td>
+                                    @else
+                                        <td>{{ number_format($row['numerator'], 0, ',', '.') }}</td>
+                                        <td>{{ number_format($row['denominator'], 0, ',', '.') }}</td>
+                                        <td style="font-weight: bold; color: {{ $valColor }};">
+                                            {{ $valPencapaian !== null ? \App\Models\tbl_indikator::formatCapaianRow($indicator, $valPencapaian) : '-' }}
+                                        </td>
+                                    @endif
                                 </tr>
                             @endforeach
                         </tbody>

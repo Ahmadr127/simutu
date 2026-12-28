@@ -1,0 +1,804 @@
+{
+    "unit_renames": [
+        {
+            "from_name": "Umum & Outsource",
+            "to_name": "Umum & Perizinan"
+        }
+    ],
+    "new_units": [
+        {
+            "kode_unit": "DIR",
+            "nama_unit": "Direktur",
+            "deskripsi_unit": "Direktur Rumah Sakit",
+            "status_unit": "aktif"
+        },
+        {
+            "kode_unit": "SPI",
+            "nama_unit": "SPI",
+            "deskripsi_unit": "Satuan Pengawas Internal",
+            "status_unit": "aktif"
+        },
+        {
+            "kode_unit": "PKRS",
+            "nama_unit": "PKRS",
+            "deskripsi_unit": "Promosi Kesehatan Rumah Sakit",
+            "status_unit": "aktif"
+        }
+    ],
+    "deactivate_and_migrate_units": [
+        {
+            "from_unit_name": "NS 7",
+            "to_unit_name": "Rawat inap"
+        },
+        {
+            "from_unit_name": "Instalasi kamar operasi",
+            "to_unit_name": "Kamar operasi"
+        }
+    ],
+    "deactivate_units": [
+        "Ruang Intensif"
+    ],
+    "required_roles": [
+        "Administrator",
+        "Direktur",
+        "Tim Mutu",
+        "Manager",
+        "Supervisor",
+        "Koordinator",
+        "SPI",
+        "Staff"
+    ],
+    "hak_akses_by_role": {
+        "Administrator": [
+            "grafik_indikator",
+            "starkes_capaian",
+            "starkes_dashboard",
+            "starkes_master"
+        ],
+        "Direktur": [
+            "audit_spi",
+            "budaya_keselamatan",
+            "cap_dashboard_overview",
+            "cap_ikp_semua_unit",
+            "cap_indikator_semua_unit",
+            "cap_mr_kelola_semua_unit",
+            "cap_spi_laporan_lengkap",
+            "cap_spi_oversight",
+            "dashboard",
+            "grafik_indikator",
+            "ikp",
+            "kamus_indikator",
+            "manajemen_risiko",
+            "pelaporan_eksternal",
+            "starkes_capaian",
+            "starkes_dashboard"
+        ],
+        "Koordinator": [
+            "analisa_spm",
+            "audit_spi",
+            "budaya_keselamatan",
+            "dashboard",
+            "ikp",
+            "kamus_indikator",
+            "laporan_analis",
+            "laporan_spm",
+            "manajemen_risiko"
+        ],
+        "Manager": [
+            "analisa_data",
+            "analisa_spm",
+            "audit_spi",
+            "budaya_keselamatan",
+            "dashboard",
+            "grafik_indikator",
+            "ikp",
+            "kamus_indikator",
+            "laporan_analis",
+            "laporan_spm",
+            "laporan_validator",
+            "manajemen_risiko",
+            "master_indikator",
+            "pdsa",
+            "pelaporan_eksternal",
+            "starkes_capaian",
+            "starkes_dashboard"
+        ],
+        "SPI": [
+            "audit_spi",
+            "cap_dashboard_overview",
+            "cap_spi_laporan_kelola",
+            "cap_spi_laporan_lengkap",
+            "cap_spi_oversight",
+            "cap_spi_verifikasi",
+            "cap_starkes_kelola",
+            "dashboard",
+            "grafik_indikator",
+            "manajemen_risiko",
+            "pelaporan_eksternal",
+            "starkes_capaian",
+            "starkes_dashboard",
+            "starkes_master"
+        ],
+        "Staff": [
+            "analisa_spm",
+            "audit_spi",
+            "budaya_keselamatan",
+            "dashboard",
+            "ikp",
+            "kamus_indikator",
+            "laporan_analis",
+            "laporan_spm",
+            "manajemen_risiko"
+        ],
+        "Tim Mutu": [
+            "analisa_data",
+            "analisa_spm",
+            "budaya_keselamatan",
+            "cap_budaya_kelola",
+            "cap_dashboard_overview",
+            "cap_ikp_semua_unit",
+            "cap_indikator_semua_unit",
+            "cap_mr_kelola_semua_unit",
+            "cap_periode_bypass_closing",
+            "cap_starkes_kelola",
+            "dashboard",
+            "dimensi_mutu",
+            "grafik_indikator",
+            "hak_akses",
+            "ikp",
+            "jenis_indikator",
+            "kamus_indikator",
+            "kategori_imprs",
+            "laporan_analis",
+            "laporan_spm",
+            "laporan_validator",
+            "manage_role",
+            "manajemen_risiko",
+            "manajemen_unit",
+            "manajemen_user",
+            "master_indikator",
+            "master_risk_register",
+            "master_spm",
+            "metode_pengumpulan_data",
+            "pdsa",
+            "pelaporan_eksternal",
+            "penyajian_data",
+            "periode_analisis_data",
+            "periode_mutu",
+            "periode_pengumpulan_data",
+            "starkes_capaian",
+            "starkes_dashboard",
+            "starkes_master"
+        ],
+        "Supervisor": [
+            "analisa_data",
+            "analisa_spm",
+            "audit_spi",
+            "budaya_keselamatan",
+            "dashboard",
+            "grafik_indikator",
+            "ikp",
+            "kamus_indikator",
+            "laporan_analis",
+            "laporan_spm",
+            "laporan_validator",
+            "manajemen_risiko",
+            "master_indikator",
+            "pdsa",
+            "pelaporan_eksternal",
+            "starkes_capaian",
+            "starkes_dashboard"
+        ]
+    },
+    "new_users": [
+        {
+            "nama_lengkap": "Dr. Rukoyatur Rochmah",
+            "nip": null,
+            "username": "rukoyatur.rochmah",
+            "email": "aiko@gmail.com",
+            "password": "$2y$12$\/ZyJ42cl0nN55Vn2LjyeKeY4mRXAgUMjVVxH4sqp5wf\/PsbWxVGSm",
+            "profesi": "Medis",
+            "atasan_langsung": null,
+            "status_user": "aktif",
+            "role_name": "Supervisor",
+            "primary_unit_name": "Hemodialisa",
+            "unit_names": [
+                "Hemodialisa",
+                "ICU",
+                "Instalasi gawat darurat",
+                "Kamar bersalin",
+                "Kamar operasi",
+                "NICU & PICU",
+                "Rawat inap",
+                "Rawat jalan"
+            ]
+        }
+    ],
+    "user_updates": [
+        {
+            "username": "miftah",
+            "email": "muhamad.miftahudin@rsazra.co.id",
+            "nama_lengkap": "MUHAMAD MIFTAHUDIN, M. KOM",
+            "role_name": "Manager",
+            "primary_unit_name": "IT",
+            "status_user": "aktif"
+        },
+        {
+            "username": "garcinia.sativa",
+            "email": "garcinia.sativa@rsazra.co.id",
+            "nama_lengkap": "GARCINIA SATIVA FIZRIA SETIADI, DR., MKM",
+            "role_name": "Manager",
+            "primary_unit_name": "Farmasi",
+            "status_user": "aktif"
+        },
+        {
+            "username": "indra.thalib",
+            "email": "indra.thalib@rsazra.co.id",
+            "nama_lengkap": "INDRA THALIB, BSN., MM",
+            "role_name": "Manager",
+            "primary_unit_name": "SDM",
+            "status_user": "aktif"
+        },
+        {
+            "username": "irma.rismayanty",
+            "email": "irma.rismayanty@rsazra.co.id",
+            "nama_lengkap": "IRMA RISMAYANTY, DR., MM",
+            "role_name": "Direktur",
+            "primary_unit_name": "Direktur",
+            "status_user": "aktif"
+        },
+        {
+            "username": "laila.azra",
+            "email": "laila.azra@rsazra.co.id",
+            "nama_lengkap": "LAILA AZRA, DRA.",
+            "role_name": "Staff",
+            "primary_unit_name": "Administrator",
+            "status_user": "aktif"
+        },
+        {
+            "username": "lili.marliani",
+            "email": "lili.marliani@rsazra.co.id",
+            "nama_lengkap": "LILI MARLIANI, DR., MARS",
+            "role_name": "Manager",
+            "primary_unit_name": "Casemix",
+            "status_user": "aktif"
+        },
+        {
+            "username": "metri.julianti",
+            "email": "metri.julianti@rsazra.co.id",
+            "nama_lengkap": "METRI JULIANTI, SE",
+            "role_name": "Manager",
+            "primary_unit_name": "AR",
+            "status_user": "aktif"
+        },
+        {
+            "username": "m.rangga",
+            "email": "m.rangga@rsazra.co.id",
+            "nama_lengkap": "M. RANGGA ADITYA",
+            "role_name": "Staff",
+            "primary_unit_name": "Administrator",
+            "status_user": "aktif"
+        },
+        {
+            "username": "ria.fajarrohmi",
+            "email": "ria.fajarrohmi@rsazra.co.id",
+            "nama_lengkap": "RIA FAJARROHMI, SE",
+            "role_name": "Manager",
+            "primary_unit_name": "Akuntansi",
+            "status_user": "aktif"
+        },
+        {
+            "username": "riyadi.maulana",
+            "email": "riyadi.maulana@rsazra.co.id",
+            "nama_lengkap": "RIYADI MAULANA, SH., MH., CLA., CCD",
+            "role_name": "Manager",
+            "primary_unit_name": "Legal",
+            "status_user": "aktif"
+        },
+        {
+            "username": "seni.maulida",
+            "email": "seni.maulida@rsazra.co.id",
+            "nama_lengkap": "SENI MAULIDA FITALOKA, S.KEP., NERS, M.KEP",
+            "role_name": "Manager",
+            "primary_unit_name": "Hemodialisa",
+            "status_user": "aktif"
+        },
+        {
+            "username": "thoriq.faried",
+            "email": "thoriq.faried@rsazra.co.id",
+            "nama_lengkap": "THORIQ FARIED ISHAQ, S.I. KOM",
+            "role_name": "Manager",
+            "primary_unit_name": "IPSRS",
+            "status_user": "aktif"
+        },
+        {
+            "username": "tumpas.bangkit",
+            "email": "tumpas.bangkit@rsazra.co.id",
+            "nama_lengkap": "TUMPAS BANGKIT PRAYUDA, SE",
+            "role_name": "Manager",
+            "primary_unit_name": "AO & Call center",
+            "status_user": "aktif"
+        },
+        {
+            "username": "agus.darajat",
+            "email": "agus.darajat@rsazra.co.id",
+            "nama_lengkap": "AGUS DARAJAT, Dr, Sp.A, M.Kes",
+            "role_name": "Staff",
+            "primary_unit_name": "Rawat jalan",
+            "status_user": "aktif"
+        },
+        {
+            "username": "amartiwi",
+            "email": "amartiwi@rsazra.co.id",
+            "nama_lengkap": "AMARTIWI, S.Kep., Ners",
+            "role_name": "Staff",
+            "primary_unit_name": "NS 8",
+            "status_user": "aktif"
+        },
+        {
+            "username": "arini.viansari",
+            "email": "arini.viansari@rsazra.co.id",
+            "nama_lengkap": "ARINI VIANSARI, Amd.Kep",
+            "role_name": "Koordinator",
+            "primary_unit_name": "MPP",
+            "status_user": "non-aktif"
+        },
+        {
+            "username": "beni.yulia",
+            "email": "beni.yulia@rsazra.co.id",
+            "nama_lengkap": "BENI YULIA, AMK",
+            "role_name": "Staff",
+            "primary_unit_name": "Rawat jalan",
+            "status_user": "aktif"
+        },
+        {
+            "username": "binar.sasono",
+            "email": "binar.sasono@rsazra.co.id",
+            "nama_lengkap": "BINAR SASONO, Dr. Sp.KFR",
+            "role_name": "Staff",
+            "primary_unit_name": "Rehabilitasi Medik & KTKA",
+            "status_user": "aktif"
+        },
+        {
+            "username": "chandra.bhakti",
+            "email": "chandra.bhakti@rsazra.co.id",
+            "nama_lengkap": "CHANDRA BHAKTI PERWIRA, DR",
+            "role_name": "Staff",
+            "primary_unit_name": "Dokter jaga",
+            "status_user": "aktif"
+        },
+        {
+            "username": "chrisma.adryana",
+            "email": "chrisma.adryana@rsazra.co.id",
+            "nama_lengkap": "CHRISMA ADRYANA ALBANDJAR, Dr. Sp.An-KIC",
+            "role_name": "Staff",
+            "primary_unit_name": "ICU",
+            "status_user": "aktif"
+        },
+        {
+            "username": "dian.yustinanda",
+            "email": "dian.yustinanda@rsazra.co.id",
+            "nama_lengkap": "DIAN YUSTINANDA, DR",
+            "role_name": "Koordinator",
+            "primary_unit_name": "Hemodialisa",
+            "status_user": "aktif"
+        },
+        {
+            "username": "dwi.retno",
+            "email": "dwi.retno@rsazra.co.id",
+            "nama_lengkap": "DWI RETNO HANDAYANI, S.FARM, APT",
+            "role_name": "Staff",
+            "primary_unit_name": "Farmasi",
+            "status_user": "aktif"
+        },
+        {
+            "username": "eka.kurniasari",
+            "email": "eka.kurniasari@rsazra.co.id",
+            "nama_lengkap": "EKA KURNIASARI, S.S",
+            "role_name": "Staff",
+            "primary_unit_name": "AO & Call center",
+            "status_user": "aktif"
+        },
+        {
+            "username": "eni.sakhna",
+            "email": "eni.sakhna@rsazra.co.id",
+            "nama_lengkap": "ENI SAKHNA, S.Kep., Ners",
+            "role_name": "Staff",
+            "primary_unit_name": "Perinatologi",
+            "status_user": "aktif"
+        },
+        {
+            "username": "evi.mintarsih",
+            "email": "evi.mintarsih@rsazra.co.id",
+            "nama_lengkap": "EVI MINTARSIH, AMK",
+            "role_name": "Staff",
+            "primary_unit_name": "CSSD",
+            "status_user": "aktif"
+        },
+        {
+            "username": "firman.hafithudin",
+            "email": "firman.hafithudin@rsazra.co.id",
+            "nama_lengkap": "FIRMAN HAFITHUDIN SYAH, A.MD",
+            "role_name": "Staff",
+            "primary_unit_name": "Keuangan",
+            "status_user": "aktif"
+        },
+        {
+            "username": "garsiana.sri",
+            "email": "garsiana.sri@rsazra.co.id",
+            "nama_lengkap": "GARSIANA SRI HASANAH, S.FARM., APT",
+            "role_name": "Staff",
+            "primary_unit_name": "Farmasi",
+            "status_user": "aktif"
+        },
+        {
+            "username": "hadi.kurniawan",
+            "email": "hadi.kurniawan@rsazra.co.id",
+            "nama_lengkap": "HADI KURNIAWAN, S.M",
+            "role_name": "Koordinator",
+            "primary_unit_name": "AR",
+            "status_user": "aktif"
+        },
+        {
+            "username": "ika.purnamasari",
+            "email": "ika.purnamasari@rsazra.co.id",
+            "nama_lengkap": "IKA PURNAMASARI, AMK",
+            "role_name": "Staff",
+            "primary_unit_name": "NS 2",
+            "status_user": "aktif"
+        },
+        {
+            "username": "indah.nurhasanah",
+            "email": "indah.nurhasanah@rsazra.co.id",
+            "nama_lengkap": "INDAH NURHASANAH, SE",
+            "role_name": "Staff",
+            "primary_unit_name": "AO & Call center",
+            "status_user": "aktif"
+        },
+        {
+            "username": "khairun.nisa",
+            "email": "khairun.nisa@rsazra.co.id",
+            "nama_lengkap": "KHAIRUN NISA NURAKHYATI, S.Kep., Ns, MARS",
+            "role_name": "Koordinator",
+            "primary_unit_name": "SPI",
+            "status_user": "aktif"
+        },
+        {
+            "username": "m.mahfud",
+            "email": "m.mahfud@rsazra.co.id",
+            "nama_lengkap": "M MAHFUD ISRO, S.E",
+            "role_name": "Supervisor",
+            "primary_unit_name": "AR",
+            "status_user": "aktif"
+        },
+        {
+            "username": "muhammad.ardyansyah",
+            "email": "muhammad.ardyansyah@rsazra.co.id",
+            "nama_lengkap": "MUHAMMAD ARDYANSYAH PRATAMA, DR",
+            "role_name": "Koordinator",
+            "primary_unit_name": "Instalasi gawat darurat",
+            "status_user": "aktif"
+        },
+        {
+            "username": "muizar",
+            "email": "muizar@rsazra.co.id",
+            "nama_lengkap": "MUIZAR",
+            "role_name": "Staff",
+            "primary_unit_name": "Transportasi & kurir",
+            "status_user": "aktif"
+        },
+        {
+            "username": "n.ida",
+            "email": "n.ida@rsazra.co.id",
+            "nama_lengkap": "N. IDA LAELA RUBIANTI, AMK",
+            "role_name": "Koordinator",
+            "primary_unit_name": "Duty officer",
+            "status_user": "non-aktif"
+        },
+        {
+            "username": "novi.eka",
+            "email": "novi.eka@rsazra.co.id",
+            "nama_lengkap": "NOVI EKA ANDRIYANI, S.FARM., APT",
+            "role_name": "Staff",
+            "primary_unit_name": "Farmasi",
+            "status_user": "aktif"
+        },
+        {
+            "username": "puji.astuti",
+            "email": "puji.astuti@rsazra.co.id",
+            "nama_lengkap": "PUJI ASTUTI, AMK",
+            "role_name": "Koordinator",
+            "primary_unit_name": "Duty officer",
+            "status_user": "non-aktif"
+        },
+        {
+            "username": "rahayu.afiah",
+            "email": "rahayu.afiah@rsazra.co.id",
+            "nama_lengkap": "RAHAYU AFIAH SURUR, DR",
+            "role_name": "Staff",
+            "primary_unit_name": "Rawat inap",
+            "status_user": "aktif"
+        },
+        {
+            "username": "raimond.andromega",
+            "email": "raimond.andromega@rsazra.co.id",
+            "nama_lengkap": "RAIMOND ANDROMEGA, DR., M.P.H",
+            "role_name": "Koordinator",
+            "primary_unit_name": "Casemix",
+            "status_user": "aktif"
+        },
+        {
+            "username": "reny.mulyasari",
+            "email": "reny.mulyasari@rsazra.co.id",
+            "nama_lengkap": "RENY MULYASARI, AMK",
+            "role_name": "Staff",
+            "primary_unit_name": "NS 6",
+            "status_user": "aktif"
+        },
+        {
+            "username": "rhisma.hilda",
+            "email": "rhisma.hilda@rsazra.co.id",
+            "nama_lengkap": "RHISMA HILDA PRAWITA, STR. KL",
+            "role_name": "Staff",
+            "primary_unit_name": "Kesehatan lingkungan",
+            "status_user": "aktif"
+        },
+        {
+            "username": "rizki.wicaksono",
+            "email": "rizki.wicaksono@rsazra.co.id",
+            "nama_lengkap": "RIZKI WICAKSONO, DR",
+            "role_name": "Staff",
+            "primary_unit_name": "Dokter jaga",
+            "status_user": "aktif"
+        },
+        {
+            "username": "rusli",
+            "email": "rusli@rsazra.co.id",
+            "nama_lengkap": "RUSLI",
+            "role_name": "Koordinator",
+            "primary_unit_name": "Legal",
+            "status_user": "aktif"
+        },
+        {
+            "username": "sita.aisah",
+            "email": "sita.aisah@rsazra.co.id",
+            "nama_lengkap": "SITA AISAH ANGGITA, S. SOS",
+            "role_name": "Staff",
+            "primary_unit_name": "Marketing",
+            "status_user": "aktif"
+        },
+        {
+            "username": "sri.yuliani",
+            "email": "sri.yuliani@rsazra.co.id",
+            "nama_lengkap": "SRI YULIANI, S.KEP., NERS",
+            "role_name": "Koordinator",
+            "primary_unit_name": "Rawat inap",
+            "status_user": "aktif"
+        },
+        {
+            "username": "syaida.rohmani",
+            "email": "syaida.rohmani@rsazra.co.id",
+            "nama_lengkap": "SYAIDA ROHMANI, AMD FT",
+            "role_name": "Staff",
+            "primary_unit_name": "Rehabilitasi Medik & KTKA",
+            "status_user": "aktif"
+        },
+        {
+            "username": "tanti.nuriyanti",
+            "email": "tanti.nuriyanti@rsazra.co.id",
+            "nama_lengkap": "TANTI NURIYANTI, S.KEP",
+            "role_name": "Staff",
+            "primary_unit_name": "Kamar operasi",
+            "status_user": "aktif"
+        },
+        {
+            "username": "tanty.herdiyani",
+            "email": "tanty.herdiyani@rsazra.co.id",
+            "nama_lengkap": "TANTY HERDIYANI, DR. SP.PK",
+            "role_name": "Staff",
+            "primary_unit_name": "Laboratorium",
+            "status_user": "aktif"
+        },
+        {
+            "username": "tary.shintya",
+            "email": "tary.shintya@rsazra.co.id",
+            "nama_lengkap": "TARY SHINTYA SOPANDI, S. PD",
+            "role_name": "Koordinator",
+            "primary_unit_name": "Akuntansi",
+            "status_user": "aktif"
+        },
+        {
+            "username": "tetriarin.ch",
+            "email": "tetriarin.ch@rsazra.co.id",
+            "nama_lengkap": "TETRIARIN CH. DARMO, AMK",
+            "role_name": "Koordinator",
+            "primary_unit_name": "Duty officer",
+            "status_user": "non-aktif"
+        },
+        {
+            "username": "verawaty",
+            "email": "verawaty@rsazra.co.id",
+            "nama_lengkap": "VERAWATY, M. FARM., APT",
+            "role_name": "Staff",
+            "primary_unit_name": "Farmasi",
+            "status_user": "non-aktif"
+        },
+        {
+            "username": "wida.karantina",
+            "email": "wida.karantina@rsazra.co.id",
+            "nama_lengkap": "WIDA KARANTINA, AMK",
+            "role_name": "Staff",
+            "primary_unit_name": "NS 7",
+            "status_user": "aktif"
+        },
+        {
+            "username": "wita.rostania",
+            "email": "wita.rostania@rsazra.co.id",
+            "nama_lengkap": "WITA ROSTANIA, DR., SP.A",
+            "role_name": "Staff",
+            "primary_unit_name": "Rawat jalan",
+            "status_user": "aktif"
+        },
+        {
+            "username": "yanti.haptiani",
+            "email": "yanti.haptiani@rsazra.co.id",
+            "nama_lengkap": "YANTI HAPTIANI, S.KEP., NERS",
+            "role_name": "Koordinator",
+            "primary_unit_name": "Rawat inap",
+            "status_user": "aktif"
+        },
+        {
+            "username": "yuliana",
+            "email": "yuliana@rsazra.co.id",
+            "nama_lengkap": "YULIANA, AMK",
+            "role_name": "Koordinator",
+            "primary_unit_name": "Hemodialisa",
+            "status_user": "aktif"
+        },
+        {
+            "username": "ade.sasmita",
+            "email": "ade.sasmita@rsazra.co.id",
+            "nama_lengkap": "ADE SASMITA, SE",
+            "role_name": "Koordinator",
+            "primary_unit_name": "Umum & Perizinan",
+            "status_user": "non-aktif"
+        },
+        {
+            "username": "anna.suhardining",
+            "email": "anna.suhardining@rsazra.co.id",
+            "nama_lengkap": "ANNA SUHARDINING, S.Kep., Ns",
+            "role_name": "Koordinator",
+            "primary_unit_name": "ICU",
+            "status_user": "non-aktif"
+        },
+        {
+            "username": "irene.sri",
+            "email": "irene.sri@rsazra.co.id",
+            "nama_lengkap": "IRENE SRI SUMARNI, AM.KEB",
+            "role_name": "Koordinator",
+            "primary_unit_name": "Kamar bersalin",
+            "status_user": "non-aktif"
+        }
+    ],
+    "multi_unit_assignments": [
+        {
+            "username": "garcinia.sativa",
+            "nama_lengkap": "GARCINIA SATIVA FIZRIA SETIADI, DR., MKM",
+            "primary_unit_name": "Farmasi",
+            "unit_names": [
+                "Farmasi",
+                "Gizi",
+                "Laboratorium",
+                "Radiologi",
+                "Rehabilitasi Medik & KTKA",
+                "Rekam medis"
+            ]
+        },
+        {
+            "username": "lili.marliani",
+            "nama_lengkap": "LILI MARLIANI, DR., MARS",
+            "primary_unit_name": "Casemix",
+            "unit_names": [
+                "Instalasi gawat darurat",
+                "Kamar bersalin",
+                "Kamar operasi",
+                "Rawat inap",
+                "Rawat jalan",
+                "ICU",
+                "NICU & PICU",
+                "Hemodialisa",
+                "Casemix"
+            ]
+        },
+        {
+            "username": "metri.julianti",
+            "nama_lengkap": "METRI JULIANTI, SE",
+            "primary_unit_name": "AR",
+            "unit_names": [
+                "AR",
+                "Kasir & Pentarifan"
+            ]
+        },
+        {
+            "username": "ria.fajarrohmi",
+            "nama_lengkap": "RIA FAJARROHMI, SE",
+            "primary_unit_name": "Akuntansi",
+            "unit_names": [
+                "Akuntansi",
+                "Pengadaan"
+            ]
+        },
+        {
+            "username": "seni.maulida",
+            "nama_lengkap": "SENI MAULIDA FITALOKA, S.KEP., NERS, M.KEP",
+            "primary_unit_name": "Hemodialisa",
+            "unit_names": [
+                "Keperawatan",
+                "Instalasi gawat darurat",
+                "Kamar operasi",
+                "Rawat inap",
+                "Rawat jalan",
+                "Hemodialisa",
+                "ICU",
+                "Kamar bersalin",
+                "NICU & PICU"
+            ]
+        },
+        {
+            "username": "thoriq.faried",
+            "nama_lengkap": "THORIQ FARIED ISHAQ, S.I. KOM",
+            "primary_unit_name": "IPSRS",
+            "unit_names": [
+                "IPSRS",
+                "Rumah Tangga & K3RS"
+            ]
+        },
+        {
+            "username": "tumpas.bangkit",
+            "nama_lengkap": "TUMPAS BANGKIT PRAYUDA, SE",
+            "primary_unit_name": "AO & Call center",
+            "unit_names": [
+                "AO & Call center",
+                "Marketing",
+                "Humas & CC",
+                "PKRS"
+            ]
+        },
+        {
+            "username": "dian.yustinanda",
+            "nama_lengkap": "DIAN YUSTINANDA, DR",
+            "primary_unit_name": "Hemodialisa",
+            "unit_names": [
+                "Hemodialisa",
+                "Rawat jalan"
+            ]
+        },
+        {
+            "username": "m.mahfud",
+            "nama_lengkap": "M MAHFUD ISRO, S.E",
+            "primary_unit_name": "AR",
+            "unit_names": [
+                "AR",
+                "Kasir & Pentarifan"
+            ]
+        },
+        {
+            "username": "yuliana",
+            "nama_lengkap": "YULIANA, AMK",
+            "primary_unit_name": "Hemodialisa",
+            "unit_names": [
+                "Rawat jalan",
+                "Hemodialisa"
+            ]
+        },
+        {
+            "username": "ade.irpan",
+            "nama_lengkap": "ADE IRPAN, SKM",
+            "primary_unit_name": "Rumah Tangga & K3RS",
+            "unit_names": [
+                "Rumah Tangga & K3RS",
+                "Kesehatan lingkungan"
+            ]
+        }
+    ]
+}

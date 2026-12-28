@@ -335,6 +335,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 checkRequiredInput('[name="dampak_fasyankes_kode"]', 'Pilih dampak pada fasyankes.');
                 checkRequiredInput('[name="rekomendasi"]', 'Rekomendasi wajib diisi.');
                 checkRequiredInput('[name="tindakan_akan_dilakukan"]', 'Tindakan yang akan dilakukan wajib diisi.');
+                checkRequiredInput('[name="pembelajaran"]', 'Pembelajaran wajib diisi.');
+                checkRequiredInput('[name="safety_alert"]', 'Safety Alert wajib diisi.');
             }
 
             if (invalids.length > 0) {
@@ -543,6 +545,23 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     if (tglPel) tglPel.addEventListener('change', syncMinInsiden);
     syncMinInsiden();
+
+    // Tampilkan kolom free text "Terdiri dari..." hanya saat "Tim" (TL-01) atau "Petugas lainnya" (TL-05) dipilih
+    const tlOlehSel = document.getElementById('tindak_lanjut_oleh_kode');
+    const tlOlehDetailWrap = document.getElementById('wrap_tindak_lanjut_oleh_detail');
+    const tlOlehDetailInput = document.getElementById('tindak_lanjut_oleh_detail');
+    function syncTindakLanjutOlehDetail(clearWhenHidden = false) {
+        if (!tlOlehSel || !tlOlehDetailWrap) return;
+        const needDetail = tlOlehSel.value === 'TL-01' || tlOlehSel.value === 'TL-05';
+        tlOlehDetailWrap.classList.toggle('d-none', !needDetail);
+        if (!needDetail && clearWhenHidden && tlOlehDetailInput) {
+            tlOlehDetailInput.value = '';
+        }
+    }
+    if (tlOlehSel) {
+        tlOlehSel.addEventListener('change', () => syncTindakLanjutOlehDetail(true));
+        syncTindakLanjutOlehDetail(false);
+    }
 
     // ------------------------------------------------------------------
     // 7. Helper Fetch Anak Master via AJAX
@@ -924,8 +943,9 @@ document.addEventListener('DOMContentLoaded', function () {
                     }
                 });
 
-                // 2. Sinkronkan kalkulator Pita Risiko, batas tanggal, dan kondisi ICD-10
+                // 2. Sinkronkan kalkulator Pita Risiko, batas tanggal, detail tindak lanjut oleh, dan kondisi ICD-10
                 syncMinInsiden();
+                syncTindakLanjutOlehDetail(false);
                 updateRiskCalculator();
                 syncTipeHarmFields();
 
@@ -1012,7 +1032,12 @@ document.addEventListener('DOMContentLoaded', function () {
 
         if (btnClear) {
             btnClear.addEventListener('click', async function () {
-                if (!confirm('Hapus seluruh isian sementara yang tersimpan otomatis?')) return;
+                const ok = await window.simutuConfirm('Hapus seluruh isian sementara yang tersimpan otomatis?', {
+                    title: 'Bersihkan Isian',
+                    confirmText: 'Ya, Bersihkan',
+                    type: 'danger',
+                });
+                if (!ok) return;
                 clearTimeout(autosaveTimer);
                 try { localStorage.removeItem(storageKey); } catch (_) {}
                 try {

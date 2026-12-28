@@ -92,7 +92,7 @@
                         <div class="col-12">
                             <label class="form-label small fw-semibold text-dark">Unit Pengusul</label>
                             <select name="unit_id" class="form-select form-select-sm @error('unit_id') is-invalid @enderror">
-                                @foreach ($units as $u)
+                                @foreach (($activeUnits ?? $units) as $u)
                                     <option value="{{ $u->id }}" {{ (string) old('unit_id', Auth::user()->unit_id) === (string) $u->id ? 'selected' : '' }}>
                                         {{ $u->nama_unit }}
                                     </option>
@@ -173,8 +173,7 @@
                 </div>
 
                 {{-- Filter Multi-Bulan + Tahun + Jenis Risiko + Status --}}
-                <form method="GET" action="{{ route('manajemen-risiko.index') }}" id="formFilterUsulan">
-                    <input type="hidden" name="tab" value="usulan">
+                <form method="GET" action="{{ route('manajemen-risiko.usulan.index') }}" id="formFilterUsulan">
                     <div class="row g-2 align-items-end">
                         <div class="col-6 col-md-2">
                             <select name="usulan_tahun" class="form-select form-select-sm" onchange="this.form.submit()">
@@ -308,7 +307,7 @@
                                             </a>
                                             @if ($canEditProp)
                                                 <form action="{{ route('manajemen-risiko.usulan.file.destroy', $prop) }}" method="POST" class="d-inline"
-                                                      onsubmit="return confirm('Hapus lampiran file {{ addslashes($prop->file_name ?: 'usulan ini') }}?');">
+                                                      data-confirm="Hapus lampiran file {{ $prop->file_name ?: 'usulan ini' }}?">
                                                     @csrf
                                                     @method('DELETE')
                                                     <button type="submit" class="btn btn-link btn-sm text-danger p-0" style="font-size: 0.78rem;" title="Hapus Lampiran">
@@ -345,7 +344,7 @@
                                         @endif
                                         @if ($canEditProp)
                                             <form action="{{ route('manajemen-risiko.usulan.destroy', $prop) }}" method="POST" class="d-inline"
-                                                  onsubmit="return confirm('Hapus usulan Risk Register ini?');">
+                                                  data-confirm="Hapus usulan Risk Register ini?">
                                                 @csrf
                                                 @method('DELETE')
                                                 <button type="submit" class="btn btn-sm btn-outline-danger py-1 px-2" title="Hapus">

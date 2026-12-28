@@ -5,21 +5,28 @@ namespace App\Http\Controllers;
 use Barryvdh\DomPDF\Facade\Pdf;
 use DB;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 
 class ExportPdfController extends Controller
 {
     public function exportChart(Request $request)
     {
+        $user = Auth::user();
+        $canAllUnits = $user && $user->hasPermission('cap_indikator_semua_unit');
+
         if ($request->is_batch) {
             ini_set('memory_limit', '512M');
             set_time_limit(300); // 5 minutes for large batches
             $batchData = json_decode($request->batch, true);
+            if (!is_array($batchData)) {
+                abort(400, 'Format batch ekspor tidak valid.');
+            }
             $tahun = $request->tahun;
             
-            $indicatorIds = array_column($batchData, 'indicator_id');
+            $indicatorIds = array_values(array_unique(array_filter(array_map('intval', array_column($batchData, 'indicator_id')))));
             $chartsByIndId = [];
             foreach ($batchData as $item) {
-                $chartsByIndId[$item['indicator_id']] = $item['chart_image'];
+                $chartsByIndId[(int) ($item['indicator_id'] ?? 0)] = $item['chart_image'] ?? null;
             }
 
             // Batch Fetch all indicators
@@ -31,6 +38,17 @@ class ExportPdfController extends Controller
                 ->get()
                 ->keyBy('id');
 
+            // Anti-IDOR batch: pastikan seluruh indikator yang diminta milik unit user
+            if (!$canAllUnits) {
+                foreach ($indicatorIds as $reqId) {
+                    $indRow = $indicatorsData->get($reqId);
+                    $indUnitId = (int) ($indRow->unit_id ?? 0);
+                    if (!$indRow || !$user || $indUnitId <= 0 || !$user->hasUnit($indUnitId)) {
+                        abort(403, 'Anda tidak memiliki akses untuk mengekspor indikator unit lain.');
+                    }
+                }
+            }
+
             // Batch Fetch all monthly reports
             $allReports = DB::table('tbl_laporan_dan_analis')
                 ->whereIn('indikator_id', $indicatorIds)
@@ -38,6 +56,7 @@ class ExportPdfController extends Controller
                 ->selectRaw('
                     indikator_id,
                     EXTRACT(MONTH FROM tanggal_laporan) as bulan,
+                    COUNT(id) as jml_row,
                     SUM(numerator) as total_numerator,
                     SUM(denominator) as total_denominator,
                     AVG(nilai) as rata_nilai
@@ -75,17 +94,29 @@ class ExportPdfController extends Controller
                 if (!$ind) continue;
 
                 $indReports = $allReports->get($id, collect())->keyBy('bulan');
+                $isAbsolutInd = \App\Models\tbl_indikator::isAbsolutRow($ind);
                 $monthlyData = [];
                 
                 foreach ($selectedMonths as $mIdx) {
                     $m = $mIdx + 1;
                     $rep = $indReports->get($m);
+                    $pencapaian = null;
+                    if ($rep) {
+                        if ($isAbsolutInd) {
+                            $pencapaian = round((float) $rep->total_numerator, 2);
+                        } elseif ((float) $rep->total_denominator > 0) {
+                            $pencapaian = round(((float) $rep->total_numerator / (float) $rep->total_denominator) * 100, 2);
+                        }
+                    }
                     $monthlyData[] = [
                         'bulan' => $months[$mIdx],
-                        'numerator' => $rep ? $rep->total_numerator : 0,
-                        'denominator' => $rep ? $rep->total_denominator : 0,
-                        'pencapaian' => $rep ? round($rep->rata_nilai, 2) : 0,
-                        'target' => (float) $ind->target_indikator
+                        'numerator' => $rep ? (int) $rep->total_numerator : 0,
+                        'denominator' => $rep ? (int) $rep->total_denominator : 0,
+                        'pencapaian' => $pencapaian,
+                        'has_data' => $rep !== null,
+                        'is_absolut' => $isAbsolutInd,
+                        'tercapai' => $pencapaian !== null ? \App\Models\tbl_indikator::isTercapaiRow($ind, $pencapaian) : null,
+                        'target' => (float) $ind->target_indikator,
                     ];
                 }
 
@@ -162,12 +193,21 @@ class ExportPdfController extends Controller
             return redirect()->back()->with('error', 'Indikator tidak ditemukan');
         }
 
+        // Anti-IDOR single export
+        if (!$canAllUnits) {
+            $indUnitId = (int) ($indicator->unit_id ?? 0);
+            if (!$user || $indUnitId <= 0 || !$user->hasUnit($indUnitId)) {
+                abort(403, 'Anda tidak memiliki akses untuk mengekspor indikator unit lain.');
+            }
+        }
+
         // Fetch monthly data
         $reports = DB::table('tbl_laporan_dan_analis')
             ->where('indikator_id', $indicatorId)
             ->whereYear('tanggal_laporan', $tahun)
             ->selectRaw('
                 EXTRACT(MONTH FROM tanggal_laporan) as bulan,
+                COUNT(id) as jml_row,
                 SUM(numerator) as total_numerator,
                 SUM(denominator) as total_denominator,
                 AVG(nilai) as rata_nilai
@@ -184,18 +224,30 @@ class ExportPdfController extends Controller
             sort($selectedMonths);
         }
 
+        $isAbsolutInd = \App\Models\tbl_indikator::isAbsolutRow($indicator);
         $monthlyData = [];
         $months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
         
         foreach ($selectedMonths as $mIdx) {
             $m = $mIdx + 1;
             $rep = $reports->get($m);
+            $pencapaian = null;
+            if ($rep) {
+                if ($isAbsolutInd) {
+                    $pencapaian = round((float) $rep->total_numerator, 2);
+                } elseif ((float) $rep->total_denominator > 0) {
+                    $pencapaian = round(((float) $rep->total_numerator / (float) $rep->total_denominator) * 100, 2);
+                }
+            }
             $monthlyData[] = [
                 'bulan' => $months[$mIdx],
-                'numerator' => $rep ? $rep->total_numerator : 0,
-                'denominator' => $rep ? $rep->total_denominator : 0,
-                'pencapaian' => $rep ? round($rep->rata_nilai, 2) : 0,
-                'target' => (float) $indicator->target_indikator
+                'numerator' => $rep ? (int) $rep->total_numerator : 0,
+                'denominator' => $rep ? (int) $rep->total_denominator : 0,
+                'pencapaian' => $pencapaian,
+                'has_data' => $rep !== null,
+                'is_absolut' => $isAbsolutInd,
+                'tercapai' => $pencapaian !== null ? \App\Models\tbl_indikator::isTercapaiRow($indicator, $pencapaian) : null,
+                'target' => (float) $indicator->target_indikator,
             ];
         }
 
@@ -254,14 +306,36 @@ class ExportPdfController extends Controller
 
     public function exportPdsa(Request $request)
     {
-        $filterUnit = $request->unit_id;
+        $user = Auth::user();
+        $canAllUnits = $user && $user->hasPermission('cap_indikator_semua_unit');
+
+        $filterUnit = $request->filled('unit_id') ? (int) $request->unit_id : null;
         $filterTahun = $request->tahun;
+
+        // Anti-IDOR PDSA export: tolak unit lain & paksa ruang lingkup ke unit milik user
+        $allowedUnitIds = null;
+        if (!$canAllUnits) {
+            if ($filterUnit !== null) {
+                if (!$user || !$user->hasUnit($filterUnit)) {
+                    abort(403, 'Anda tidak memiliki akses untuk mengekspor PDSA unit lain.');
+                }
+                $allowedUnitIds = [$filterUnit];
+            } else {
+                $allowedUnitIds = $user ? $user->unitIds() : [];
+                if (empty($allowedUnitIds)) {
+                    $allowedUnitIds = [-1];
+                }
+            }
+        }
 
         $data = DB::table('tbl_pdsa_assignments as a')
             ->leftJoin('tbl_indikator as i', 'a.indikator_id', '=', 'i.id')
             ->leftJoin('tbl_unit as u', 'a.unit_id', '=', 'u.id')
             ->leftJoin('tbl_pdsa as p', 'a.id', '=', 'p.assignment_id')
-            ->when($filterUnit, function ($query) use ($filterUnit) {
+            ->when($allowedUnitIds !== null, function ($query) use ($allowedUnitIds) {
+                $query->whereIn('a.unit_id', $allowedUnitIds);
+            })
+            ->when($allowedUnitIds === null && $filterUnit, function ($query) use ($filterUnit) {
                 $query->where('a.unit_id', $filterUnit);
             })
             ->when($filterTahun, function ($query) use ($filterTahun) {
@@ -304,15 +378,22 @@ class ExportPdfController extends Controller
             ->leftJoin('tbl_kategori_imprs as ki', 'ki.id', '=', 'k.kategori_id')
             ->leftJoin('tbl_dimensi_mutu as d', function ($join) {
                 $join->whereRaw("
-                d.id = ANY(
-                    string_to_array(k.dimensi_mutu_id::text, ',')::int[]
+                NULLIF(TRIM(k.dimensi_mutu_id::text), '') IS NOT NULL
+                AND d.id = ANY(
+                    string_to_array(TRIM(k.dimensi_mutu_id::text), ',')::int[]
                 )
             ");
             })
             ->select(
                 'k.*',
+                'i.unit_id',
                 'i.nama_indikator',
                 'i.nama_spk_mou',
+                'i.tipe_pengukuran',
+                'i.arah_target',
+                'i.target_indikator',
+                'i.target_min',
+                'i.target_max',
                 'u.nama_unit',
                 'j.nama_jenis_indikator',
                 'pp.nama_periode_pengumpulan_data',
@@ -324,8 +405,14 @@ class ExportPdfController extends Controller
             ->where('k.id', $id)
             ->groupBy(
                 'k.id',
+                'i.unit_id',
                 'i.nama_indikator',
                 'i.nama_spk_mou',
+                'i.tipe_pengukuran',
+                'i.arah_target',
+                'i.target_indikator',
+                'i.target_min',
+                'i.target_max',
                 'u.nama_unit',
                 'j.nama_jenis_indikator',
                 'pp.nama_periode_pengumpulan_data',
@@ -339,12 +426,25 @@ class ExportPdfController extends Controller
             return redirect()->back()->with('error', 'Data tidak ditemukan');
         }
 
+        // Anti-IDOR profile export
+        $user = Auth::user();
+        if (!$user || !$user->hasPermission('cap_indikator_semua_unit')) {
+            $indUnitId = (int) ($data->unit_id ?? 0);
+            if (!$user || $indUnitId <= 0 || !$user->hasUnit($indUnitId)) {
+                abort(403, 'Anda tidak memiliki akses ke profil indikator unit lain.');
+            }
+        }
+
         $pdf = Pdf::loadView('menu.ExportPdf.profile', compact('data'))
             ->setPaper('A4', 'portrait');
 
-        return $pdf->stream(
-            'Profile_Indikator_' . str_replace(' ', '_', $data->nama_indikator) . '.pdf'
-        );
+        $safeName = preg_replace('/[^A-Za-z0-9._-]+/', '_', (string) $data->nama_indikator);
+        $safeName = trim((string) $safeName, '_');
+        if ($safeName === '') {
+            $safeName = 'Indikator_' . $id;
+        }
+
+        return $pdf->stream('Profile_Indikator_' . $safeName . '.pdf');
     }
 
     public function exportCapaianTable(Request $request)
@@ -355,15 +455,23 @@ class ExportPdfController extends Controller
         $months = json_decode($request->input('months', '[]'), true) ?: [];
         $rows = json_decode($request->input('rows', '[]'), true) ?: [];
 
-        // Enrich nama_spk_mou otomatis untuk indikator yang memiliki SPK/MoU
+        // Enrich nama_spk_mou otomatis untuk indikator yang memiliki SPK/MoU (terisolasi per unit untuk non-Tim Mutu)
+        $user = Auth::user();
+        $canAllUnits = $user && $user->hasPermission('cap_indikator_semua_unit');
         if (!empty($rows)) {
             $names = array_values(array_unique(array_filter(array_column($rows, 'nama'))));
             if (!empty($names)) {
-                $spkMap = DB::table('tbl_indikator')
+                $spkQuery = DB::table('tbl_indikator')
                     ->whereIn('nama_indikator', $names)
                     ->whereNotNull('nama_spk_mou')
-                    ->where('nama_spk_mou', '!=', '')
-                    ->pluck('nama_spk_mou', 'nama_indikator');
+                    ->where('nama_spk_mou', '!=', '');
+
+                if (!$canAllUnits) {
+                    $unitIds = $user ? $user->unitIds() : [];
+                    $spkQuery->whereIn('unit_id', !empty($unitIds) ? $unitIds : [-1]);
+                }
+
+                $spkMap = $spkQuery->pluck('nama_spk_mou', 'nama_indikator');
 
                 foreach ($rows as &$r) {
                     if (empty($r['nama_spk_mou']) && !empty($r['nama']) && isset($spkMap[$r['nama']])) {

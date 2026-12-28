@@ -6,6 +6,7 @@ return [
         'icon' => 'ri-dashboard-line',
         'menus' => [
             ['key' => 'dashboard', 'label' => 'Dashboard', 'route' => 'dashboard'],
+            ['key' => 'grafik_indikator', 'label' => 'Grafik Indikator', 'route' => 'dashboard.indikator-mutu'],
             ['key' => 'master_indikator', 'label' => 'Master Indikator', 'route' => 'master-indikator.index'],
             ['key' => 'kamus_indikator', 'label' => 'Profil Indikator', 'route' => 'kamus-indikator.index'],
             ['key' => 'laporan_analis', 'label' => 'Pengisian Indikator', 'route' => 'laporan-analis.index'],

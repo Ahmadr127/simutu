@@ -25,6 +25,23 @@ class CheckRoleAccess
             return $next($request);
         }
 
+        // auto-logout jika user sudah dinonaktifkan
+        if (strtolower(trim((string) ($user->status_user ?? ''))) !== 'aktif') {
+            Auth::logout();
+            if ($request->hasSession()) {
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+            }
+
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Akun Anda tidak aktif.'], 401);
+            }
+
+            return redirect()->route('login')
+                ->withErrors(['username' => 'Akun Anda tidak aktif.'])
+                ->with('error', 'Akun Anda tidak aktif.');
+        }
+
         // super admin bebas akses
         if ((int) $user->role_id === 1) {
             return $next($request);
@@ -35,8 +52,17 @@ class CheckRoleAccess
             return $next($request);
         }
 
-        // cek hak akses via cache User::hasPermission() (tanpa query SQL berulang)
-        if (!$user->hasPermission($menuKey)) {
+        // cek hak akses via cache User::hasPermission() (mendukung multi-key OR dipisah '|')
+        $keys = array_values(array_filter(array_map('trim', explode('|', $menuKey))));
+        $allowed = empty($keys);
+        foreach ($keys as $key) {
+            if ($user->hasPermission($key)) {
+                $allowed = true;
+                break;
+            }
+        }
+
+        if (!$allowed) {
             return redirect()->route('unauthorized');
         }
 

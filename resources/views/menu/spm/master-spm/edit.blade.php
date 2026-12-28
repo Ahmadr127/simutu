@@ -50,9 +50,19 @@
                     </div>
 
                     <div class="card-body">
+                        @if (!empty($targetPeriode) && strtolower((string) ($targetPeriode->status ?? '')) !== 'aktif')
+                            <div class="alert alert-info border-0 shadow-sm mb-3 d-flex align-items-center gap-2" style="border-radius: 10px;">
+                                <i class="bi bi-calendar2-event-fill"></i>
+                                <span>
+                                    Anda sedang mengedit SPM untuk <strong>Periode {{ $targetPeriode->tahun }}</strong>.
+                                    Perubahan tidak akan memengaruhi data periode yang sedang berjalan.
+                                </span>
+                            </div>
+                        @endif
                         <form action="{{ route('master-spm.update', $spm->id) }}" method="POST">
                             @csrf
                             @method('PUT')
+                            <input type="hidden" name="target_periode_id" value="{{ old('target_periode_id', $targetPeriodeId ?? '') }}">
 
                             {{-- ================= NAMA SPM ================= --}}
                             <div class="row mb-3 align-items-center">
@@ -78,11 +88,28 @@
                                     <select name="unit_id" class="form-control" required>
                                         @foreach ($units as $unit)
                                             <option value="{{ $unit->id }}"
-                                                {{ $spm->unit_id == $unit->id ? 'selected' : '' }}>
+                                                {{ old('unit_id', $spm->unit_id) == $unit->id ? 'selected' : '' }}>
                                                 {{ $unit->nama_unit }}
                                             </option>
                                         @endforeach
                                     </select>
+                                </div>
+                            </div>
+
+                            {{-- ================= SUB UNIT (OPSIONAL / FREE TEXT) ================= --}}
+                            <div class="row mb-3 align-items-start">
+                                <div class="col-md-4 pt-md-2">
+                                    <label>Sub Unit</label>
+                                </div>
+                                <div class="col-md-8">
+                                    <input type="text" name="sub_unit" maxlength="150"
+                                        class="form-control @error('sub_unit') is-invalid @enderror"
+                                        value="{{ old('sub_unit', $spm->sub_unit ?? '') }}"
+                                        placeholder="Contoh: Kesehatan Lingkungan, CSSD, Laundry (opsional)">
+                                    <small class="text-muted">Opsional — hanya sebagai keterangan tambahan, tidak memengaruhi hak akses unit.</small>
+                                    @error('sub_unit')
+                                        <small class="text-danger d-block mt-1">{{ $message }}</small>
+                                    @enderror
                                 </div>
                             </div>
 

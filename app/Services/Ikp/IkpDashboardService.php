@@ -25,9 +25,12 @@ class IkpDashboardService
      *   bulanan:array<int,array{insiden:int,is_future:bool,status:string}>
      * }
      */
-    public function ringkasan(int $tahun, ?int $bulan = null): array
+    public function ringkasan(int $tahun, ?int $bulan = null, ?array $unitIds = null): array
     {
-        $dasar = fn (): Builder => $this->dasar($tahun, $bulan);
+        $normalizedUnitIds = $unitIds !== null
+            ? array_values(array_unique(array_map('intval', $unitIds)))
+            : null;
+        $dasar = fn (): Builder => $this->dasar($tahun, $bulan, $normalizedUnitIds);
 
         // 1. Agregasi total dan Respon Time SLA dalam 1 query
         $agg = $dasar()
@@ -41,48 +44,25 @@ class IkpDashboardService
 
         $total = $agg ? (int) $agg->total : 0;
 
-        // 2. Hitung jumlah insiden per pita risiko menghormati snapshot historis (grade_label_snapshot & grade_warna_snapshot)
+        // 2. Hitung jumlah insiden per kode unik grade_risiko (selalu menyatu per kode master, tidak pecah karena edit label/warna)
         $gradeRows = $total > 0
             ? $dasar()
                 ->whereNotNull('grade_risiko')
-                ->selectRaw('grade_risiko, grade_label_snapshot, grade_warna_snapshot, COUNT(*) AS jumlah')
-                ->groupBy('grade_risiko', 'grade_label_snapshot', 'grade_warna_snapshot')
+                ->selectRaw('grade_risiko, COUNT(*) AS jumlah, MAX(grade_label_snapshot) AS snap_label, MAX(grade_warna_snapshot) AS snap_warna')
+                ->groupBy('grade_risiko')
                 ->get()
             : collect();
 
         $allGrades = MasterCacheService::ikpGrades(false);
-        $gradesByKey = $allGrades->keyBy('grade');
-
         $perGradeTotal = [];
-        $bucketsByGrade = [];
+        $fallbackMeta = [];
         foreach ($gradeRows as $row) {
             $gKey = (string) $row->grade_risiko;
-            $cnt = (int) $row->jumlah;
-            $masterG = $gradesByKey->get($gKey);
-
-            $lbl = trim((string) ($row->grade_label_snapshot ?? ''));
-            if ($lbl === '') {
-                $lbl = $masterG?->label ?: ucfirst($gKey);
-            }
-            $hexRaw = trim((string) ($row->grade_warna_snapshot ?? ''));
-            $hex = preg_match('/^#[0-9a-fA-F]{6}$/', $hexRaw)
-                ? strtolower($hexRaw)
-                : ($masterG ? $masterG->hexColor('#64748b') : '#64748b');
-
-            $perGradeTotal[$gKey] = ($perGradeTotal[$gKey] ?? 0) + $cnt;
-            $bKey = strtolower($lbl) . '|' . $hex;
-            if (!isset($bucketsByGrade[$gKey][$bKey])) {
-                $bucketsByGrade[$gKey][$bKey] = [
-                    'grade' => $gKey,
-                    'label' => $lbl,
-                    'singkatan' => $masterG ? $masterG->shortCode() : strtoupper(mb_substr($lbl, 0, 2)),
-                    'warna_hex' => $hex,
-                    'text_color' => IkpGradeRisiko::contrastForHex($hex),
-                    'jumlah' => 0,
-                    'tindak_lanjut' => $masterG?->tindak_lanjut,
-                ];
-            }
-            $bucketsByGrade[$gKey][$bKey]['jumlah'] += $cnt;
+            $perGradeTotal[$gKey] = (int) $row->jumlah;
+            $fallbackMeta[$gKey] = [
+                'label' => trim((string) ($row->snap_label ?? '')),
+                'warna' => trim((string) ($row->snap_warna ?? '')),
+            ];
         }
 
         $peta = [];
@@ -94,38 +74,40 @@ class IkpDashboardService
             $cnt = (int) ($perGradeTotal[$gKey] ?? 0);
             $seenGrades[$gKey] = true;
 
-            if (!empty($bucketsByGrade[$gKey])) {
-                $peta[$gKey] = $cnt;
-                foreach ($bucketsByGrade[$gKey] as $bucket) {
-                    $petaItems[] = $bucket;
-                }
-                continue;
-            }
-
-            if ($g->is_aktif === false) {
+            if ($cnt === 0 && $g->is_aktif === false) {
                 continue;
             }
 
             $hex = $g->hexColor('#64748b');
-            $peta[$gKey] = 0;
+            $peta[$gKey] = $cnt;
             $petaItems[] = [
                 'grade' => $gKey,
-                'label' => $g->label,
+                'label' => $g->label ?: ucfirst($gKey),
                 'singkatan' => $g->shortCode(),
                 'warna_hex' => $hex,
                 'text_color' => IkpGradeRisiko::contrastForHex($hex),
-                'jumlah' => 0,
+                'jumlah' => $cnt,
                 'tindak_lanjut' => $g->tindak_lanjut,
             ];
         }
 
         // Sertakan data historis bila ada kode grade di tbl_ikp yang sudah tidak terdaftar di master
-        foreach ($bucketsByGrade as $gKey => $buckets) {
+        foreach ($perGradeTotal as $gKey => $cnt) {
             if (!isset($seenGrades[$gKey])) {
-                $peta[$gKey] = (int) ($perGradeTotal[$gKey] ?? 0);
-                foreach ($buckets as $bucket) {
-                    $petaItems[] = $bucket;
-                }
+                $fb = $fallbackMeta[$gKey] ?? [];
+                $lbl = ($fb['label'] ?? '') !== '' ? $fb['label'] : ucfirst($gKey);
+                $hexRaw = $fb['warna'] ?? '';
+                $hex = preg_match('/^#[0-9a-fA-F]{6}$/', $hexRaw) ? strtolower($hexRaw) : '#64748b';
+                $peta[$gKey] = $cnt;
+                $petaItems[] = [
+                    'grade' => $gKey,
+                    'label' => $lbl,
+                    'singkatan' => strtoupper(mb_substr($lbl, 0, 2)),
+                    'warna_hex' => $hex,
+                    'text_color' => IkpGradeRisiko::contrastForHex($hex),
+                    'jumlah' => $cnt,
+                    'tindak_lanjut' => null,
+                ];
             }
         }
 
@@ -158,6 +140,7 @@ class IkpDashboardService
             ->where('i.status_laporan', '!=', Ikp::STATUS_DRAFT)
             ->whereYear('i.tgl_waktu_insiden', $tahun)
             ->when($bulan, fn ($q) => $q->whereMonth('i.tgl_waktu_insiden', $bulan))
+            ->when($normalizedUnitIds !== null, fn ($q) => $q->whereIn('i.unit_id', $normalizedUnitIds))
             ->distinct()
             ->count('p.opsi_kode');
 
@@ -167,7 +150,7 @@ class IkpDashboardService
         );
 
         // Status bulanan 12 bulan (tidak terpengaruh filter bulan)
-        $perBulan = $this->dasar($tahun, null)
+        $perBulan = $this->dasar($tahun, null, $normalizedUnitIds)
             ->selectRaw('EXTRACT(MONTH FROM tgl_waktu_insiden)::int AS bulan, COUNT(*) AS jumlah')
             ->groupByRaw('EXTRACT(MONTH FROM tgl_waktu_insiden)')
             ->pluck('jumlah', 'bulan');
@@ -206,12 +189,13 @@ class IkpDashboardService
         ];
     }
 
-    private function dasar(int $tahun, ?int $bulan): Builder
+    private function dasar(int $tahun, ?int $bulan, ?array $unitIds = null): Builder
     {
         return Ikp::query()
             ->where('status_laporan', '!=', Ikp::STATUS_DRAFT)
             ->whereYear('tgl_waktu_insiden', $tahun)
-            ->when($bulan, fn (Builder $q) => $q->whereMonth('tgl_waktu_insiden', $bulan));
+            ->when($bulan, fn (Builder $q) => $q->whereMonth('tgl_waktu_insiden', $bulan))
+            ->when($unitIds !== null, fn (Builder $q) => $q->whereIn('unit_id', $unitIds));
     }
 
     /**

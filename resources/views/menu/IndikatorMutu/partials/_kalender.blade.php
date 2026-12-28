@@ -47,9 +47,14 @@
 
                             <div class="d-block mt-1 text-center">
                                 @if ($sudahIsi)
+                                    @php $isAbsolutCal = \App\Models\tbl_indikator::isAbsolutRow($selectedIndikator ?? null); @endphp
                                     <span class="dot bg-success d-block mx-auto mb-1"></span>
                                     <small class="text-muted fw-semibold" style="font-size: 0.75rem;">
-                                        {{ $pengisian->numerator }} / {{ $pengisian->denominator }}
+                                        @if ($isAbsolutCal)
+                                            {{ $pengisian->numerator }}
+                                        @else
+                                            {{ $pengisian->numerator }} / {{ $pengisian->denominator }}
+                                        @endif
                                     </small>
                                 @else
                                     <span class="dot border d-block mx-auto"></span>

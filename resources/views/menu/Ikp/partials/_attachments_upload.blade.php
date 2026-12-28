@@ -91,7 +91,9 @@
                 </div>
                 @if ($statusNow !== \App\Models\Ikp\Ikp::STATUS_SELESAI)
                     <form action="{{ route('ikp.selesai', $ikp) }}" method="POST" class="d-inline"
-                          onsubmit="return confirm('Tandai laporan IKP ini sebagai Selesai? Seluruh notifikasi penugasan aktif pada laporan ini akan diselesaikan.');">
+                          data-confirm="Tandai laporan IKP ini sebagai Selesai? Seluruh notifikasi penugasan aktif pada laporan ini akan diselesaikan."
+                          data-confirm-title="Selesaikan Laporan IKP"
+                          data-confirm-ok="Ya, Tandai Selesai">
                         @csrf
                         <button type="submit" class="btn btn-sm btn-success fw-semibold px-3">
                             <i class="bi bi-check-circle me-1"></i> Tandai Selesai
@@ -194,7 +196,7 @@
                                     <i class="bi bi-arrow-repeat me-1"></i> Ganti File
                                 </button>
                                 <form action="{{ route('ikp.attachment.destroy', $att) }}" method="POST" class="d-inline"
-                                      onsubmit="return confirm('Hapus lampiran bukti {{ addslashes($att->file_name) }} secara permanen?');">
+                                      data-confirm="Hapus lampiran bukti {{ $att->file_name }} secara permanen?">
                                     @csrf
                                     @method('DELETE')
                                     <button type="submit" class="btn btn-sm btn-outline-danger py-1 px-2" title="Hapus file">

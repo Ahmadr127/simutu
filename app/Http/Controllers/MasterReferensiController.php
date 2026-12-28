@@ -32,8 +32,9 @@ class MasterReferensiController extends Controller
 
     private function authorizeTimMutu(): void
     {
-        if (!IkpAksesService::isTimMutu(Auth::user())) {
-            abort(403, 'Halaman Master Referensi Mutu & Risiko hanya dapat diakses oleh Administrator dan Tim Mutu.');
+        $user = Auth::user();
+        if (!$user || (!$user->hasPermission('cap_ikp_semua_unit') && !$user->hasPermission('cap_mr_kelola_semua_unit'))) {
+            abort(403, 'Anda tidak memiliki izin untuk mengakses halaman Master Referensi Mutu & Risiko.');
         }
     }
 

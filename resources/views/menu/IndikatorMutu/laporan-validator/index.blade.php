@@ -5,7 +5,8 @@
 @php
     use Carbon\Carbon;
     
-    $isAdminMutu = in_array(auth()->user()->unit_id, [1, 2]);
+    $isAdminMutu = auth()->user()->hasPermission('cap_indikator_semua_unit');
+    $canSelectUnit = $isAdminMutu || auth()->user()->hasMultipleUnits();
     $periodeMulai = Carbon::parse($periode->tanggal_mulai);
     $periodeSelesai = Carbon::parse($periode->tanggal_selesai);
     $tahunAktif = range($periodeMulai->year, $periodeSelesai->year);
@@ -29,11 +30,11 @@
                 <div class="col">
                     <form id="filterForm" method="GET" action="{{ url()->current() }}"
                         class="row g-3 align-items-end">
-                        @if (in_array(auth()->user()->unit_id, [1, 2]))
+                        @if ($canSelectUnit)
                             <div class="col-md-3">
                                 <label class="filter-label">Unit</label>
                                 <select name="unit_id" class="form-select" onchange="filterForm.submit()">
-                                    <option value="">-- Semua Unit --</option>
+                                    <option value="">{{ $isAdminMutu ? '-- Semua Unit --' : '-- Semua Unit Saya --' }}</option>
                                     @foreach ($units as $u)
                                         <option value="{{ $u->id }}"
                                             {{ $selectedUnitId == $u->id ? 'selected' : '' }}>
@@ -128,7 +129,7 @@
                                             <th class="text-center">NO</th>
                                             <th class="text-center">AKSI</th>
                                             <th style="min-width: 350px;">INDIKATOR</th>
-                                            @if ($isAdminMutu)
+                                            @if ($canSelectUnit)
                                                 <th class="text-center">UNIT</th>
                                             @endif
                                             <th class="text-center">TARGET</th>
@@ -146,6 +147,7 @@
                                                     $selectedIndikatorId == $indikator->id;
 
                                                 $colColor = '';
+                                                $colStyle = '';
                                                 $filterKategori = strtolower(request('kategori_indikator'));
                                                 $jenisDb = strtolower($indikator->kategori_indikator ?? '');
 
@@ -155,13 +157,13 @@
                                                     } elseif ($filterKategori === 'prioritas rs') {
                                                         $colColor = 'table-success';
                                                     } elseif ($filterKategori === 'prioritas unit') {
-                                                        $colColor = 'table-light';
+                                                        $colColor = 'table-secondary';
                                                     } elseif ($filterKategori === 'mutu kontrak klinis') {
-                                                        $colColor = 'table-info';
+                                                        $colStyle = '--bs-table-bg: #dbeafe; --bs-table-accent-bg: #dbeafe; background-color: #dbeafe !important;';
                                                     } elseif ($filterKategori === 'mutu kontrak manajemen') {
-                                                        $colColor = 'table-warning';
+                                                        $colStyle = '--bs-table-bg: #f3e8ff; --bs-table-accent-bg: #f3e8ff; background-color: #f3e8ff !important;';
                                                     } elseif ($filterKategori === 'mutu unit') {
-                                                        $colColor = 'table-primary';
+                                                        $colColor = 'table-info';
                                                     }
                                                 } else {
                                                     if (str_contains($jenisDb, 'nasional')) {
@@ -169,22 +171,26 @@
                                                     } elseif (str_contains($jenisDb, 'prioritas rs')) {
                                                         $colColor = 'table-success';
                                                     } elseif (str_contains($jenisDb, 'prioritas unit')) {
-                                                        $colColor = 'table-light';
+                                                        $colColor = 'table-secondary';
                                                     } elseif (str_contains($jenisDb, 'mutu kontrak klinis')) {
-                                                        $colColor = 'table-info';
+                                                        $colStyle = '--bs-table-bg: #dbeafe; --bs-table-accent-bg: #dbeafe; background-color: #dbeafe !important;';
                                                     } elseif (str_contains($jenisDb, 'mutu kontrak manajemen')) {
-                                                        $colColor = 'table-warning';
+                                                        $colStyle = '--bs-table-bg: #f3e8ff; --bs-table-accent-bg: #f3e8ff; background-color: #f3e8ff !important;';
                                                     } elseif (str_contains($jenisDb, 'mutu unit')) {
-                                                        $colColor = 'table-primary';
+                                                        $colColor = 'table-info';
                                                     }
                                                 }
                                             @endphp
 
+                                            @php
+                                                $isAbsolutInd = \App\Models\tbl_indikator::isAbsolutRow($indikator);
+                                            @endphp
                                             <tr onclick="loadCalendar({{ $indikator->id }}, {{ $indikator->unit_id }})" 
                                                 class="{{ $isSelected ? 'table-active' : '' }}"
                                                 style="cursor: pointer;"
                                                 data-indikator-id="{{ $indikator->id }}"
-                                                data-unit-id="{{ $indikator->unit_id }}">
+                                                data-unit-id="{{ $indikator->unit_id }}"
+                                                data-tipe-pengukuran="{{ $indikator->tipe_pengukuran ?? 'persentase' }}">
                                                 <td class="text-center">{{ $loop->iteration }}</td>
                                                 <td class="text-center" onclick="event.stopPropagation()">
                                                     <a href="javascript:void(0)" onclick="loadCalendar({{ $indikator->id }}, {{ $indikator->unit_id }}); event.stopPropagation();"
@@ -192,65 +198,27 @@
                                                         <i class="{{ $isSelected ? 'bi bi-calendar-check-fill text-primary' : 'bi bi-calendar-check text-primary' }}" style="font-size: 1.25rem;"></i>
                                                     </a>
                                                 </td>
-                                                <td class="{{ $colColor }} fw-semibold">
-                                                    <div class="d-flex flex-wrap align-items-center gap-1">
-                                                        <span>{{ $indikator->nama_indikator }}</span>
-                                                        @if (str_contains($jenisDb, 'mutu kontrak klinis'))
-                                                            <span class="badge" style="background: #dbeafe; color: #1d4ed8; border: 1px solid #93c5fd; font-size: 0.68rem;">
-                                                                Kontrak Klinis
-                                                            </span>
-                                                        @elseif (str_contains($jenisDb, 'mutu kontrak manajemen'))
-                                                            <span class="badge" style="background: #f3e8ff; color: #6b21a8; border: 1px solid #d8b4fe; font-size: 0.68rem;">
-                                                                Kontrak Manajemen
-                                                            </span>
-                                                        @endif
-                                                    </div>
+                                                <td class="{{ $colColor }} fw-semibold" @if ($colStyle) style="{{ $colStyle }}" @endif>
+                                                    <div>{{ $indikator->nama_indikator }}</div>
                                                     @if (!empty($indikator->nama_spk_mou))
                                                         <div class="fw-normal mt-1" style="font-size: 0.76rem; color: #334155;">
-                                                            <i class="bi bi-file-earmark-text me-1 text-primary"></i>SPK/MoU: <strong>{{ $indikator->nama_spk_mou }}</strong>
+                                                            {{ $indikator->nama_spk_mou }}
                                                         </div>
                                                     @endif
                                                 </td>
-                                                @if ($isAdminMutu)
+                                                @if ($canSelectUnit)
                                                     <td class="text-center">{{ $indikator->nama_unit }}</td>
                                                 @endif
-                                                <td class="text-center">
-                                                    @php
-                                                        $targetText = '';
-
-                                                        $formatNumber = function ($value) {
-                                                            if (floor($value) == $value) {
-                                                                return number_format($value, 0);
-                                                            }
-                                                            return $value;
-                                                        };
-                                                        if ($indikator->arah_target === 'lebih_besar') {
-                                                            $targetText =
-                                                                '≥ ' .
-                                                                $formatNumber($indikator->target_indikator) .
-                                                                '%';
-                                                        } elseif ($indikator->arah_target === 'lebih_kecil') {
-                                                            $targetText =
-                                                                '≤ ' .
-                                                                $formatNumber($indikator->target_indikator) .
-                                                                '%';
-                                                        } elseif ($indikator->arah_target === 'range') {
-                                                            $targetText =
-                                                                $formatNumber($indikator->target_min) .
-                                                                '% - ' .
-                                                                $formatNumber($indikator->target_max) .
-                                                                '%';
-                                                        }
-                                                    @endphp
-                                                    {{ $targetText }}
+                                                <td class="text-center text-nowrap">
+                                                    {{ \App\Models\tbl_indikator::formatTargetRow($indikator) }}
                                                 </td>
                                                 <td class="text-center">
                                                     @if ($nilaiRekap === null && $nilaiDenom === null)
                                                         <span>-</span>
-                                                    @elseif((int) $nilaiDenom === 0)
+                                                    @elseif(!$isAbsolutInd && (int) $nilaiDenom === 0)
                                                         <span>N/A</span>
                                                     @else
-                                                        {{ fmod($nilaiRekap, 1) == 0 ? number_format($nilaiRekap, 0) : number_format($nilaiRekap, 1) }}%
+                                                        {{ \App\Models\tbl_indikator::formatCapaianRow($indikator, $nilaiRekap) }}
                                                     @endif
                                                 </td>
 
@@ -264,7 +232,7 @@
                                                 <td class="text-center">
                                                     @if ($nilaiRekap === null && $nilaiDenom === null)
                                                         <span class="badge bg-warning bg-opacity-75">Belum Mengisi</span>
-                                                    @elseif((int) $nilaiDenom === 0)
+                                                    @elseif(!$isAbsolutInd && (int) $nilaiDenom === 0)
                                                         <span class="badge bg-secondary">N/A</span>
                                                     @elseif($pencapaian === 'tercapai')
                                                         <span class="badge bg-success bg-opacity-75">Tercapai</span>
@@ -325,16 +293,19 @@
                             </div>
 
                             <div class="mb-3">
-                                <label class="form-label fw-semibold">Numerator <span class="text-danger">*</span></label>
+                                <label class="form-label fw-semibold" id="input_numerator_label">Numerator <span class="text-danger">*</span></label>
                                 <input type="number" name="numerator" id="input_numerator" class="form-control"
-                                    required step="any">
+                                    required step="any" min="0">
+                                <small class="text-muted d-none mt-1" id="input_absolut_hint">
+                                    Masukkan jumlah kejadian pada tanggal ini (isi 0 apabila tidak ada kejadian).
+                                </small>
                             </div>
 
-                            <div class="mb-3">
+                            <div class="mb-3" id="input_denominator_group">
                                 <label class="form-label fw-semibold">Denominator <span
                                         class="text-danger">*</span></label>
                                 <input type="number" name="denominator" id="input_denominator" class="form-control"
-                                    required step="any">
+                                    required step="any" min="0">
                             </div>
 
                             <div class="mb-3">
@@ -380,15 +351,15 @@
 
                         <div class="modal-body">
                             <div class="mb-3">
-                                <label class="form-label fw-semibold">Numerator</label>
+                                <label class="form-label fw-semibold" id="edit_numerator_label">Numerator</label>
                                 <input type="number" name="numerator" id="edit_numerator" class="form-control"
-                                    required>
+                                    required min="0">
                             </div>
 
-                            <div class="mb-3">
+                            <div class="mb-3" id="edit_denominator_group">
                                 <label class="form-label fw-semibold">Denominator</label>
                                 <input type="number" name="denominator" id="edit_denominator" class="form-control"
-                                    required>
+                                    required min="0">
                             </div>
 
                             <div class="mb-3">
@@ -421,7 +392,66 @@
     <script>
         let currentDataId = null;
         let currentTanggal = null;
+        let currentTipePengukuran = @json($selectedIndikator->tipe_pengukuran ?? 'persentase');
 
+        function applyTipePengukuranToInputModal(tipe) {
+            const isAbsolut = (tipe === 'absolut');
+            const numLabel = document.getElementById('input_numerator_label');
+            const numInput = document.getElementById('input_numerator');
+            const denGroup = document.getElementById('input_denominator_group');
+            const denInput = document.getElementById('input_denominator');
+            const hint = document.getElementById('input_absolut_hint');
+
+            if (numLabel) {
+                numLabel.innerHTML = isAbsolut
+                    ? 'Jumlah Kejadian <span class="text-danger">*</span>'
+                    : 'Numerator <span class="text-danger">*</span>';
+            }
+            if (numInput) {
+                numInput.step = isAbsolut ? '1' : 'any';
+            }
+            if (hint) {
+                hint.classList.toggle('d-none', !isAbsolut);
+                hint.classList.toggle('d-block', isAbsolut);
+            }
+            if (denGroup) {
+                denGroup.classList.toggle('d-none', isAbsolut);
+            }
+            if (denInput) {
+                if (isAbsolut) {
+                    denInput.removeAttribute('required');
+                    denInput.value = '0';
+                } else {
+                    denInput.setAttribute('required', 'required');
+                }
+            }
+        }
+
+        function applyTipePengukuranToEditModal(tipe) {
+            const isAbsolut = (tipe === 'absolut');
+            const numLabel = document.getElementById('edit_numerator_label');
+            const numInput = document.getElementById('edit_numerator');
+            const denGroup = document.getElementById('edit_denominator_group');
+            const denInput = document.getElementById('edit_denominator');
+
+            if (numLabel) {
+                numLabel.textContent = isAbsolut ? 'Jumlah Kejadian' : 'Numerator';
+            }
+            if (numInput) {
+                numInput.step = isAbsolut ? '1' : 'any';
+            }
+            if (denGroup) {
+                denGroup.classList.toggle('d-none', isAbsolut);
+            }
+            if (denInput) {
+                if (isAbsolut) {
+                    denInput.removeAttribute('required');
+                    denInput.value = '0';
+                } else {
+                    denInput.setAttribute('required', 'required');
+                }
+            }
+        }
 
         function handleDateClick(tanggalLaporan, sudahIsi, dataId) {
             currentTanggal = tanggalLaporan;
@@ -447,6 +477,8 @@
                 year: 'numeric'
             });
 
+            applyTipePengukuranToInputModal(currentTipePengukuran);
+
             new bootstrap.Modal(document.getElementById('modalInputData')).show();
         }
 
@@ -454,6 +486,7 @@
             fetch(`/laporan-validator/${dataId}/detail`)
                 .then(response => response.json())
                 .then(data => {
+                    const isAbsolut = Boolean(data.is_absolut || data.tipe_pengukuran === 'absolut');
 
                     // Tanggal pengisian
                     const tglIsi = new Date(data.tanggal_pengisian);
@@ -473,14 +506,35 @@
                     });
 
                     // Numerator & Denominator
+                    const numLbl = document.getElementById('detail_numerator_label');
+                    if (numLbl) numLbl.textContent = isAbsolut ? 'Jumlah Kejadian' : 'Numerator';
+                    const denCol = document.getElementById('detail_denominator_col');
+                    if (denCol) denCol.classList.toggle('d-none', isAbsolut);
+
                     document.getElementById('detail_numerator').textContent = data.numerator;
-                    document.getElementById('detail_denominator').textContent = data.denominator;
+                    document.getElementById('detail_denominator').textContent = isAbsolut ? '-' : data.denominator;
 
                     // Nilai & Status
                     const detailNilaiElem = document.getElementById('detail_nilai');
                     const badgePencapaian = document.getElementById('detail_pencapaian');
 
-                    if (data.denominator === 0) {
+                    if (isAbsolut) {
+                        const nilai = data.nilai_validator !== null && data.nilai_validator !== undefined
+                            ? Number(data.nilai_validator)
+                            : Number(data.numerator);
+                        detailNilaiElem.textContent = Number.isInteger(nilai) ? String(nilai) : nilai.toFixed(1);
+
+                        if (data.pencapaian === 'tercapai') {
+                            badgePencapaian.className = 'badge bg-success';
+                            badgePencapaian.textContent = 'Tercapai';
+                        } else if (data.pencapaian === 'tidak-tercapai') {
+                            badgePencapaian.className = 'badge bg-danger';
+                            badgePencapaian.textContent = 'Tidak Tercapai';
+                        } else {
+                            badgePencapaian.className = 'badge bg-warning bg-opacity-75';
+                            badgePencapaian.textContent = 'Belum Mengisi';
+                        }
+                    } else if (data.denominator === 0) {
                         detailNilaiElem.textContent = 'N/A';
                         badgePencapaian.className = 'badge bg-secondary';
                         badgePencapaian.textContent = 'N/A';
@@ -511,7 +565,9 @@
                 })
                 .catch(error => {
                     console.error('Error:', error);
-                    alert('Gagal memuat detail data');
+                    if (typeof window.simutuNotify === 'function') {
+                        window.simutuNotify('error', 'Gagal memuat detail data validasi. Silakan coba lagi.', 'Gagal Memuat Data');
+                    }
                 });
         }
 
@@ -520,9 +576,11 @@
             fetch(`/laporan-validator/${currentDataId}/detail`)
                 .then(res => res.json())
                 .then(data => {
+                    const tipe = data.tipe_pengukuran || currentTipePengukuran || 'persentase';
+                    applyTipePengukuranToEditModal(tipe);
 
                     document.getElementById('edit_numerator').value = data.numerator;
-                    document.getElementById('edit_denominator').value = data.denominator;
+                    document.getElementById('edit_denominator').value = tipe === 'absolut' ? 0 : data.denominator;
 
                     const form = document.getElementById('formEditData');
                     form.action = `/laporan-validator/${data.id}`;
@@ -581,6 +639,7 @@
                 const selectedRow = document.querySelector(`tr[data-indikator-id="${id}"][data-unit-id="${unitId}"]`);
                 if (selectedRow) {
                     selectedRow.classList.add('table-active');
+                    currentTipePengukuran = selectedRow.dataset.tipePengukuran || 'persentase';
                     const icon = selectedRow.querySelector('i.bi-calendar-check');
                     if (icon) {
                         icon.classList.replace('bi-calendar-check', 'bi-calendar-check-fill');

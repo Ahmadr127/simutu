@@ -10,12 +10,15 @@
         {{-- Filter Section --}}
         <div class="table-filter-section mb-4">
             <form method="GET" action="{{ route('master-spm.index') }}" class="row g-3 align-items-end">
-                @php $isAdminMutu = in_array(auth()->user()->unit_id, [1, 2]); @endphp
-                @if ($isAdminMutu)
+                @php
+                    $isAdminMutu = auth()->user()->hasPermission('cap_indikator_semua_unit');
+                    $canSelectUnit = $isAdminMutu || auth()->user()->hasMultipleUnits();
+                @endphp
+                @if ($canSelectUnit)
                     <div class="col-md-4">
                         <label class="filter-label">Unit / Organisasi</label>
                         <select name="unit_id" class="form-select" onchange="this.form.submit()">
-                            <option value="">-- Semua Unit --</option>
+                            <option value="">{{ $isAdminMutu ? '-- Semua Unit --' : '-- Semua Unit Saya --' }}</option>
                             @foreach ($units as $unit)
                                 <option value="{{ $unit->id }}"
                                     {{ request('unit_id') == $unit->id ? 'selected' : '' }}>
@@ -53,12 +56,12 @@
                         </div>
 
 
-                        <table class="table table-striped" id="table1" style="width: 100%; min-width: 1000px;">
+                        <table class="table table-striped" id="table1" data-length-change="true" data-empty-text="Belum ada data SPM untuk filter ini." style="width: 100%; min-width: 1000px;">
                                 <thead>
                                     <tr>
                                         <th class="text-center">NO</th>
                                         <th style="min-width: 350px;">SPM</th>
-                                        @if ($isAdminMutu)
+                                        @if ($canSelectUnit)
                                             <th class="text-center">UNIT</th>
                                         @endif
                                         <th class="text-center">TARGET</th>
@@ -71,9 +74,23 @@
                                     @foreach ($spms as $i => $row)
                                         <tr>
                                             <td class="text-center">{{ $i + 1 }}</td>
-                                            <td class="fw-semibold">{{ $row->nama_spm }}</td>
-                                            @if ($isAdminMutu)
-                                                <td class="text-center">{{ $row->nama_unit ?? '-' }}</td>
+                                            <td class="fw-semibold">
+                                                <div>{{ $row->nama_spm }}</div>
+                                                @if (!$canSelectUnit && !empty($row->sub_unit))
+                                                    <div class="fw-normal text-muted mt-1" style="font-size: 0.76rem;">
+                                                        {{ $row->sub_unit }}
+                                                    </div>
+                                                @endif
+                                            </td>
+                                            @if ($canSelectUnit)
+                                                <td class="text-center">
+                                                    <div>{{ $row->nama_unit ?? '-' }}</div>
+                                                    @if (!empty($row->sub_unit))
+                                                        <div class="text-muted mt-1" style="font-size: 0.76rem;">
+                                                            {{ $row->sub_unit }}
+                                                        </div>
+                                                    @endif
+                                                </td>
                                             @endif
 
                                             <td class="text-center">
@@ -98,7 +115,8 @@
                                             </td>
 
                                             <td class="text-center">
-                                                @if ($row->status_spm == 'aktif')
+                                                @php $statusSpmTampil = $row->status_periode ?? $row->status_spm; @endphp
+                                                @if ($statusSpmTampil == 'aktif')
                                                     <span class="badge bg-success">Aktif</span>
                                                 @else
                                                     <span class="badge bg-danger">Non-Aktif</span>
@@ -107,13 +125,13 @@
                                             </td>
 
                                             <td class="text-center">
-                                                <a href="{{ route('master-spm.edit', $row->id) }}"
+                                                <a href="{{ route('master-spm.edit', $row->id) . (!empty($periodeDipilih) ? '?periode_id=' . $periodeDipilih->id : '') }}"
                                                     class="btn btn-warning btn-sm">
                                                     <i class="bi bi-pencil"></i>
                                                 </a>
 
                                                 <form action="{{ route('master-spm.destroy', $row->id) }}" method="POST"
-                                                    class="d-inline" onsubmit="return confirm('Yakin ingin menghapus spm ini?')">
+                                                    class="d-inline" data-confirm="Yakin ingin menghapus spm ini?">
                                                     @csrf
                                                     @method('DELETE')
                                                     <button type="submit" class="btn btn-danger btn-sm">
@@ -130,7 +148,9 @@
                                                         class="d-inline">
                                                         @csrf
                                                         <button type="submit" class="btn btn-primary btn-sm"
-                                                            onclick="return confirm('Masukkan SPM ini ke periode aktif?')"
+                                                            data-confirm="Masukkan SPM ini ke periode aktif?"
+                                                            data-confirm-title="Aktifkan ke Periode Aktif"
+                                                            data-confirm-ok="Ya, Masukkan"
                                                             title="Aktifkan ke periode aktif">
                                                             <i class="bi bi-plus-circle"></i>
                                                         </button>

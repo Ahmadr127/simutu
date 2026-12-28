@@ -90,12 +90,54 @@ trait DashboardChartTrait
                 l.indikator_id,
                 l.unit_id,
                 EXTRACT(MONTH FROM l.tanggal_laporan) AS bulan,
+                COUNT(l.id) AS jml_row,
                 SUM(l.numerator) AS total_numerator,
                 SUM(l.denominator) AS total_denominator
             ')
             ->groupBy('l.indikator_id', 'l.unit_id', DB::raw('EXTRACT(MONTH FROM l.tanggal_laporan)'))
             ->get()
             ->groupBy('indikator_id');
+    }
+
+    /**
+     * Hitung array capaian 12 bulan sesuai tipe_pengukuran (absolut vs persentase).
+     * Untuk absolut: mengembalikan 0 bila ada laporan bernilai 0, dan null hanya bila belum ada laporan bulan tersebut.
+     */
+    private function buildMonthlyHasilArray(object $ind, \Illuminate\Support\Collection $rows): array
+    {
+        $isAbsolut = \App\Models\tbl_indikator::isAbsolutRow($ind);
+        $hasil = array_fill(0, 12, null);
+        $monthlyNum = array_fill(0, 12, 0.0);
+        $monthlyDen = array_fill(0, 12, 0.0);
+        $hasData = array_fill(0, 12, false);
+
+        foreach ($rows as $row) {
+            $b = (int) $row->bulan - 1;
+            if ($b < 0 || $b > 11) {
+                continue;
+            }
+            $monthlyNum[$b] += (float) $row->total_numerator;
+            $monthlyDen[$b] += (float) $row->total_denominator;
+            $hasData[$b] = true;
+        }
+
+        foreach (range(0, 11) as $b) {
+            if (!$hasData[$b]) {
+                continue;
+            }
+
+            if ($isAbsolut) {
+                $hasil[$b] = round($monthlyNum[$b], 2);
+            } elseif ($monthlyNum[$b] == 0.0 && $monthlyDen[$b] == 0.0) {
+                $hasil[$b] = null;
+            } else {
+                $hasil[$b] = $monthlyDen[$b] > 0
+                    ? round(($monthlyNum[$b] / $monthlyDen[$b]) * 100, 2)
+                    : 0;
+            }
+        }
+
+        return $hasil;
     }
 
     public function allImnChartData(int $tahun, $unitId = null): \Illuminate\Http\JsonResponse
@@ -105,7 +147,16 @@ trait DashboardChartTrait
 
         $this->applyUnitFilter($query, 'i.unit_id', $unitId);
 
-        $indikators = $query->select('i.id', 'i.nama_indikator', 'i.target_indikator', 'i.arah_target', 'u.nama_unit')
+        $indikators = $query->select(
+                'i.id',
+                'i.nama_indikator',
+                'i.target_indikator',
+                'i.target_min',
+                'i.target_max',
+                'i.arah_target',
+                'i.tipe_pengukuran',
+                'u.nama_unit'
+            )
             ->orderBy('i.id')
             ->get();
 
@@ -118,39 +169,20 @@ trait DashboardChartTrait
 
         $result = $indikators->map(function ($ind) use ($laporan) {
             $target = array_fill(0, 12, (float) $ind->target_indikator);
-            $hasil  = array_fill(0, 12, null);
-
-            $monthlyNum = array_fill(0, 12, 0);
-            $monthlyDen = array_fill(0, 12, 0);
-            $hasData = array_fill(0, 12, false);
-
-            foreach ($laporan->get($ind->id, collect()) as $row) {
-                $b = (int)$row->bulan - 1;
-                $monthlyNum[$b] += (float) $row->total_numerator;
-                $monthlyDen[$b] += (float) $row->total_denominator;
-                $hasData[$b] = true;
-            }
-
-            foreach (range(0, 11) as $b) {
-                if ($hasData[$b]) {
-                    if ($monthlyNum[$b] == 0 && $monthlyDen[$b] == 0) {
-                        $hasil[$b] = null;
-                    } else {
-                        $hasil[$b] = $monthlyDen[$b] > 0 
-                            ? round(($monthlyNum[$b] / $monthlyDen[$b]) * 100, 2)
-                            : 0;
-                    }
-                }
-            }
+            $hasil  = $this->buildMonthlyHasilArray($ind, $laporan->get($ind->id, collect()));
+            $isAbsolut = \App\Models\tbl_indikator::isAbsolutRow($ind);
 
             return [
-                'id'           => $ind->id,
-                'nama'         => $ind->nama_indikator,
-                'unit'         => $ind->nama_unit ?? 'Semua Unit',
-                'target'       => $target,
-                'hasil'        => $hasil,
-                'target_value' => (float) $ind->target_indikator,
-                'arah_target'  => $ind->arah_target,
+                'id'              => $ind->id,
+                'nama'            => $ind->nama_indikator,
+                'unit'            => $ind->nama_unit ?? 'Semua Unit',
+                'target'          => $target,
+                'hasil'           => $hasil,
+                'target_value'    => (float) $ind->target_indikator,
+                'arah_target'     => $ind->arah_target,
+                'tipe_pengukuran' => $ind->tipe_pengukuran ?? 'persentase',
+                'is_absolut'      => $isAbsolut,
+                'target_label'    => \App\Models\tbl_indikator::formatTargetRow($ind),
             ];
         })->values();
 
@@ -165,7 +197,17 @@ trait DashboardChartTrait
 
         $this->applyUnitFilter($query, 'i.unit_id', $unitId);
 
-        $indikators = $query->select('i.id', 'i.nama_indikator', 'i.target_indikator', 'i.arah_target', 'k.nama_kategori_imprs', 'u.nama_unit')
+        $indikators = $query->select(
+                'i.id',
+                'i.nama_indikator',
+                'i.target_indikator',
+                'i.target_min',
+                'i.target_max',
+                'i.arah_target',
+                'i.tipe_pengukuran',
+                'k.nama_kategori_imprs',
+                'u.nama_unit'
+            )
             ->orderBy('k.nama_kategori_imprs')
             ->orderBy('i.id')
             ->get();
@@ -179,38 +221,21 @@ trait DashboardChartTrait
 
         $result = $indikators->map(function ($ind) use ($laporan) {
             $target = array_fill(0, 12, (float) $ind->target_indikator);
-            $monthlyNum = array_fill(0, 12, 0);
-            $monthlyDen = array_fill(0, 12, 0);
-            $hasData = array_fill(0, 12, false);
-
-            foreach ($laporan->get($ind->id, collect()) as $row) {
-                $b = (int)$row->bulan - 1;
-                $monthlyNum[$b] += (float) $row->total_numerator;
-                $monthlyDen[$b] += (float) $row->total_denominator;
-                $hasData[$b] = true;
-            }
-
-            foreach (range(0, 11) as $b) {
-                if ($hasData[$b]) {
-                    if ($monthlyNum[$b] == 0 && $monthlyDen[$b] == 0) {
-                        $hasil[$b] = null;
-                    } else {
-                        $hasil[$b] = $monthlyDen[$b] > 0 
-                            ? round(($monthlyNum[$b] / $monthlyDen[$b]) * 100, 2)
-                            : 0;
-                    }
-                }
-            }
+            $hasil  = $this->buildMonthlyHasilArray($ind, $laporan->get($ind->id, collect()));
+            $isAbsolut = \App\Models\tbl_indikator::isAbsolutRow($ind);
 
             return [
-                'id'           => $ind->id,
-                'nama'         => $ind->nama_indikator,
-                'unit'         => $ind->nama_unit ?? 'Semua Unit',
-                'kategori'     => $ind->nama_kategori_imprs ?? 'Tanpa Kategori',
-                'target'       => $target,
-                'hasil'        => $hasil,
-                'target_value' => (float) $ind->target_indikator,
-                'arah_target'  => $ind->arah_target,
+                'id'              => $ind->id,
+                'nama'            => $ind->nama_indikator,
+                'unit'            => $ind->nama_unit ?? 'Semua Unit',
+                'kategori'        => $ind->nama_kategori_imprs ?? 'Tanpa Kategori',
+                'target'          => $target,
+                'hasil'           => $hasil,
+                'target_value'    => (float) $ind->target_indikator,
+                'arah_target'     => $ind->arah_target,
+                'tipe_pengukuran' => $ind->tipe_pengukuran ?? 'persentase',
+                'is_absolut'      => $isAbsolut,
+                'target_label'    => \App\Models\tbl_indikator::formatTargetRow($ind),
             ];
         })->values();
 
@@ -224,7 +249,17 @@ trait DashboardChartTrait
 
         $this->applyUnitFilter($query, 'i.unit_id', $unitId);
 
-        $indikators = $query->select('i.id', 'i.nama_indikator', 'i.target_indikator', 'i.arah_target', 'i.unit_id', 'u.nama_unit')
+        $indikators = $query->select(
+                'i.id',
+                'i.nama_indikator',
+                'i.target_indikator',
+                'i.target_min',
+                'i.target_max',
+                'i.arah_target',
+                'i.tipe_pengukuran',
+                'i.unit_id',
+                'u.nama_unit'
+            )
             ->orderBy('u.nama_unit')
             ->orderBy('i.id')
             ->get();
@@ -238,30 +273,21 @@ trait DashboardChartTrait
 
         $result = $indikators->map(function ($ind) use ($laporan) {
             $target = array_fill(0, 12, (float) $ind->target_indikator);
-            $hasil  = array_fill(0, 12, null);
-
-            $rows = $laporan->get($ind->id, collect())
-                            ->where('unit_id', $ind->unit_id);
-
-            foreach ($rows as $row) {
-                $b = (int)$row->bulan - 1;
-                if ($row->total_numerator == 0 && $row->total_denominator == 0) {
-                    $hasil[$b] = null;
-                } else {
-                    $hasil[$b] = $row->total_denominator > 0 
-                        ? round(($row->total_numerator / $row->total_denominator) * 100, 2)
-                        : 0;
-                }
-            }
+            $rows = $laporan->get($ind->id, collect())->where('unit_id', $ind->unit_id);
+            $hasil = $this->buildMonthlyHasilArray($ind, $rows);
+            $isAbsolut = \App\Models\tbl_indikator::isAbsolutRow($ind);
 
             return [
-                'id'           => $ind->id,
-                'nama'         => $ind->nama_indikator,
-                'unit'         => $ind->nama_unit,
-                'target'       => $target,
-                'hasil'        => $hasil,
-                'target_value' => (float) $ind->target_indikator,
-                'arah_target'  => $ind->arah_target,
+                'id'              => $ind->id,
+                'nama'            => $ind->nama_indikator,
+                'unit'            => $ind->nama_unit,
+                'target'          => $target,
+                'hasil'           => $hasil,
+                'target_value'    => (float) $ind->target_indikator,
+                'arah_target'     => $ind->arah_target,
+                'tipe_pengukuran' => $ind->tipe_pengukuran ?? 'persentase',
+                'is_absolut'      => $isAbsolut,
+                'target_label'    => \App\Models\tbl_indikator::formatTargetRow($ind),
             ];
         })->values();
 
@@ -356,7 +382,17 @@ trait DashboardChartTrait
 
         $this->applyUnitFilter($query, 'i.unit_id', $unitId);
 
-        $indikators = $query->select('i.id', 'i.nama_indikator', 'i.target_indikator', 'i.arah_target', 'i.unit_id', 'u.nama_unit')
+        $indikators = $query->select(
+                'i.id',
+                'i.nama_indikator',
+                'i.target_indikator',
+                'i.target_min',
+                'i.target_max',
+                'i.arah_target',
+                'i.tipe_pengukuran',
+                'i.unit_id',
+                'u.nama_unit'
+            )
             ->orderBy('u.nama_unit')
             ->orderBy('i.id')
             ->get();
@@ -370,42 +406,21 @@ trait DashboardChartTrait
 
         $result = $indikators->map(function ($ind) use ($laporan) {
             $target = array_fill(0, 12, (float) $ind->target_indikator);
-            $hasil  = array_fill(0, 12, null);
-
-            $rows = $laporan->get($ind->id, collect())
-                            ->where('unit_id', $ind->unit_id);
-
-            $monthlyNum = array_fill(0, 12, 0);
-            $monthlyDen = array_fill(0, 12, 0);
-            $hasData = array_fill(0, 12, false);
-
-            foreach ($rows as $row) {
-                $b = (int)$row->bulan - 1;
-                $monthlyNum[$b] += (float) $row->total_numerator;
-                $monthlyDen[$b] += (float) $row->total_denominator;
-                $hasData[$b] = true;
-            }
-
-            foreach (range(0, 11) as $b) {
-                if ($hasData[$b]) {
-                    if ($monthlyNum[$b] == 0 && $monthlyDen[$b] == 0) {
-                        $hasil[$b] = null;
-                    } else {
-                        $hasil[$b] = $monthlyDen[$b] > 0 
-                            ? round(($monthlyNum[$b] / $monthlyDen[$b]) * 100, 2)
-                            : 0;
-                    }
-                }
-            }
+            $rows = $laporan->get($ind->id, collect())->where('unit_id', $ind->unit_id);
+            $hasil = $this->buildMonthlyHasilArray($ind, $rows);
+            $isAbsolut = \App\Models\tbl_indikator::isAbsolutRow($ind);
 
             return [
-                'id'           => $ind->id,
-                'nama'         => $ind->nama_indikator,
-                'unit'         => $ind->nama_unit,
-                'target'       => $target,
-                'hasil'        => $hasil,
-                'target_value' => (float) $ind->target_indikator,
-                'arah_target'  => $ind->arah_target,
+                'id'              => $ind->id,
+                'nama'            => $ind->nama_indikator,
+                'unit'            => $ind->nama_unit,
+                'target'          => $target,
+                'hasil'           => $hasil,
+                'target_value'    => (float) $ind->target_indikator,
+                'arah_target'     => $ind->arah_target,
+                'tipe_pengukuran' => $ind->tipe_pengukuran ?? 'persentase',
+                'is_absolut'      => $isAbsolut,
+                'target_label'    => \App\Models\tbl_indikator::formatTargetRow($ind),
             ];
         })->values();
 
@@ -419,7 +434,17 @@ trait DashboardChartTrait
 
         $this->applyUnitFilter($query, 'i.unit_id', $unitId);
 
-        $indikators = $query->select('i.id', 'i.nama_indikator', 'i.target_indikator', 'i.arah_target', 'i.unit_id', 'u.nama_unit')
+        $indikators = $query->select(
+                'i.id',
+                'i.nama_indikator',
+                'i.target_indikator',
+                'i.target_min',
+                'i.target_max',
+                'i.arah_target',
+                'i.tipe_pengukuran',
+                'i.unit_id',
+                'u.nama_unit'
+            )
             ->orderBy('u.nama_unit')
             ->orderBy('i.id')
             ->get();
@@ -433,42 +458,21 @@ trait DashboardChartTrait
 
         $result = $indikators->map(function ($ind) use ($laporan) {
             $target = array_fill(0, 12, (float) $ind->target_indikator);
-            $hasil  = array_fill(0, 12, null);
-
-            $rows = $laporan->get($ind->id, collect())
-                            ->where('unit_id', $ind->unit_id);
-
-            $monthlyNum = array_fill(0, 12, 0);
-            $monthlyDen = array_fill(0, 12, 0);
-            $hasData = array_fill(0, 12, false);
-
-            foreach ($rows as $row) {
-                $b = (int)$row->bulan - 1;
-                $monthlyNum[$b] += (float) $row->total_numerator;
-                $monthlyDen[$b] += (float) $row->total_denominator;
-                $hasData[$b] = true;
-            }
-
-            foreach (range(0, 11) as $b) {
-                if ($hasData[$b]) {
-                    if ($monthlyNum[$b] == 0 && $monthlyDen[$b] == 0) {
-                        $hasil[$b] = null;
-                    } else {
-                        $hasil[$b] = $monthlyDen[$b] > 0 
-                            ? round(($monthlyNum[$b] / $monthlyDen[$b]) * 100, 2)
-                            : 0;
-                    }
-                }
-            }
+            $rows = $laporan->get($ind->id, collect())->where('unit_id', $ind->unit_id);
+            $hasil = $this->buildMonthlyHasilArray($ind, $rows);
+            $isAbsolut = \App\Models\tbl_indikator::isAbsolutRow($ind);
 
             return [
-                'id'           => $ind->id,
-                'nama'         => $ind->nama_indikator,
-                'unit'         => $ind->nama_unit,
-                'target'       => $target,
-                'hasil'        => $hasil,
-                'target_value' => (float) $ind->target_indikator,
-                'arah_target'  => $ind->arah_target,
+                'id'              => $ind->id,
+                'nama'            => $ind->nama_indikator,
+                'unit'            => $ind->nama_unit,
+                'target'          => $target,
+                'hasil'           => $hasil,
+                'target_value'    => (float) $ind->target_indikator,
+                'arah_target'     => $ind->arah_target,
+                'tipe_pengukuran' => $ind->tipe_pengukuran ?? 'persentase',
+                'is_absolut'      => $isAbsolut,
+                'target_label'    => \App\Models\tbl_indikator::formatTargetRow($ind),
             ];
         })->values();
 

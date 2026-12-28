@@ -447,7 +447,7 @@
                                         <i class="bi bi-arrow-repeat"></i>
                                     </button>
                                     <form action="{{ route('pelaporan-eksternal.destroy', $log) }}" method="POST" class="d-inline"
-                                          onsubmit="return confirm('Hapus bukti pelaporan {{ $m->kode }} untuk {{ $bulanLabel }} {{ $selectedTahun }}? Status akan kembali ke Belum Lapor.');">
+                                          data-confirm="Hapus bukti pelaporan {{ $m->kode }} untuk {{ $bulanLabel }} {{ $selectedTahun }}? Status akan kembali ke Belum Lapor.">
                                         @csrf
                                         @method('DELETE')
                                         <input type="hidden" name="return_bulan" value="{{ $selectedBulan }}">
@@ -856,8 +856,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
         if (delBtn) {
             delBtn.classList.toggle('d-none', !hasLog || isLockedExisting);
-            delBtn.onclick = function () {
-                if (!confirm(`Hapus bukti pelaporan ${data.kode} untuk ${bName} ${tahunVal}? Status akan kembali ke Belum Lapor.`)) return;
+            delBtn.onclick = async function () {
+                if (!(await window.simutuConfirm(`Hapus bukti pelaporan ${data.kode} untuk ${bName} ${tahunVal}? Status akan kembali ke Belum Lapor.`))) return;
                 if (delForm && deleteUrl) {
                     delForm.action = deleteUrl;
                     delForm.submit();

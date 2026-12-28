@@ -27,6 +27,10 @@
     $jcRespSis = old('just_culture_data.respons_sistem', $savedJc['respons_sistem'] ?? '');
 
     $savedPengesahan = is_array($savedJc['pengesahan'] ?? null) ? $savedJc['pengesahan'] : [];
+    $savedPengesahanTambahan = old('just_culture_data.pengesahan.tambahan', $savedPengesahan['tambahan'] ?? []);
+    if (!is_array($savedPengesahanTambahan)) {
+        $savedPengesahanTambahan = [];
+    }
     $pengesahanDefs = [
         'mengetahui_2' => [
             'slot' => 'Mengetahui 2',
@@ -49,6 +53,42 @@
     $modalId = 'modalPanduanJustCulture_' . $suffix;
     $wrapId = 'jcFormWrap_' . $suffix;
 @endphp
+
+<style>
+    .jc-pendukung-cell {
+        padding: 0 !important;
+        vertical-align: middle !important;
+    }
+    .jc-cell-radio-label {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        width: 100%;
+        height: 100%;
+        min-height: 40px;
+        padding: 6px 8px;
+        margin: 0;
+        cursor: pointer;
+        user-select: none;
+        transition: background-color 0.14s ease;
+    }
+    .jc-cell-radio-label:hover {
+        background-color: #f0fdfa;
+    }
+    .jc-cell-radio-label.is-selected-ya {
+        background-color: #ecfdf5;
+    }
+    .jc-cell-radio-label.is-selected-tidak {
+        background-color: #f1f5f9;
+    }
+    .jc-cell-radio-label .form-check-input {
+        margin: 0;
+        float: none;
+        cursor: pointer;
+        pointer-events: none;
+    }
+</style>
 
 <div id="{{ $wrapId }}">
     {{-- Header Aksi Tab 5 --}}
@@ -243,17 +283,27 @@
                             @php $pAns = is_array($jcPendukung) ? ($jcPendukung[$pKey] ?? '') : ''; @endphp
                             <tr>
                                 <td class="text-dark px-3 py-2">{{ $pLabel }}</td>
-                                <td class="text-center">
-                                    <input class="form-check-input" type="radio"
-                                           name="just_culture_data[pertanyaan_pendukung][{{ $pKey }}]"
-                                           id="jc_p_{{ $pKey }}_ya_{{ $suffix }}" value="ya"
-                                           {{ $pAns === 'ya' ? 'checked' : '' }}>
+                                <td class="jc-pendukung-cell">
+                                    <label class="jc-cell-radio-label {{ $pAns === 'ya' ? 'is-selected-ya' : '' }}"
+                                           for="jc_p_{{ $pKey }}_ya_{{ $suffix }}">
+                                        <input class="form-check-input jc-pendukung-radio" type="radio"
+                                               data-pkey="{{ $pKey }}"
+                                               data-group="{{ $grpKey }}"
+                                               name="just_culture_data[pertanyaan_pendukung][{{ $pKey }}]"
+                                               id="jc_p_{{ $pKey }}_ya_{{ $suffix }}" value="ya"
+                                               {{ $pAns === 'ya' ? 'checked' : '' }}>
+                                    </label>
                                 </td>
-                                <td class="text-center">
-                                    <input class="form-check-input" type="radio"
-                                           name="just_culture_data[pertanyaan_pendukung][{{ $pKey }}]"
-                                           id="jc_p_{{ $pKey }}_tidak_{{ $suffix }}" value="tidak"
-                                           {{ $pAns === 'tidak' ? 'checked' : '' }}>
+                                <td class="jc-pendukung-cell">
+                                    <label class="jc-cell-radio-label {{ $pAns === 'tidak' ? 'is-selected-tidak' : '' }}"
+                                           for="jc_p_{{ $pKey }}_tidak_{{ $suffix }}">
+                                        <input class="form-check-input jc-pendukung-radio" type="radio"
+                                               data-pkey="{{ $pKey }}"
+                                               data-group="{{ $grpKey }}"
+                                               name="just_culture_data[pertanyaan_pendukung][{{ $pKey }}]"
+                                               id="jc_p_{{ $pKey }}_tidak_{{ $suffix }}" value="tidak"
+                                               {{ $pAns === 'tidak' ? 'checked' : '' }}>
+                                    </label>
                                 </td>
                             </tr>
                         @endforeach
@@ -270,10 +320,17 @@
         </div>
 
         <div class="mb-3">
-            <label class="ikp-field-label" for="jc_ringkasan_{{ $suffix }}">Ringkasan Temuan Komite</label>
-            <textarea name="just_culture_data[ringkasan_temuan]" id="jc_ringkasan_{{ $suffix }}" rows="3"
-                      class="form-control form-control-sm"
-                      placeholder="Tuliskan ringkasan hasil pembahasan dan temuan komite...">{{ $jcRingkasan }}</textarea>
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                <label class="ikp-field-label mb-0" for="jc_ringkasan_{{ $suffix }}">Ringkasan Temuan Komite</label>
+                <button type="button" class="btn btn-sm btn-outline-primary fw-semibold px-3 py-1 jc-regen-ringkasan-btn"
+                        style="font-size: 0.83rem;"
+                        title="Isi atau perbarui otomatis ringkasan berdasarkan jawaban Pertanyaan Pendukung">
+                    <i class="bi bi-file-earmark-text me-1"></i> Isi dari Pertanyaan Pendukung
+                </button>
+            </div>
+            <textarea name="just_culture_data[ringkasan_temuan]" id="jc_ringkasan_{{ $suffix }}" rows="4"
+                      class="form-control form-control-sm jc-ringkasan-textarea"
+                      placeholder="Akan terisi otomatis saat Pertanyaan Pendukung dipilih, atau tuliskan ringkasan hasil pembahasan komite...">{{ $jcRingkasan }}</textarea>
         </div>
 
         <div class="mb-3">
@@ -343,19 +400,31 @@
         </div>
 
         <div>
-            <label class="ikp-field-label" for="jc_resp_sistem_{{ $suffix }}">Respons untuk Sistem</label>
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                <label class="ikp-field-label mb-0" for="jc_resp_sistem_{{ $suffix }}">Respons untuk Sistem</label>
+                <button type="button" class="btn btn-sm btn-outline-primary fw-semibold px-3 py-1 jc-regen-resp-sistem-btn"
+                        style="font-size: 0.83rem;"
+                        title="Isi atau perbarui otomatis respons sistem berdasarkan jawaban Decision Tree (Q1–Q3)">
+                    <i class="bi bi-diagram-3 me-1"></i> Isi dari Decision Tree (Q1&ndash;Q3)
+                </button>
+            </div>
             <textarea name="just_culture_data[respons_sistem]" id="jc_resp_sistem_{{ $suffix }}" rows="3"
-                      class="form-control form-control-sm"
-                      placeholder="Perbaikan SOP, redesign alur kerja, penambahan safeguard, evaluasi beban kerja/shift, dll...">{{ $jcRespSis }}</textarea>
+                      class="form-control form-control-sm jc-resp-sistem-textarea"
+                      placeholder="Akan terisi otomatis saat Decision Tree (Q1–Q3) dijawab, atau tuliskan perbaikan SOP, redesign alur kerja, penambahan safeguard, evaluasi beban kerja/shift, dll...">{{ $jcRespSis }}</textarea>
         </div>
     </div>
 
     {{-- BAGIAN VI: PENGESAHAN --}}
     <div class="border rounded-3 p-3 mb-3" style="border-color: #e2e8f0 !important; background: #ffffff;">
-        <div class="fw-bold text-dark mb-3 pb-2 border-bottom" style="font-size: 0.92rem; color: #25396f !important;">
-            BAGIAN VI: PENGESAHAN (UNTUK CETAK PDF)
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2 border-bottom">
+            <div class="fw-bold text-dark" style="font-size: 0.92rem; color: #25396f !important;">
+                BAGIAN VI: PENGESAHAN (UNTUK CETAK PDF)
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-primary fw-semibold jc-add-sign-btn">
+                <i class="bi bi-plus-circle me-1"></i> Tambah Kolom TTD
+            </button>
         </div>
-        <div class="row g-3">
+        <div class="row g-3 jc-sign-grid">
             @foreach ($pengesahanDefs as $pKey => $pMeta)
                 @php
                     $legacyKey = $pMeta['legacy_key'] ?? null;
@@ -383,6 +452,48 @@
                             <label class="form-label small text-muted mb-1">Tanggal</label>
                             <input type="date" name="just_culture_data[pengesahan][{{ $pKey }}][tanggal]"
                                    class="form-control form-control-sm" value="{{ $valTgl }}">
+                        </div>
+                    </div>
+                </div>
+            @endforeach
+
+            {{-- Kolom TTD Tambahan (label/judul dapat diedit & dapat dihapus) --}}
+            @foreach ($savedPengesahanTambahan as $exIdx => $exRow)
+                @php
+                    $exLabel = is_array($exRow) ? ($exRow['label'] ?? 'Mengetahui') : 'Mengetahui';
+                    $exNama = is_array($exRow) ? ($exRow['nama'] ?? '') : '';
+                    $exJab = is_array($exRow) ? ($exRow['jabatan'] ?? '') : '';
+                    $exTgl = is_array($exRow) ? ($exRow['tanggal'] ?? '') : '';
+                @endphp
+                <div class="col-md-4 jc-extra-sign-col">
+                    <div class="p-3 rounded border h-100" style="background: #f8fafc; border-color: #cbd5e1 !important;">
+                        <div class="d-flex align-items-center justify-content-between gap-2 mb-2 pb-1 border-bottom">
+                            <input type="text" name="just_culture_data[pengesahan][tambahan][{{ $exIdx }}][label]"
+                                   class="form-control form-control-sm fw-bold border-0 bg-transparent px-1"
+                                   style="color: #25396f; font-size: 0.86rem;"
+                                   value="{{ $exLabel }}"
+                                   placeholder="Contoh: Mengetahui 3 / Menyetujui">
+                            <button type="button" class="btn btn-sm btn-link text-danger p-0 jc-remove-sign-btn"
+                                    title="Hapus kolom TTD tambahan">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small text-muted mb-1">Nama</label>
+                            <input type="text" name="just_culture_data[pengesahan][tambahan][{{ $exIdx }}][nama]"
+                                   class="form-control form-control-sm" value="{{ $exNama }}"
+                                   placeholder="Nama lengkap &amp; gelar">
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small text-muted mb-1">Jabatan</label>
+                            <input type="text" name="just_culture_data[pengesahan][tambahan][{{ $exIdx }}][jabatan]"
+                                   class="form-control form-control-sm" value="{{ $exJab }}"
+                                   placeholder="Jabatan / Unit...">
+                        </div>
+                        <div>
+                            <label class="form-label small text-muted mb-1">Tanggal</label>
+                            <input type="date" name="just_culture_data[pengesahan][tambahan][{{ $exIdx }}][tanggal]"
+                                   class="form-control form-control-sm" value="{{ $exTgl }}">
                         </div>
                     </div>
                 </div>
@@ -594,8 +705,81 @@
         });
     }
 
-    wrap.querySelectorAll('.jc-kunci-radio').forEach(r => r.addEventListener('change', evaluate));
+    // ── Respons untuk Sistem: Auto-fill dari Decision Tree (Q1-Q3) ──
+    const respSistemEl = wrap.querySelector('.jc-resp-sistem-textarea');
+    const regenRespSistemBtn = wrap.querySelector('.jc-regen-resp-sistem-btn');
+    let lastAutoRespSistem = '';
+
+    if (respSistemEl && respSistemEl.value.trim() === '') {
+        respSistemEl.dataset.autoMode = '1';
+    }
+    if (respSistemEl) {
+        respSistemEl.addEventListener('input', function () {
+            if (respSistemEl.value.trim() !== lastAutoRespSistem.trim()) {
+                respSistemEl.dataset.autoMode = '0';
+            }
+        });
+    }
+
+    function buildResponsSistemFromDecisionTree() {
+        const q1 = getAnswer('q1');
+        const q2 = getAnswer('q2');
+        const q3 = getAnswer('q3');
+
+        if (q1 === 'ya' && q2 === 'ya') {
+            return 'Berdasarkan Decision Tree (Q1: YA, Q2: YA -> Human Error): Lakukan evaluasi dan redesign alur kerja serta SOP terkait, tambahkan safeguard sistem (label, pengingat visual/checklist, atau verifikasi ganda), evaluasi faktor lingkungan dan beban kerja, serta sosialisasikan ulang prosedur kepada seluruh staf unit terkait.';
+        }
+        if (q1 === 'ya' && q2 === 'tidak' && q3 === 'tidak') {
+            return 'Berdasarkan Decision Tree (Q1: YA, Q2: TIDAK, Q3: TIDAK -> At-Risk Behavior / Gray Area): Tinjau ulang kejelasan dan keterterapan SOP di unit, identifikasi serta hilangkan hambatan sistem yang memicu shortcut atau workaround, perkuat supervisi langsung dan coaching risiko, serta lakukan evaluasi beban kerja dan alur pelayanan.';
+        }
+        if (q1 === 'tidak' && q3 === 'tidak') {
+            return 'Berdasarkan Decision Tree (Q1: TIDAK, Q3: TIDAK -> At-Risk Behavior): Hilangkan hambatan operasional atau faktor sistem yang mendorong normalisasi deviasi, perjelas standar SOP dan batas kepatuhan, lakukan audit kepatuhan berkala, serta tingkatkan pengawasan dan coaching oleh pimpinan unit.';
+        }
+        if (q1 === 'ya' && q2 === 'tidak' && q3 === 'ya') {
+            return 'Berdasarkan Decision Tree (Q1: YA, Q2: TIDAK, Q3: YA -> Reckless Behavior / Gray Area): Perketat sistem kontrol dan audit kepatuhan SOP secara berkala, pastikan jalur pelaporan serta eskalasi pelanggaran berjalan efektif, dan lakukan review regulasi bersama pimpinan unit, bagian SDM, serta Komite Etik dengan mempertimbangkan konteks Gray Area.';
+        }
+        if (q1 === 'tidak' && q3 === 'ya') {
+            return 'Berdasarkan Decision Tree (Q1: TIDAK, Q3: YA -> Reckless Behavior): Perkuat pengawasan dan audit kepatuhan pada prosedur berisiko tinggi, tegakkan mekanisme pelaporan pelanggaran dan sanksi secara konsisten, serta tinjau ulang sistem pengendalian internal bersama pimpinan unit, bagian SDM, dan Komite Etik.';
+        }
+        return '';
+    }
+
+    function syncResponsSistem(force = false) {
+        if (!respSistemEl) return;
+        const generated = buildResponsSistemFromDecisionTree();
+        if (!generated) return;
+
+        const canOverwrite = force
+            || respSistemEl.dataset.autoMode === '1'
+            || respSistemEl.value.trim() === ''
+            || respSistemEl.value.trim() === lastAutoRespSistem.trim();
+
+        if (canOverwrite) {
+            respSistemEl.value = generated;
+            lastAutoRespSistem = generated;
+            respSistemEl.dataset.autoMode = '1';
+        }
+    }
+
+    wrap.querySelectorAll('.jc-kunci-radio').forEach(r => r.addEventListener('change', function () {
+        evaluate();
+        syncResponsSistem(false);
+    }));
     wrap.querySelectorAll('.jc-kat-radio').forEach(r => r.addEventListener('change', refreshKatCards));
+
+    if (regenRespSistemBtn) {
+        regenRespSistemBtn.addEventListener('click', function () {
+            const generated = buildResponsSistemFromDecisionTree();
+            if (!generated) {
+                if (typeof window.simutuNotify === 'function') {
+                    window.simutuNotify('warning', 'Lengkapi jawaban Pertanyaan Kunci (Q1–Q3) hingga menghasilkan keputusan terlebih dahulu.', 'Isian Belum Lengkap');
+                }
+                return;
+            }
+            syncResponsSistem(true);
+            respSistemEl.focus();
+        });
+    }
 
     if (applyBtn) {
         applyBtn.addEventListener('click', function () {
@@ -608,7 +792,189 @@
         });
     }
 
+    // ── Pertanyaan Pendukung: Highlight sel klik penuh & Auto-fill Ringkasan Temuan ──
+    const ringkasanEl = wrap.querySelector('.jc-ringkasan-textarea');
+    const regenBtn = wrap.querySelector('.jc-regen-ringkasan-btn');
+    const pendukungPhrases = {
+        he_sistem:            { group: 'Faktor Human Error', ya: 'Terdapat faktor sistem yang berkontribusi pada kesalahan', tidak: 'Tidak ditemukan faktor sistem yang berkontribusi' },
+        he_prosedur:          { group: 'Faktor Human Error', ya: 'Staf telah mengikuti prosedur yang berlaku', tidak: 'Staf belum mengikuti prosedur yang ada' },
+        he_pelatihan:         { group: 'Faktor Human Error', ya: 'Staf telah mendapatkan pelatihan yang memadai', tidak: 'Staf belum mendapatkan pelatihan yang memadai' },
+        he_kelelahan:         { group: 'Faktor Human Error', ya: 'Terdapat faktor kelelahan atau kondisi kesehatan yang berpengaruh', tidak: 'Tidak ada faktor kelelahan atau kesehatan yang berpengaruh' },
+        ar_normalisasi:       { group: 'Faktor At-Risk Behavior', ya: 'Terdapat normalisasi deviasi di unit', tidak: 'Tidak ditemukan normalisasi deviasi di unit' },
+        ar_tekanan:           { group: 'Faktor At-Risk Behavior', ya: 'Terdapat tekanan produksi atau waktu yang memengaruhi tindakan', tidak: 'Tidak ada tekanan produksi atau waktu yang memengaruhi' },
+        ar_shortcut:          { group: 'Faktor At-Risk Behavior', ya: 'Terdapat kebiasaan shortcut atau workaround', tidak: 'Tidak ditemukan kebiasaan shortcut atau workaround' },
+        ar_feedback:          { group: 'Faktor At-Risk Behavior', ya: 'Staf pernah menerima feedback terkait perilaku ini sebelumnya', tidak: 'Staf belum pernah menerima feedback terkait perilaku ini sebelumnya' },
+        rb_peringatan:        { group: 'Faktor Reckless Behavior', ya: 'Individu mengabaikan peringatan atau teguran sebelumnya', tidak: 'Tidak ada riwayat pengabaian peringatan sebelumnya' },
+        rb_pelanggaran_berat: { group: 'Faktor Reckless Behavior', ya: 'Tindakan merupakan pelanggaran berat terhadap prosedur', tidak: 'Bukan merupakan pelanggaran berat terhadap prosedur' },
+        rb_kesengajaan:       { group: 'Faktor Reckless Behavior', ya: 'Terdapat unsur kesengajaan atau kelalaian berat (gross negligence)', tidak: 'Tidak terdapat unsur kesengajaan atau kelalaian berat' },
+        rb_menyembunyikan:    { group: 'Faktor Reckless Behavior', ya: 'Terdapat upaya menyembunyikan atau memalsukan informasi', tidak: 'Tidak ada upaya menyembunyikan atau memalsukan informasi' },
+    };
+
+    let lastAutoSummary = '';
+    if (ringkasanEl && ringkasanEl.value.trim() === '') {
+        ringkasanEl.dataset.autoMode = '1';
+    }
+    if (ringkasanEl) {
+        ringkasanEl.addEventListener('input', function () {
+            if (ringkasanEl.value.trim() !== lastAutoSummary.trim()) {
+                ringkasanEl.dataset.autoMode = '0';
+            }
+        });
+    }
+
+    function buildSummaryFromPendukung() {
+        const grouped = {};
+        const groupOrder = ['Faktor Human Error', 'Faktor At-Risk Behavior', 'Faktor Reckless Behavior'];
+        wrap.querySelectorAll('.jc-pendukung-radio:checked').forEach(radio => {
+            const pKey = radio.dataset.pkey;
+            const val = radio.value;
+            const def = pendukungPhrases[pKey];
+            if (!def || !def[val]) return;
+            if (!grouped[def.group]) grouped[def.group] = [];
+            grouped[def.group].push(def[val]);
+        });
+
+        const lines = [];
+        groupOrder.forEach(g => {
+            if (grouped[g] && grouped[g].length > 0) {
+                lines.push(`${g}: ${grouped[g].join('; ')}.`);
+            }
+        });
+        return lines.join('\n');
+    }
+
+    function refreshPendukungCells() {
+        wrap.querySelectorAll('.jc-pendukung-radio').forEach(radio => {
+            const lbl = radio.closest('.jc-cell-radio-label');
+            if (!lbl) return;
+            lbl.classList.remove('is-selected-ya', 'is-selected-tidak');
+            if (radio.checked) {
+                lbl.classList.add(radio.value === 'ya' ? 'is-selected-ya' : 'is-selected-tidak');
+            }
+        });
+    }
+
+    function syncRingkasan(force = false) {
+        if (!ringkasanEl) return;
+        const generated = buildSummaryFromPendukung();
+        const canOverwrite = force
+            || ringkasanEl.dataset.autoMode === '1'
+            || ringkasanEl.value.trim() === ''
+            || ringkasanEl.value.trim() === lastAutoSummary.trim();
+
+        if (canOverwrite) {
+            ringkasanEl.value = generated;
+            lastAutoSummary = generated;
+            ringkasanEl.dataset.autoMode = '1';
+        }
+    }
+
+    wrap.querySelectorAll('.jc-pendukung-radio').forEach(radio => {
+        radio.addEventListener('change', function () {
+            refreshPendukungCells();
+            syncRingkasan(false);
+        });
+    });
+
+    if (regenBtn) {
+        regenBtn.addEventListener('click', function () {
+            const generated = buildSummaryFromPendukung();
+            if (!generated) {
+                if (typeof window.simutuNotify === 'function') {
+                    window.simutuNotify('warning', 'Pilih minimal satu jawaban pada Pertanyaan Pendukung terlebih dahulu.', 'Isian Belum Lengkap');
+                }
+                return;
+            }
+            syncRingkasan(true);
+            ringkasanEl.focus();
+        });
+    }
+
+    // ── Bagian VI: Tambah & Hapus Kolom TTD Tambahan ──
+    const signGrid = wrap.querySelector('.jc-sign-grid');
+    const addSignBtn = wrap.querySelector('.jc-add-sign-btn');
+
+    function reindexExtraSignCols() {
+        if (!signGrid) return;
+        signGrid.querySelectorAll('.jc-extra-sign-col').forEach((col, idx) => {
+            col.querySelectorAll('input').forEach(inp => {
+                if (inp.name) {
+                    inp.name = inp.name.replace(/\[tambahan\]\[\d+\]/, `[tambahan][${idx}]`);
+                }
+            });
+        });
+    }
+
+    function bindRemoveBtn(btn) {
+        btn.addEventListener('click', function () {
+            const col = btn.closest('.jc-extra-sign-col');
+            if (col) {
+                col.remove();
+                reindexExtraSignCols();
+            }
+        });
+    }
+
+    if (signGrid) {
+        signGrid.querySelectorAll('.jc-remove-sign-btn').forEach(bindRemoveBtn);
+    }
+
+    if (addSignBtn && signGrid) {
+        addSignBtn.addEventListener('click', function () {
+            const existingExtras = signGrid.querySelectorAll('.jc-extra-sign-col').length;
+            if (existingExtras >= 6) {
+                if (typeof window.simutuNotify === 'function') {
+                    window.simutuNotify('info', 'Maksimal 6 kolom tanda tangan tambahan.', 'Batas Kolom Tercapai');
+                }
+                return;
+            }
+            const nextNum = 3 + existingExtras;
+            const col = document.createElement('div');
+            col.className = 'col-md-4 jc-extra-sign-col';
+            col.innerHTML = `
+                <div class="p-3 rounded border h-100" style="background: #f8fafc; border-color: #cbd5e1 !important;">
+                    <div class="d-flex align-items-center justify-content-between gap-2 mb-2 pb-1 border-bottom">
+                        <input type="text" name="just_culture_data[pengesahan][tambahan][${existingExtras}][label]"
+                               class="form-control form-control-sm fw-bold border-0 bg-transparent px-1"
+                               style="color: #25396f; font-size: 0.86rem;"
+                               value="Mengetahui ${nextNum}"
+                               placeholder="Contoh: Mengetahui ${nextNum} / Menyetujui">
+                        <button type="button" class="btn btn-sm btn-link text-danger p-0 jc-remove-sign-btn"
+                                title="Hapus kolom TTD tambahan">
+                            <i class="bi bi-trash"></i>
+                        </button>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small text-muted mb-1">Nama</label>
+                        <input type="text" name="just_culture_data[pengesahan][tambahan][${existingExtras}][nama]"
+                               class="form-control form-control-sm" value=""
+                               placeholder="Nama lengkap &amp; gelar">
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small text-muted mb-1">Jabatan</label>
+                        <input type="text" name="just_culture_data[pengesahan][tambahan][${existingExtras}][jabatan]"
+                               class="form-control form-control-sm" value=""
+                               placeholder="Jabatan / Unit...">
+                    </div>
+                    <div>
+                        <label class="form-label small text-muted mb-1">Tanggal</label>
+                        <input type="date" name="just_culture_data[pengesahan][tambahan][${existingExtras}][tanggal]"
+                               class="form-control form-control-sm" value="">
+                    </div>
+                </div>
+            `;
+            signGrid.appendChild(col);
+            bindRemoveBtn(col.querySelector('.jc-remove-sign-btn'));
+            const labelInp = col.querySelector('input[type="text"]');
+            if (labelInp) {
+                labelInp.focus();
+                labelInp.select();
+            }
+        });
+    }
+
     evaluate();
     refreshKatCards();
+    refreshPendukungCells();
 })();
 </script>

@@ -3,6 +3,62 @@
 @section('title', 'Kelola Indikator & SPM Periode ' . $periode->tahun)
 @section('subtitle', 'Atur indikator mutu dan SPM yang aktif untuk periode ' . $periode->nama_periode . ' tanpa mengubah histori tahun sebelumnya.')
 
+@push('css')
+<style>
+    .kelola-tab-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 1rem;
+    }
+    .kelola-tab-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 0.55rem 1.05rem;
+        border-radius: 8px;
+        font-size: 0.88rem;
+        font-weight: 600;
+        text-decoration: none !important;
+        background: #ffffff;
+        color: #475569;
+        border: 1px solid #cbd5e1;
+        transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+    .kelola-tab-link:hover {
+        background: #f1f5f9;
+        color: #0f172a;
+        border-color: #94a3b8;
+    }
+    .kelola-tab-link.is-active {
+        background: #007774;
+        color: #ffffff;
+        border-color: #007774;
+    }
+    .kelola-tab-link .kelola-tab-count {
+        font-size: 0.74rem;
+        font-weight: 700;
+        padding: 0.15rem 0.5rem;
+        border-radius: 999px;
+        background: #f1f5f9;
+        color: #334155;
+    }
+    .kelola-tab-link.is-active .kelola-tab-count {
+        background: rgba(255, 255, 255, 0.22);
+        color: #ffffff;
+    }
+    .kelola-main-card .card-body {
+        padding-top: 1.25rem !important;
+    }
+    #tblKelolaInd thead th,
+    #tblKelolaSpm thead th {
+        white-space: nowrap !important;
+        vertical-align: middle;
+    }
+</style>
+@endpush
+
 @section('content')
     <section class="section">
         {{-- Top Action & Summary Bar --}}
@@ -25,76 +81,103 @@
             </div>
         </div>
 
-        {{-- Bulk Carry-Over Card --}}
+        {{-- Bulk Carry-Over Card (terbuka otomatis jika periode kosong; terlipat default jika sudah ada data) --}}
         @if ($otherPeriodes->isNotEmpty())
+            @php
+                $isPeriodeKosong = ($indikatorAktifCount === 0 && $spmAktifCount === 0);
+                $copyConfirmMsg = $isPeriodeKosong
+                    ? "Salin seluruh indikator/SPM aktif dari periode sumber ke {$periode->nama_periode} ({$periode->tahun})?"
+                    : "PERHATIAN: {$periode->nama_periode} ({$periode->tahun}) sudah memiliki {$indikatorAktifCount} Indikator Mutu dan {$spmAktifCount} SPM aktif. Aksi ini akan MENAMBAHKAN item aktif dari periode sumber ke daftar yang sudah ada saat ini. Yakin ingin melanjutkan?";
+            @endphp
             <div class="card border-0 shadow-sm mb-4">
-                <div class="card-body">
-                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                <div class="card-body py-3">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
                         <div>
-                            <h6 class="fw-bold mb-1">Salin dari Periode Sebelumnya (Bulk Carry-Over)</h6>
-                            <p class="text-muted small mb-0">
-                                Salin daftar Indikator Mutu dan/atau SPM aktif dari tahun sebelumnya ke periode
+                            <h6 class="fw-bold mb-0">Salin dari Periode Sebelumnya (Bulk Carry-Over)</h6>
+                            @if (!$isPeriodeKosong)
+                                <div class="text-muted small mt-1">
+                                    Periode {{ $periode->tahun }} sudah memiliki data terdaftar. Gunakan hanya jika perlu menambahkan item dari periode lain.
+                                </div>
+                            @endif
+                        </div>
+
+                        @if (!$isPeriodeKosong)
+                            <button type="button"
+                                class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1"
+                                data-bs-toggle="collapse"
+                                data-bs-target="#collapseBulkCopy"
+                                aria-expanded="false"
+                                aria-controls="collapseBulkCopy">
+                                <i class="bi bi-copy"></i>
+                                <span>Salin dari Periode Sebelumnya</span>
+                            </button>
+                        @endif
+                    </div>
+
+                    <div class="collapse {{ $isPeriodeKosong ? 'show' : '' }}" id="collapseBulkCopy">
+                        <div class="pt-3 mt-3 border-top d-flex flex-wrap align-items-center justify-content-between gap-3">
+                            <p class="text-muted small mb-0" style="max-width: 560px;">
+                                Salin daftar Indikator Mutu dan/atau SPM aktif dari periode sumber ke
                                 <strong>{{ $periode->nama_periode }} ({{ $periode->tahun }})</strong>.
                                 Data dan histori periode sumber tidak akan berubah.
                             </p>
+
+                            <form action="{{ route('periode-mutu.copy-indikator', $periode->id) }}" method="POST"
+                                class="d-flex flex-wrap align-items-center gap-3"
+                                data-confirm="{{ $copyConfirmMsg }}"
+                                data-confirm-title="Konfirmasi Salin Massal"
+                                data-confirm-ok="Ya, Salin Sekarang">
+                                @csrf
+                                <input type="hidden" name="target_periode_id" value="{{ $periode->id }}">
+
+                                <div>
+                                    <select name="source_periode_id" class="form-select form-select-sm" style="min-width: 220px;" required>
+                                        @foreach ($otherPeriodes as $src)
+                                            <option value="{{ $src->id }}">
+                                                {{ $src->nama_periode }} ({{ $src->tahun }})
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                </div>
+
+                                <div class="form-check mb-0">
+                                    <input class="form-check-input" type="checkbox" name="include_indikator" value="1" id="copyIndikator" checked>
+                                    <label class="form-check-label small fw-medium" for="copyIndikator">Indikator Mutu</label>
+                                </div>
+
+                                <div class="form-check mb-0">
+                                    <input class="form-check-input" type="checkbox" name="include_spm" value="1" id="copySpm" checked>
+                                    <label class="form-check-label small fw-medium" for="copySpm">SPM</label>
+                                </div>
+
+                                <button type="submit" class="btn btn-primary btn-sm px-3">
+                                    <i class="bi bi-copy me-1"></i> Salin Sekarang
+                                </button>
+                            </form>
                         </div>
-
-                        <form action="{{ route('periode-mutu.copy-indikator', $periode->id) }}" method="POST"
-                            class="d-flex flex-wrap align-items-center gap-3"
-                            onsubmit="return confirm('Salin indikator/SPM aktif dari periode sumber ke {{ $periode->nama_periode }} ({{ $periode->tahun }})?')">
-                            @csrf
-                            <input type="hidden" name="target_periode_id" value="{{ $periode->id }}">
-
-                            <div>
-                                <select name="source_periode_id" class="form-select form-select-sm" style="min-width: 220px;" required>
-                                    @foreach ($otherPeriodes as $src)
-                                        <option value="{{ $src->id }}">
-                                            {{ $src->nama_periode }} ({{ $src->tahun }})
-                                        </option>
-                                    @endforeach
-                                </select>
-                            </div>
-
-                            <div class="form-check mb-0">
-                                <input class="form-check-input" type="checkbox" name="include_indikator" value="1" id="copyIndikator" checked>
-                                <label class="form-check-label small fw-medium" for="copyIndikator">Indikator Mutu</label>
-                            </div>
-
-                            <div class="form-check mb-0">
-                                <input class="form-check-input" type="checkbox" name="include_spm" value="1" id="copySpm" checked>
-                                <label class="form-check-label small fw-medium" for="copySpm">SPM</label>
-                            </div>
-
-                            <button type="submit" class="btn btn-primary btn-sm px-3">
-                                <i class="bi bi-copy me-1"></i> Salin Sekarang
-                            </button>
-                        </form>
                     </div>
                 </div>
             </div>
         @endif
 
-        {{-- Tabs Card: Indikator Mutu & SPM --}}
-        <div class="card border-0 shadow-sm">
-            <div class="card-header bg-white border-bottom pb-0">
-                <ul class="nav nav-tabs card-header-tabs" role="tablist">
-                    <li class="nav-item" role="presentation">
-                        <a class="nav-link {{ $activeTab === 'indikator' ? 'active fw-semibold' : '' }}"
-                            href="{{ route('periode-mutu.kelola-indikator', ['id' => $periode->id, 'tab' => 'indikator']) }}">
-                            Indikator Mutu
-                            <span class="badge bg-light text-dark border ms-1">{{ $indikatorAktifCount }}/{{ $indikators->count() }}</span>
-                        </a>
-                    </li>
-                    <li class="nav-item" role="presentation">
-                        <a class="nav-link {{ $activeTab === 'spm' ? 'active fw-semibold' : '' }}"
-                            href="{{ route('periode-mutu.kelola-indikator', ['id' => $periode->id, 'tab' => 'spm']) }}">
-                            SPM
-                            <span class="badge bg-light text-dark border ms-1">{{ $spmAktifCount }}/{{ $spms->count() }}</span>
-                        </a>
-                    </li>
-                </ul>
-            </div>
+        {{-- Navigasi Tab Terpisah: Indikator Mutu & SPM (bebas overlap .card-header-tabs Mazer) --}}
+        <div class="kelola-tab-bar" role="tablist">
+            <a class="kelola-tab-link {{ $activeTab === 'indikator' ? 'is-active' : '' }}"
+                href="{{ route('periode-mutu.kelola-indikator', ['id' => $periode->id, 'tab' => 'indikator']) }}">
+                <i class="bi bi-clipboard2-check"></i>
+                <span>Indikator Mutu</span>
+                <span class="kelola-tab-count">{{ $indikatorAktifCount }}/{{ $indikators->count() }}</span>
+            </a>
+            <a class="kelola-tab-link {{ $activeTab === 'spm' ? 'is-active' : '' }}"
+                href="{{ route('periode-mutu.kelola-indikator', ['id' => $periode->id, 'tab' => 'spm']) }}">
+                <i class="bi bi-list-check"></i>
+                <span>SPM</span>
+                <span class="kelola-tab-count">{{ $spmAktifCount }}/{{ $spms->count() }}</span>
+            </a>
+        </div>
 
+        {{-- Card Daftar Checklist --}}
+        <div class="card border-0 shadow-sm kelola-main-card">
             <div class="card-body">
                 @if ($activeTab === 'indikator')
                     {{-- Filter Controls Indikator Mutu --}}
@@ -153,19 +236,18 @@
                                             <input type="checkbox" class="form-check-input" id="masterCheckInd" title="Pilih semua yang tampil">
                                         </th>
                                         <th style="min-width: 320px;">NAMA INDIKATOR</th>
-                                        <th>UNIT</th>
-                                        <th>KATEGORI</th>
-                                        <th class="text-center">TARGET</th>
-                                        <th class="text-center">STATUS DI {{ $periode->tahun }}</th>
+                                        <th class="text-nowrap">UNIT</th>
+                                        <th class="text-nowrap">KATEGORI</th>
+                                        <th class="text-center text-nowrap">TARGET</th>
+                                        <th class="text-center text-nowrap" style="min-width: 130px;">STATUS DI {{ $periode->tahun }}</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     @forelse ($indikators as $ind)
                                         @php
                                             $isChecked = $ind->status_di_periode === 'aktif';
-                                            $targetText = $ind->arah_target === 'range'
-                                                ? rtrim(rtrim((string) $ind->target_min, '0'), '.') . ' - ' . rtrim(rtrim((string) $ind->target_max, '0'), '.') . '%'
-                                                : (($ind->arah_target === 'lebih_kecil' ? '≤ ' : '≥ ') . rtrim(rtrim((string) $ind->target_indikator, '0'), '.') . '%');
+                                            $isAbsolutRow = \App\Models\tbl_indikator::isAbsolutRow($ind);
+                                            $targetText = \App\Models\tbl_indikator::formatTargetRow($ind);
                                         @endphp
                                         <tr class="row-item-ind"
                                             data-unit="{{ $ind->unit_id }}"
@@ -180,16 +262,25 @@
                                             </td>
                                             <td>
                                                 <div class="fw-medium">{{ $ind->nama_indikator }}</div>
-                                                <div class="text-muted" style="font-size: 0.75rem;">
-                                                    ID #{{ $ind->id }}
-                                                    @if ($ind->root_indikator_id)
-                                                        &middot; <span class="text-primary">Versi baru dari ID #{{ $ind->root_indikator_id }}</span>
-                                                    @endif
-                                                </div>
+                                                @if ($ind->root_indikator_id)
+                                                    <div class="d-inline-flex align-items-center gap-1 mt-1 text-muted"
+                                                        title="Versi diperbarui (histori periode sebelumnya tetap utuh)"
+                                                        style="font-size: 0.72rem;">
+                                                        <i class="bi bi-arrow-return-right" style="font-size: 0.68rem;"></i>
+                                                        <span>Versi diperbarui</span>
+                                                    </div>
+                                                @endif
                                             </td>
                                             <td class="small">{{ $ind->nama_unit ?? '-' }}</td>
                                             <td class="small">{{ $ind->kategori_indikator ?? '-' }}</td>
-                                            <td class="text-center small fw-semibold">{{ $targetText }}</td>
+                                            <td class="text-center small text-nowrap">
+                                                <div class="fw-semibold">{{ $targetText }}</div>
+                                                <div>
+                                                    <span class="badge" style="background: {{ $isAbsolutRow ? '#f1f5f9' : '#f8fafc' }}; color: {{ $isAbsolutRow ? '#334155' : '#64748b' }}; border: 1px solid #cbd5e1; font-weight: 500; font-size: 0.66rem; padding: 0.12rem 0.4rem;">
+                                                        {{ $isAbsolutRow ? 'Absolut' : '%' }}
+                                                    </span>
+                                                </div>
+                                            </td>
                                             <td class="text-center">
                                                 @if ($ind->status_di_periode === 'aktif')
                                                     <span class="badge bg-success">Aktif</span>
@@ -257,9 +348,9 @@
                                             <input type="checkbox" class="form-check-input" id="masterCheckSpm" title="Pilih semua yang tampil">
                                         </th>
                                         <th style="min-width: 340px;">NAMA SPM</th>
-                                        <th>UNIT</th>
-                                        <th class="text-center">TARGET</th>
-                                        <th class="text-center">STATUS DI {{ $periode->tahun }}</th>
+                                        <th class="text-nowrap">UNIT</th>
+                                        <th class="text-center text-nowrap">TARGET</th>
+                                        <th class="text-center text-nowrap" style="min-width: 130px;">STATUS DI {{ $periode->tahun }}</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -272,7 +363,7 @@
                                         @endphp
                                         <tr class="row-item-spm"
                                             data-unit="{{ $spm->unit_id }}"
-                                            data-search="{{ strtolower($spm->nama_spm . ' ' . ($spm->nama_unit ?? '')) }}">
+                                            data-search="{{ strtolower($spm->nama_spm . ' ' . ($spm->nama_unit ?? '') . ' ' . ($spm->sub_unit ?? '')) }}">
                                             <td class="text-center">
                                                 <input type="checkbox"
                                                     class="form-check-input item-check-spm"
@@ -282,14 +373,21 @@
                                             </td>
                                             <td>
                                                 <div class="fw-medium">{{ $spm->nama_spm }}</div>
-                                                <div class="text-muted" style="font-size: 0.75rem;">
-                                                    ID #{{ $spm->id }}
-                                                    @if ($spm->root_spm_id)
-                                                        &middot; <span class="text-primary">Versi baru dari ID #{{ $spm->root_spm_id }}</span>
-                                                    @endif
-                                                </div>
+                                                @if ($spm->root_spm_id)
+                                                    <div class="d-inline-flex align-items-center gap-1 mt-1 text-muted"
+                                                        title="Versi diperbarui (histori periode sebelumnya tetap utuh)"
+                                                        style="font-size: 0.72rem;">
+                                                        <i class="bi bi-arrow-return-right" style="font-size: 0.68rem;"></i>
+                                                        <span>Versi diperbarui</span>
+                                                    </div>
+                                                @endif
                                             </td>
-                                            <td class="small">{{ $spm->nama_unit ?? '-' }}</td>
+                                            <td class="small">
+                                                <div>{{ $spm->nama_unit ?? '-' }}</div>
+                                                @if (!empty($spm->sub_unit))
+                                                    <div class="text-muted" style="font-size: 0.72rem;">{{ $spm->sub_unit }}</div>
+                                                @endif
+                                            </td>
                                             <td class="text-center small fw-semibold">{{ $targetText }}</td>
                                             <td class="text-center">
                                                 @if ($spm->status_di_periode === 'aktif')
@@ -316,7 +414,7 @@
     </section>
 @endsection
 
-@push('scripts')
+@push('js')
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     function initChecklist(config) {

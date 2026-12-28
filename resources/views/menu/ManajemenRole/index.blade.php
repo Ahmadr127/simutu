@@ -114,8 +114,8 @@
                     </div>
 
                     <div class="card-body">
-
-                        <table class="table table-striped table-hover table-sm" id="table1">
+                        <div class="table-responsive">
+                            <table class="table table-striped table-hover table-sm align-middle" id="table1">
                                 <thead>
                                     <tr>
                                         <th>No</th>
@@ -128,9 +128,15 @@
 
                                 <tbody>
                                     @foreach ($roles as $role)
+                                        @php $isSystemRole = ((int) $role->id === 1); @endphp
                                         <tr>
                                             <td>{{ $loop->iteration }}</td>
-                                            <td>{{ $role->nama_role }}</td>
+                                            <td>
+                                                <span class="fw-semibold">{{ $role->nama_role }}</span>
+                                                @if ($isSystemRole)
+                                                    <span class="badge bg-info text-dark ms-1" style="font-size: 0.7rem;">Role Sistem</span>
+                                                @endif
+                                            </td>
                                             <td>{{ $role->deskripsi_role }}</td>
                                             <td>
                                                 @if ($role->total_user > 0)
@@ -140,29 +146,40 @@
                                                 @endif
                                             </td>
 
-                                            <td>
-                                                <button type="button" class="btn btn-warning btn-sm"
-                                                    onclick='openEditModal(@json($role))'>
-                                                    <i class="bi bi-pencil"></i>
-                                                </button>
+                                            <td class="text-nowrap">
+                                                @if ($isSystemRole)
+                                                    <span class="small text-muted"><i class="bi bi-lock-fill me-1"></i>Terkunci</span>
+                                                @else
+                                                    @if (auth()->user()->hasPermission('hak_akses'))
+                                                        <a href="{{ route('hak-akses.index', ['role_id' => $role->id]) }}"
+                                                            class="btn btn-outline-primary btn-sm"
+                                                            title="Atur Hak Akses Role {{ $role->nama_role }}">
+                                                            <i class="bi bi-key-fill me-1"></i>Hak Akses
+                                                        </a>
+                                                    @endif
 
-                                                <form action="{{ route('manajemen-role.destroy', $role->id) }}"
-                                                    method="POST" class="d-inline"
-                                                    onsubmit="return confirm('Yakin ingin menghapus role ini?')">
-                                                    @csrf
-                                                    @method('DELETE')
-                                                    <button class="btn btn-danger btn-sm">
-                                                        <i class="bi bi-trash"></i>
+                                                    <button type="button" class="btn btn-warning btn-sm"
+                                                        onclick='openEditModal(@json($role))'
+                                                        title="Edit Role">
+                                                        <i class="bi bi-pencil"></i>
                                                     </button>
-                                                </form>
 
+                                                    <form action="{{ route('manajemen-role.destroy', $role->id) }}"
+                                                        method="POST" class="d-inline"
+                                                        data-confirm="Yakin ingin menghapus role ini?">
+                                                        @csrf
+                                                        @method('DELETE')
+                                                        <button class="btn btn-danger btn-sm">
+                                                            <i class="bi bi-trash"></i>
+                                                        </button>
+                                                    </form>
+                                                @endif
                                             </td>
                                         </tr>
                                     @endforeach
                                 </tbody>
-
                             </table>
-
+                        </div>
                     </div>
                 </div>
             </div>
@@ -227,10 +244,6 @@
 
 
     <script>
-        // DataTable
-        let table1 = document.querySelector('#table1');
-        let dataTable = new simpleDatatables.DataTable(table1);
-
         // Open modal
         function openEditModal(role) {
             document.getElementById('editNamaRole').value = role.nama_role;

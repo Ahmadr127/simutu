@@ -6,17 +6,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SIMMUTU RS Azra - @yield('title')</title>
 
-    {{-- Font & ikon eksternal non-render-blocking agar jaringan intranet RS tidak menahan render awal --}}
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:ital,wght@0,200..1000;1,200..1000&display=swap"
-          media="print" onload="this.media='all'">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css"
-          media="print" onload="this.media='all'">
-    <noscript>
-        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:ital,wght@0,200..1000;1,200..1000&display=swap">
-        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
-    </noscript>
+    {{-- Font & ikon lokal (self-hosted di public/vendor untuk kesiapan offline/intranet RS) --}}
+    <link rel="stylesheet" href="{{ asset('vendor/fonts/nunito/nunito.css') }}?v=1.0">
+    <link rel="stylesheet" href="{{ asset('vendor/bootstrap-icons/bootstrap-icons.min.css') }}?v=1.11.3">
     <link rel="icon" href="{{ asset('favicon_azra.png') }}" type="image/png">
 
     @if (file_exists(public_path('build/manifest.json')) || file_exists(public_path('hot')))
@@ -27,14 +19,20 @@
         </style>
     @endif
 
-    {{-- Bootstrap JS dimuat dengan defer agar tidak menahan parsing/render awal HTML --}}
-    <script defer src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    {{-- Bootstrap 5.3.3 JS lokal dimuat dengan defer --}}
+    <script defer src="{{ asset('vendor/bootstrap/bootstrap.bundle.min.js') }}?v=5.3.3"></script>
 
     {{-- CSS tambahan per halaman --}}
     @stack('css')
 </head>
 
-<body style="zoom: 90%;">
+@php
+    $isTvModeInitial = request()->routeIs('dashboard')
+        && request()->query('mode') === 'tv'
+        && auth()->check()
+        && auth()->user()->hasPermission('cap_dashboard_overview');
+@endphp
+<body style="zoom: 90%;" class="{{ $isTvModeInitial ? 'tv-mode' : '' }}" data-tv-url-mode="{{ $isTvModeInitial ? '1' : '0' }}">
     <div id="app">
 
         {{-- Sidebar --}}

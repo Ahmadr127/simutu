@@ -21,13 +21,75 @@
         overflow-y: auto !important;
         max-height: calc(88vh - 135px) !important;
     }
+
+    /* Tipografi lega & nyaman dibaca khusus Modal "Ada Kejadian" (konsisten gaya bawaan halaman) */
+    #modalAdaKejadian .modal-dialog {
+        max-width: 860px !important;
+        width: 94vw;
+        max-height: 92vh !important;
+    }
+    #modalAdaKejadian .modal-content {
+        max-height: 92vh !important;
+        border-radius: 14px !important;
+    }
+    #modalAdaKejadian .modal-body {
+        max-height: calc(92vh - 155px) !important;
+        padding: 1.5rem 1.75rem !important;
+    }
+    #modalAdaKejadian .ak-title {
+        color: #b91c1c;
+        font-size: 1.25rem;
+        line-height: 1.35;
+    }
+    #modalAdaKejadian .ak-subtitle {
+        font-size: 0.96rem;
+        color: #475569;
+        margin-top: 3px;
+    }
+    #modalAdaKejadian .ak-risk-label {
+        font-size: 0.84rem;
+        font-weight: 700;
+        letter-spacing: 0.4px;
+        text-transform: uppercase;
+        color: #475569;
+    }
+    #modalAdaKejadian .ak-risk-text {
+        font-size: 1.04rem;
+        font-weight: 600;
+        color: #0f172a;
+        line-height: 1.5;
+        margin-top: 4px;
+    }
+    #modalAdaKejadian .ak-field-label {
+        font-size: 1rem;
+        font-weight: 600;
+        color: #0f172a;
+        margin-bottom: 0.45rem;
+        display: block;
+    }
+    #modalAdaKejadian .form-control {
+        font-size: 1rem;
+        line-height: 1.55;
+        padding: 0.6rem 0.85rem;
+        color: #0f172a;
+    }
+    #modalAdaKejadian .ak-help {
+        font-size: 0.9rem;
+        color: #475569;
+        margin-top: 0.4rem;
+    }
+    #modalAdaKejadian .modal-footer .btn {
+        font-size: 0.96rem;
+        padding: 0.5rem 1.15rem;
+    }
 </style>
 @endpush
 
+@if ($showAdaKejadian ?? true)
 {{-- Modal Khusus "Ada Kejadian" (4 Isian Fokus: Kronologis, Redesign Mitigasi, Bukti, Kendala — Tanpa Edit Master) --}}
 <div class="modal fade mr-modal-scroll" id="modalAdaKejadian" tabindex="-1" aria-labelledby="modalAdaKejadianLabel" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-        <form id="formAdaKejadian" method="POST" enctype="multipart/form-data" class="modal-content border-0 shadow-lg" style="border-radius: 14px; overflow: hidden;">
+        <form id="formAdaKejadian" method="POST" enctype="multipart/form-data" class="modal-content border-0 shadow-lg">
             @csrf
             <input type="hidden" name="tahun" value="{{ $selectedTahun }}">
             <input type="hidden" name="bulan" value="{{ $selectedBulan }}">
@@ -35,65 +97,68 @@
             <input type="hidden" name="jenis_dokumen" value="kejadian_rca">
             <div class="modal-header bg-white border-bottom py-3 px-4">
                 <div>
-                    <h5 class="modal-title fw-bold mb-0" id="modalAdaKejadianLabel" style="color: #b91c1c; font-size: 1.02rem;">
+                    <h5 class="modal-title fw-bold mb-0 ak-title" id="modalAdaKejadianLabel">
                         <i class="bi bi-exclamation-triangle-fill me-1"></i> Tindak Lanjut Kejadian &mdash; {{ $bulanLabel }} {{ $selectedTahun }}
                     </h5>
-                    <div class="small text-muted" id="akSubtitle"></div>
+                    <div class="ak-subtitle" id="akSubtitle"></div>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
             </div>
-            <div class="modal-body p-4">
-                <div class="mb-3 pb-2 border-bottom">
-                    <div class="small fw-bold text-uppercase text-secondary" style="font-size: 0.7rem;">Risiko Terkait</div>
-                    <div class="fw-semibold text-dark small mt-1" id="akPernyataan"></div>
+            <div class="modal-body">
+                <div class="mb-4 pb-3 border-bottom">
+                    <div class="ak-risk-label">Risiko Terkait</div>
+                    <div class="ak-risk-text" id="akPernyataan"></div>
                 </div>
 
-                <div class="row g-3">
+                <div class="row g-4">
                     <div class="col-12">
-                        <label class="form-label small fw-semibold text-dark" for="akKronologis">
+                        <label class="ak-field-label" for="akKronologis">
                             1. Kronologis Kejadian <span class="text-danger">*</span>
                         </label>
-                        <textarea name="kronologis" id="akKronologis" rows="3" class="form-control form-control-sm"
+                        <textarea name="kronologis" id="akKronologis" rows="4" class="form-control"
                                   placeholder="Jelaskan kronologis singkat kejadian pada bulan {{ $bulanLabel }}..." required></textarea>
                     </div>
 
                     <div class="col-12">
-                        <label class="form-label small fw-semibold text-dark" for="akRedesign">
+                        <label class="ak-field-label" for="akRedesign">
                             2. Redesign Upaya Mitigasi <span class="text-danger">*</span>
                         </label>
-                        <textarea name="redesign_mitigasi" id="akRedesign" rows="3" class="form-control form-control-sm"
-                                  placeholder="Upaya mitigasi baru/perbaikan khusus bulan kejadian (tidak mengubah Mitigasi Awal di Master maupun bulan sebelumnya)..." required></textarea>
+                        <textarea name="redesign_mitigasi" id="akRedesign" rows="4" class="form-control"
+                                  placeholder="Tuliskan upaya mitigasi baru/perbaikan khusus bulan kejadian (tidak mengubah Mitigasi Awal di Master maupun bulan sebelumnya)..." required></textarea>
                     </div>
 
                     <div class="col-12">
-                        <label class="form-label small fw-semibold text-dark" for="akLampiran">
-                            3. Upload Bukti Dokumen (Bukti Kejadian / RCA / SPO Baru)
+                        <label class="ak-field-label" for="akLampiran">
+                            3. Upload Bukti Dokumen <span class="fw-normal text-secondary">(Bukti Kejadian / RCA / SPO Baru)</span>
                         </label>
-                        <input type="file" name="lampiran[]" id="akLampiran" class="form-control form-control-sm"
+                        <input type="file" name="lampiran[]" id="akLampiran" class="form-control"
                                accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" multiple>
-                        <div class="form-text small">Multi-upload PDF, JPG, atau PNG (maks. 5 MB/file, hingga 10 file).</div>
+                        <div class="ak-help">
+                            <i class="bi bi-info-circle me-1"></i>Bisa unggah lebih dari 1 file sekaligus. Format: PDF, JPG, atau PNG (maks. 5 MB per file, hingga 10 file).
+                        </div>
                     </div>
 
                     <div class="col-12">
-                        <label class="form-label small fw-semibold text-dark" for="akKendala">
-                            4. Kendala / Catatan (Opsional)
+                        <label class="ak-field-label" for="akKendala">
+                            4. Kendala / Catatan <span class="fw-normal text-secondary">(Opsional)</span>
                         </label>
-                        <textarea name="kendala_bulan" id="akKendala" rows="2" class="form-control form-control-sm"
+                        <textarea name="kendala_bulan" id="akKendala" rows="3" class="form-control"
                                   placeholder="Catatan kendala pelaksanaan atau informasi tambahan..."></textarea>
                     </div>
                 </div>
             </div>
-            <div class="modal-footer bg-light border-top py-2 px-4">
-                <button type="button" class="btn btn-sm btn-secondary px-3" data-bs-dismiss="modal">Batal</button>
-                <button type="submit" class="btn btn-sm btn-danger fw-semibold px-4">
+            <div class="modal-footer bg-light border-top py-3 px-4 gap-2">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                <button type="submit" class="btn btn-danger fw-semibold">
                     <i class="bi bi-save me-1"></i> Simpan Kejadian &amp; Redesign
                 </button>
             </div>
         </form>
     </div>
 </div>
+@endif
 
-@if ($isTimMutu)
+@if (($showReviewUsulan ?? true) && !empty($isTimMutu))
     {{-- Modal 4: Review Usulan Risk Register (Khusus Tim Mutu) --}}
     <div class="modal fade mr-modal-scroll" id="modalReviewUsulan" tabindex="-1" aria-labelledby="modalReviewUsulanLabel" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">

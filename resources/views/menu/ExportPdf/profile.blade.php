@@ -173,20 +173,25 @@
 <body>
 
     @php
+        $kategoriRaw = (string) ($data->kategori_indikator ?? '');
         $kategoriClass = '';
-        if (str_contains($data->kategori_indikator, 'Nasional')) {
+        if (str_contains($kategoriRaw, 'Nasional')) {
             $kategoriClass = 'nasional';
-        } elseif (str_contains($data->kategori_indikator, 'Prioritas RS')) {
+        } elseif (str_contains($kategoriRaw, 'Prioritas RS')) {
             $kategoriClass = 'rs';
-        } elseif (str_contains($data->kategori_indikator, 'Mutu Kontrak Klinis')) {
+        } elseif (str_contains($kategoriRaw, 'Mutu Kontrak Klinis')) {
             $kategoriClass = 'kontrak-klinis';
-        } elseif (str_contains($data->kategori_indikator, 'Mutu Kontrak Manajemen')) {
+        } elseif (str_contains($kategoriRaw, 'Mutu Kontrak Manajemen')) {
             $kategoriClass = 'kontrak-manajemen';
-        } elseif (str_contains($data->kategori_indikator, 'Mutu Unit')) {
+        } elseif (str_contains($kategoriRaw, 'Mutu Unit')) {
             $kategoriClass = 'mutu-unit';
         } else {
             $kategoriClass = 'unit';
         }
+        $valOrDash = static function ($v): string {
+            $s = trim((string) ($v ?? ''));
+            return $s !== '' ? $s : '-';
+        };
     @endphp
 
     <!-- HEADER -->
@@ -240,11 +245,11 @@
         @endif
         <tr>
             <td class="label">Dimensi Mutu</td>
-            <td class="value">{{ $data->nama_dimensi_mutu }}</td>
+            <td class="value">{{ $valOrDash($data->nama_dimensi_mutu ?? null) }}</td>
         </tr>
         <tr>
             <td class="label">Jenis Indikator</td>
-            <td class="value">{{ $data->nama_jenis_indikator }}</td>
+            <td class="value">{{ $valOrDash($data->nama_jenis_indikator ?? null) }}</td>
         </tr>
     </table>
 
@@ -253,63 +258,73 @@
     <table class="detail">
         <tr>
             <td class="label">Dasar Pemikiran</td>
-            <td class="value">{{ $data->dasar_pemikiran }}</td>
+            <td class="value">{{ $valOrDash($data->dasar_pemikiran ?? null) }}</td>
         </tr>
         <tr>
             <td class="label">Tujuan</td>
-            <td class="value">{{ $data->tujuan }}</td>
+            <td class="value">{{ $valOrDash($data->tujuan ?? null) }}</td>
         </tr>
         <tr>
             <td class="label">Definisi Operasional</td>
-            <td class="value">{{ $data->definisi_operasional }}</td>
+            <td class="value">{{ $valOrDash($data->definisi_operasional ?? null) }}</td>
         </tr>
         <tr>
             <td class="label">Numerator</td>
-            <td class="value">{{ $data->numerator }}</td>
+            <td class="value">{{ $valOrDash($data->numerator ?? null) }}</td>
         </tr>
         <tr>
             <td class="label">Denominator</td>
-            <td class="value">{{ $data->denominator }}</td>
+            <td class="value">{{ $valOrDash($data->denominator ?? null) }}</td>
         </tr>
         <tr>
             <td class="label">Formula</td>
-            <td class="value">{{ $data->formula }}</td>
+            <td class="value">{{ $valOrDash($data->formula ?? null) }}</td>
         </tr>
+        @php
+            $isAbsolutProf = \App\Models\tbl_indikator::isAbsolutRow($data);
+            $satuanProf = trim((string) ($data->satuan_pengukuran ?? '')) !== ''
+                ? $data->satuan_pengukuran
+                : \App\Models\tbl_indikator::satuanLabelFor($data);
+            $targetProfRaw = trim((string) ($data->target_pencapaian ?? ''));
+            $targetProf = ($targetProfRaw === '' || ($isAbsolutProf && str_contains($targetProfRaw, '%')))
+                ? \App\Models\tbl_indikator::formatTargetRow($data)
+                : $targetProfRaw;
+        @endphp
         <tr>
             <td class="label">Satuan Pengukuran</td>
-            <td class="value">{{ $data->satuan_pengukuran }}</td>
+            <td class="value">{{ $valOrDash($satuanProf) }}</td>
         </tr>
         <tr>
             <td class="label">Target Pencapaian</td>
-            <td class="value">{{ $data->target_pencapaian }}</td>
+            <td class="value">{{ $valOrDash($targetProf) }}</td>
         </tr>
         <tr>
             <td class="label">Kriteria Inklusi</td>
-            <td class="value">{{ $data->kriteria_inklusi }}</td>
+            <td class="value">{{ $valOrDash($data->kriteria_inklusi ?? null) }}</td>
         </tr>
         <tr>
             <td class="label">Kriteria Eksklusi</td>
-            <td class="value">{{ $data->kriteria_eksklusi }}</td>
+            <td class="value">{{ $valOrDash($data->kriteria_eksklusi ?? null) }}</td>
         </tr>
         <tr>
             <td class="label">Metode Pengumpulan Data</td>
-            <td class="value">{{ $data->metode_pengumpulan_data }}</td>
+            <td class="value">{{ $valOrDash($data->metode_pengumpulan_data ?? null) }}</td>
         </tr>
         <tr>
             <td class="label">Sumber Data</td>
-            <td class="value">{{ $data->sumber_data }}</td>
+            <td class="value">{{ $valOrDash($data->sumber_data ?? null) }}</td>
         </tr>
         <tr>
             <td class="label">Instrumen Pengambilan Data</td>
-            <td class="value">{{ $data->instrumen_pengambilan_data }}</td>
+            <td class="value">{{ $valOrDash($data->instrumen_pengambilan_data ?? null) }}</td>
         </tr>
         <tr>
             <td class="label">Populasi</td>
-            <td class="value">{{ $data->populasi }}</td>
+            <td class="value">{{ $valOrDash($data->populasi ?? null) }}</td>
         </tr>
         <tr>
             <td class="label">Sampel</td>
-            <td class="value">{{ $data->sampel }}</td>
+            <td class="value">{{ $valOrDash($data->sampel ?? null) }}</td>
         </tr>
     </table>
 
@@ -318,19 +333,19 @@
     <table class="detail">
         <tr>
             <td class="label">Periode Pengumpulan</td>
-            <td class="value">{{ $data->nama_periode_pengumpulan_data }}</td>
+            <td class="value">{{ $valOrDash($data->nama_periode_pengumpulan_data ?? null) }}</td>
         </tr>
         <tr>
             <td class="label">Periode Analisis</td>
-            <td class="value">{{ $data->nama_periode_analisis_data }}</td>
+            <td class="value">{{ $valOrDash($data->nama_periode_analisis_data ?? null) }}</td>
         </tr>
         <tr>
             <td class="label">Penyajian Data</td>
-            <td class="value">{{ $data->nama_penyajian_data }}</td>
+            <td class="value">{{ $valOrDash($data->nama_penyajian_data ?? null) }}</td>
         </tr>
         <tr>
             <td class="label">Penanggung Jawab</td>
-            <td class="value">{{ $data->penanggung_jawab }}</td>
+            <td class="value">{{ $valOrDash($data->penanggung_jawab ?? null) }}</td>
         </tr>
     </table>
 

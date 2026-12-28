@@ -10,8 +10,9 @@ class IndikatorPeriodeController extends Controller
 {
     public function active($indikatorId, IndikatorMutuService $indikatorService)
     {
-        if (!Auth::user()->isKomiteMutu()) {
-            return back()->with('error', 'Hanya Komite Mutu / Admin yang dapat mengaktifkan indikator ke periode baru.');
+        $user = Auth::user();
+        if (!$user || !$user->hasPermission('master_indikator') || !$user->hasPermission('cap_indikator_semua_unit')) {
+            abort(403, 'Anda tidak memiliki izin untuk mengaktifkan indikator ke periode baru.');
         }
 
         DB::beginTransaction();

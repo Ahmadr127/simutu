@@ -5,11 +5,10 @@
     <title>Laporan Insiden Keselamatan Pasien</title>
     <style>
         @page {
-            margin: 0;
+            size: A4 portrait;
+            margin: 19mm 12mm 17mm 12mm;
         }
         * {
-            margin: 0;
-            padding: 0;
             box-sizing: border-box;
         }
         body {
@@ -17,7 +16,8 @@
             font-size: 9.2px;
             color: #111827;
             background: #ffffff;
-            padding: 26px 32px 34px;
+            margin: 0;
+            padding: 0;
             line-height: 1.48;
         }
 
@@ -307,28 +307,36 @@
         ['b.', 'Kepada Fasyankes', $ikp->perbaikanFasyankes->pluck('nama')->all()],
     ];
     $risiko = [
-        ['a.', 'Untuk Pasien', $ikp->risikoPasien->pluck('nama')->all()],
-        ['b.', 'Untuk Petugas', $ikp->risikoPetugas->pluck('nama')->all()],
+        ['a.', 'Kepada Pasien', $ikp->risikoPasien->pluck('nama')->all()],
+        ['b.', 'Kepada Petugas', $ikp->risikoPetugas->pluck('nama')->all()],
         ['c.', 'Untuk Fasyankes / Lingkungan', $ikp->risikoFasyankes->pluck('nama')->all()],
-        ['d.', 'Untuk Faktor Penyebab Terkait', $ikp->risikoFaktor->pluck('nama')->all()],
+        ['d.', 'Faktor yang Mempengaruhi', $ikp->risikoFaktor->pluck('nama')->all()],
     ];
 @endphp
 
-    {{-- KOP SURAT --}}
-    <div class="kop">
-        <div class="kop-logo">
-            @if ($logoBase64)
-                <img src="{{ $logoBase64 }}" alt="RS Azra">
-            @endif
-        </div>
-        <div class="kop-title">
-            <div class="rs">Rumah Sakit Azra Bogor</div>
-            <div class="doc">Laporan Insiden Keselamatan Pasien (IKP)</div>
-            <div class="sub">Komite Peningkatan Mutu dan Keselamatan Pasien (PMKP)</div>
-        </div>
-        <div class="kop-meta">
-            <div>Unit: {{ $ikp->unit?->nama_unit ?? '-' }}</div>
-            <div>Cetak: {{ now()->format('d/m/Y') }}</div>
+    @include('menu.ExportPdf.partials._running_chrome', [
+        'logoBase64' => $logoBase64 ?? null,
+        'footerLeft' => 'Dokumen Rahasia Komite Keselamatan Pasien RS Azra' . (!empty($includeJustCulture) ? ' (Termasuk Formulir Just Culture)' : ''),
+        'footerRight' => 'Dicetak ' . now()->format('d-m-Y H:i') . ' WIB',
+    ])
+
+    {{-- KOP SURAT (Menutup running logo khusus halaman 1) --}}
+    <div class="pdf-first-header-cover">
+        <div class="kop">
+            <div class="kop-logo">
+                @if ($logoBase64)
+                    <img src="{{ $logoBase64 }}" alt="RS Azra">
+                @endif
+            </div>
+            <div class="kop-title">
+                <div class="rs">Rumah Sakit Azra Bogor</div>
+                <div class="doc">Laporan Insiden Keselamatan Pasien (IKP)</div>
+                <div class="sub">Komite Peningkatan Mutu dan Keselamatan Pasien (PMKP)</div>
+            </div>
+            <div class="kop-meta">
+                <div>Unit: {{ $ikp->unit?->nama_unit ?? '-' }}</div>
+                <div>Cetak: {{ now()->format('d-m-Y') }}</div>
+            </div>
         </div>
     </div>
 
@@ -354,7 +362,7 @@
             <tr>
                 <td class="lbl-plain">Tanggal Mendapatkan Pelayanan</td>
                 <td class="sep">:</td>
-                <td class="val">{{ $ikp->tgl_pelayanan ? $ikp->tgl_pelayanan->format('Y-m-d') : '-' }}</td>
+                <td class="val">{{ $ikp->tgl_pelayanan ? $ikp->tgl_pelayanan->format('d-m-Y') : '-' }}</td>
             </tr>
         </tbody>
     </table>
@@ -367,7 +375,7 @@
                 <td class="num">1.</td>
                 <td class="lbl">Tanggal dan Waktu Insiden</td>
                 <td class="sep">:</td>
-                <td class="val">{{ $ikp->tgl_waktu_insiden ? $ikp->tgl_waktu_insiden->format('Y-m-d H:i:s') : '-' }}</td>
+                <td class="val">{{ $ikp->tgl_waktu_insiden ? $ikp->tgl_waktu_insiden->format('d-m-Y H:i') . ' WIB' : '-' }}</td>
             </tr>
             <tr>
                 <td class="num">2.</td>
@@ -447,7 +455,14 @@
                 <td class="num">13.</td>
                 <td class="lbl">Tindak Lanjut Dilakukan Oleh</td>
                 <td class="sep">:</td>
-                <td class="val">{{ $ikp->tindakLanjutOleh?->nama ?? '-' }}</td>
+                <td class="val">
+                    <div>{{ $ikp->tindakLanjutOleh?->nama ?? '-' }}</div>
+                    @if (!empty($ikp->tindak_lanjut_oleh_detail))
+                        <div style="margin-top: 2px; font-size: 8.5px; color: #334155;">
+                            <strong>Terdiri dari:</strong> {!! nl2br(e($ikp->tindak_lanjut_oleh_detail)) !!}
+                        </div>
+                    @endif
+                </td>
             </tr>
             <tr>
                 <td class="num">14.</td>
@@ -780,22 +795,18 @@
                     </table>
                 </td>
             </tr>
-            @if ($ikp->pembelajaran)
-                <tr>
-                    <td class="num">15.</td>
-                    <td class="lbl">Pembelajaran</td>
-                    <td class="sep">:</td>
-                    <td class="val">{!! nl2br(e($ikp->pembelajaran)) !!}</td>
-                </tr>
-            @endif
-            @if ($ikp->safety_alert)
-                <tr>
-                    <td class="num">16.</td>
-                    <td class="lbl">Safety Alert</td>
-                    <td class="sep">:</td>
-                    <td class="val">{!! nl2br(e($ikp->safety_alert)) !!}</td>
-                </tr>
-            @endif
+            <tr>
+                <td class="num">15.</td>
+                <td class="lbl">Pembelajaran</td>
+                <td class="sep">:</td>
+                <td class="val">{!! $ikp->pembelajaran ? nl2br(e($ikp->pembelajaran)) : '-' !!}</td>
+            </tr>
+            <tr>
+                <td class="num">16.</td>
+                <td class="lbl">Safety Alert</td>
+                <td class="sep">:</td>
+                <td class="val">{!! $ikp->safety_alert ? nl2br(e($ikp->safety_alert)) : '-' !!}</td>
+            </tr>
         </tbody>
     </table>
 
@@ -830,7 +841,7 @@
                     <td class="sep">:</td>
                     <td class="val">
                         {{ $ikp->rekomendasiPengubah ? ($ikp->rekomendasiPengubah->nama_lengkap ?: $ikp->rekomendasiPengubah->username) : '-' }}
-                        ({{ $ikp->rekomendasi_updated_at->format('d/m/Y H:i') }} WIB)
+                        ({{ $ikp->rekomendasi_updated_at->format('d-m-Y H:i') }} WIB)
                     </td>
                 </tr>
             @endif
@@ -843,7 +854,7 @@
                             <div class="list-line">
                                 {{ $att->file_name }}
                                 <span class="muted">
-                                    [{{ $att->uploader_role === 'mutu' ? 'Tim Mutu' : 'Unit' }}{{ $att->created_at ? ', ' . $att->created_at->format('d/m/Y') : '' }}]
+                                    [{{ $att->uploader_role === 'mutu' ? 'Tim Mutu' : 'Unit' }}{{ $att->created_at ? ', ' . $att->created_at->format('d-m-Y') : '' }}]
                                 </span>
                             </div>
                         @endforeach
@@ -855,78 +866,16 @@
         </tbody>
     </table>
 
-    {{-- EVALUASI JUST CULTURE (OPSI CETAK KHUSUS TIM MUTU) --}}
+    {{-- EVALUASI JUST CULTURE (OPSI CETAK KHUSUS TIM MUTU — 100% IDENTIK DENGAN FORMULIR JUST CULTURE) --}}
     @if (!empty($includeJustCulture))
-        @php
-            $jcData = is_array($ikp->just_culture_data) ? $ikp->just_culture_data : [];
-            $jcCfg = $justCultureConfig ?? \App\Http\Controllers\Ikp\IkpController::justCultureConfig();
-            $jcKunci = is_array($jcData['pertanyaan_kunci'] ?? null) ? $jcData['pertanyaan_kunci'] : [];
-            $jcKatKey = $ikp->just_culture_kategori ?? ($jcData['kategori_perilaku'] ?? null);
-            $jcKatObj = ($jcKatKey && isset($jcCfg['kategori'][$jcKatKey])) ? $jcCfg['kategori'][$jcKatKey] : null;
-            $jcRespInd = is_array($jcData['respons_individu'] ?? null) ? $jcData['respons_individu'] : [];
-            $jcRingkasan = $jcData['ringkasan_temuan'] ?? $ikp->just_culture_kesimpulan ?? '';
-        @endphp
-        <div class="sec-title">Evaluasi Algoritma Just Culture (Internal Tim Mutu)</div>
-        <table class="ikp-grid">
-            <tbody>
-                @foreach (($jcCfg['pertanyaan_kunci'] ?? []) as $qKey => $qDef)
-                    @php
-                        $rawAns = $jcKunci[$qKey] ?? null;
-                        $ansText = $rawAns === 'ya' ? 'YA' : ($rawAns === 'tidak' ? 'TIDAK' : '-');
-                    @endphp
-                    <tr>
-                        <td class="lbl-plain">{{ $qDef['kode'] }}. {{ $qDef['pertanyaan'] }}</td>
-                        <td class="sep">:</td>
-                        <td class="val"><strong>{{ $ansText }}</strong></td>
-                    </tr>
-                @endforeach
-                <tr>
-                    <td class="lbl-plain">Kategori Perilaku Final</td>
-                    <td class="sep">:</td>
-                    <td class="val">
-                        @if ($jcKatObj)
-                            <strong>{{ $jcKatObj['label'] }}</strong> &mdash; {{ $jcKatObj['deskripsi'] }}
-                        @else
-                            <span class="muted">Belum ditentukan</span>
-                        @endif
-                    </td>
-                </tr>
-                <tr>
-                    <td class="lbl-plain">Ringkasan Temuan Komite</td>
-                    <td class="sep">:</td>
-                    <td class="val">{!! $jcRingkasan !== '' ? nl2br(e(trim($jcRingkasan))) : '<span class="muted">-</span>' !!}</td>
-                </tr>
-                @if (!empty($jcData['penjelasan_gray_area']))
-                    <tr>
-                        <td class="lbl-plain">Penjelasan Gray Area</td>
-                        <td class="sep">:</td>
-                        <td class="val">{!! nl2br(e($jcData['penjelasan_gray_area'])) !!}</td>
-                    </tr>
-                @endif
-                <tr>
-                    <td class="lbl-plain">Respons untuk Individu</td>
-                    <td class="sep">:</td>
-                    <td class="val">
-                        @if (!empty($jcRespInd))
-                            @foreach ($jcRespInd as $rk)
-                                <div class="list-line">{{ $jcCfg['respons_individu'][$rk] ?? $rk }}</div>
-                            @endforeach
-                        @else
-                            <span class="muted">-</span>
-                        @endif
-                    </td>
-                </tr>
-                <tr>
-                    <td class="lbl-plain">Respons untuk Sistem</td>
-                    <td class="sep">:</td>
-                    <td class="val">{!! !empty($jcData['respons_sistem']) ? nl2br(e($jcData['respons_sistem'])) : '<span class="muted">-</span>' !!}</td>
-                </tr>
-            </tbody>
-        </table>
+        <div style="page-break-before: always;">
+            @include('menu.ExportPdf.partials._just_culture_content', [
+                'ikp' => $ikp,
+                'logoBase64' => $logoBase64 ?? null,
+                'justCultureConfig' => $justCultureConfig ?? [],
+                'isEmbedded' => true,
+            ])
+        </div>
     @endif
-
-    <div class="footer-note">
-        Dokumen Rahasia Komite Keselamatan Pasien{{ !empty($includeJustCulture) ? ' (Termasuk Lampiran Internal Just Culture)' : '' }} | Dicetak melalui SIMUTU RS Azra pada {{ now()->format('d/m/Y H:i') }} WIB
-    </div>
 </body>
 </html>

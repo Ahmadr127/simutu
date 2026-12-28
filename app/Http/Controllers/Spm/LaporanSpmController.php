@@ -74,7 +74,7 @@ class LaporanSpmController extends Controller
         $isPeriodeLocked = PeriodeLockService::isMonthClosed($tahun, (int) $bulan, $user);
         $lockBanner = PeriodeLockService::lockBannerMessage($tahun, (int) $bulan);
 
-        $isAdminMutu = $user->isKomiteMutu();
+        $isAdminMutu = $user->hasPermission('cap_indikator_semua_unit');
         $canSelectUnit = $isAdminMutu || $user->hasMultipleUnits();
         $unitIdFilter = $request->unit_id ?? ($filters['unit_id'] ?? null);
         if ($isAdminMutu) {
@@ -228,7 +228,7 @@ class LaporanSpmController extends Controller
             ->whereBetween('l.tanggal_laporan', [$start, $end])
             ->where('i.status_spm', 'aktif');
 
-        if (!$user->isKomiteMutu()) {
+        if (!$user->hasPermission('cap_indikator_semua_unit')) {
             $query->whereIn('l.unit_id', $user->unitIds());
         }
 
@@ -260,7 +260,7 @@ class LaporanSpmController extends Controller
         if (!$spm) return back()->with('error', 'SPM tidak ditemukan');
 
         $unitId = $request->unit_id ?: ($spm->unit_id ?? auth()->user()->unit_id);
-        if (!auth()->user()->isKomiteMutu() && !auth()->user()->hasUnit((int) $unitId)) {
+        if (!auth()->user()->hasPermission('cap_indikator_semua_unit') && !auth()->user()->hasUnit((int) $unitId)) {
             return back()->with('error', 'Anda tidak memiliki akses untuk menginput laporan SPM unit ini.');
         }
         $request->merge(['unit_id' => $unitId]);
@@ -320,9 +320,22 @@ class LaporanSpmController extends Controller
 
     public function detail($id)
     {
-        $data = DB::table('tbl_spm_laporan_dan_analis')->where('id', $id)->first();
+        $data = DB::table('tbl_spm_laporan_dan_analis as l')
+            ->leftJoin('tbl_spm as s', 's.id', '=', 'l.spm_id')
+            ->where('l.id', $id)
+            ->select('l.*', 's.unit_id as spm_unit_id')
+            ->first();
         if (!$data) {
             return response()->json(['error' => 'Data tidak ditemukan'], 404);
+        }
+
+        $user = auth()->user();
+        $ownerUnitId = (int) ($data->unit_id ?: ($data->spm_unit_id ?? 0));
+        if (!$user || (!$user->hasPermission('cap_indikator_semua_unit') && ($ownerUnitId <= 0 || !$user->hasUnit($ownerUnitId)))) {
+            return response()->json([
+                'message' => 'Anda tidak memiliki akses untuk melihat detail laporan SPM unit lain.',
+                'error_code' => 'ERR-ACC-403',
+            ], 403);
         }
         return response()->json([
             'id' => $data->id,
@@ -345,7 +358,7 @@ class LaporanSpmController extends Controller
 
         $laporan = SpmLaporanAnalis::findOrFail($id);
         $user = auth()->user();
-        if (!$user->isKomiteMutu() && !$user->hasUnit((int) $laporan->unit_id)) {
+        if (!$user->hasPermission('cap_indikator_semua_unit') && !$user->hasUnit((int) $laporan->unit_id)) {
             abort(403, 'Anda tidak memiliki akses untuk mengubah laporan SPM unit ini.');
         }
         $tanggalLaporan = Carbon::parse($laporan->tanggal_laporan);

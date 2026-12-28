@@ -1,0 +1,289 @@
+{
+    "meta": {
+        "description": "Data IKP asli RS Azra (TENS) diekspor dari arsip RS Azra",
+        "exported_at": "2026-12-24T08:59:30+00:00",
+        "count": 1
+    },
+    "records": [
+        {
+            "source_id": 25,
+            "source_nomor_laporan": "IKP-0025/2026",
+            "unit_lookup": {
+                "kode_unit": "UNIT002",
+                "nama_unit": "Mutu"
+            },
+            "user_lookups": {
+                "created_by": "mutu",
+                "updated_by": "mutu",
+                "rekomendasi_updated_by": "mutu",
+                "just_culture_updated_by": "mutu",
+                "ditugaskan_by": null,
+                "selesai_by": null
+            },
+            "attributes": {
+                "status_laporan": "investigasi",
+                "umur_hari": 9,
+                "umur_bulan": 5,
+                "umur_tahun": 52,
+                "penanggung_biaya_kode": "PB-01",
+                "jenis_kelamin_kode": "JK-02",
+                "tgl_pelayanan": "2026-12-03",
+                "tgl_waktu_insiden": "2026-12-03 14:14:00",
+                "insiden": "Pasien luka bakar pasca tindakan terapi TENS",
+                "kronologis": "Pada tanggal 3 Desember 2026 pukul 15.17 WIB pasien Ny. L dengan diagnosis Trigger Finger  Billateral jari ke 3 dengan riwayat DM rujukan dari dr. Oy, Sp.RM dan mendapatkan program terapi TENS dan US sebanyak 3x dalam 1 periode. untuk pertama kali, yang dilakukan oleh fisioterpis D. Berdasarkan informasi dari terapis D Pasien mendapatkan tindakan terapi ultrasound pada otot MCP telpak tangan kanan pasien dg intermitten 1,0 w/ cm2, selama us 8 mnt pasien tdk ada keluhan dan aman, Setelah ultrasound terapis mempersiapkan alat TENS Hwato,  Terapis D memasangkan elektroda TENS dengan posisi pada telapak tangan dan punggung tangan secara kontralateral, alat TENS dipasang selama 15 menit dengan frekuensi 100 Hz intensitas standar tidak sampai setengah jarum sesuai toleransi pasien. Selama tindakan tersebut, Terapis D selalu menanyakan adakah keluhan atau rasa tidak nyaman dan pasien menjawab tidak ada keluhan dan nyaman. Setelah selesai tindakan terapi pasien pulang dalam kondisi tidak ada keluhan.\r\n\r\nPada Tanggal 7 Desember 2026 pukul 20:02:21 Pasien melanjutkan kunjungan fisioterapi yang ke 2  Berdasarkan informasi fisioterapis M, Saat akan melakukan intervensi dengan alat dengan TENS, pasien mengeluh ada bekas luka pada punggung  jari tangan kanan.  Terapis M melakukan intervensi dengan alat TENS pada telapak tangan kanan jari ke 3 dengan metode pemasangan pad sejajar pada telapak tangan dengan Intensitas 100 HZ frekwensi dengan Continus dan Durasi 15 Menit. Setelah selesai melakukan tindakan terapi kepada Ny. L, terapis M mengkonfirmasi keluhan Ny. L kepada Terapis D, karena sebelumnya tidak ada keluhan sehingga keluhan tidak ditindak lanjuti.\r\n\r\nPada tanggal 10 Desember pukul 09.57 Pasien melanjutkan kunjungan fisioterapi ke 3, dan ditangani oleh fisioterapi oleh S. Saat  terapis memulai  menggunakan  tindakan TENS, Pasien menceritakan kembali dan menunjukkan bekas luka pada punggung tangan kanan, pasien menceritakan setelah dilakukan terapi oleh terapis D pada tanggal 3 desember saat perjalanan pulang pasien awalnya merasa nyeri dan panas lalu lama kelamaan muncul bintik lepuhan pada area tonjolan tulang jari ketiga tangan  kanan. Saat dilakukan terapi oleh terapis S lepuhan sudah hilang dan luka sudah mengering. lalu terapis S melakukan tindakan  TENS di area telapak  tangan area MCP digiti III dextra, tidak pada area bekas luka.",
+                "jenis_insiden_kode": "JI-01",
+                "spesialisasi_kode": "SP18",
+                "dampak_kode": "DMP2",
+                "probabilitas_kode": "PRB2",
+                "skor_risiko": 4,
+                "grade_risiko": "biru",
+                "pelapor_pertama_kode": "PL-02",
+                "kategori_pasien_kode": "KP-02",
+                "tempat_insiden_kode": "TP-01",
+                "tempat_insiden_detail": "Ruang Fisioterapi Rehabilitasi Medik",
+                "tindak_lanjut_segera": "Permohonan maaf, lalu staff terkait melaporkan kepada koordinator Rehabilitasi Medik dan KTKA, kemudian koordinator melaporkan kepada Komite Mutu.",
+                "tindak_lanjut_oleh_kode": "TL-01",
+                "insiden_sama_pelayanan_lain_kode": "YT-02",
+                "tipe_insiden_kode": "TI02",
+                "sub_tipe_insiden_kode": "TI02.03",
+                "cedera_icd10_kode": "T20-T32",
+                "cedera_icd10_deskripsi": "Luka bakar dan korosi",
+                "kausa_cedera_icd10_kode": "Y70-Y82",
+                "kausa_cedera_icd10_deskripsi": "Alat medis terkait insiden dalam penggunaan diagnostik dan terapeutik",
+                "diagnosa_patofisiologi_kode": null,
+                "diagnosa_patofisiologi_deskripsi": null,
+                "derajat_harm_kode": "DH-02",
+                "masalah": "Kontak pad tidak rata atau tidak penuh menempel pada kulit. atau penempelan pada tonjolan tulang. atau pad sudah aus atau tipis.",
+                "penyebab_langsung": "Heating Pad",
+                "akar_masalah": "Penempelan Pad elektroda tidak sesuai",
+                "root_cause_kategori_kode": "RC05",
+                "root_cause_sub_kode": "RC05.01",
+                "orang_terlibat_kode": "OT03",
+                "orang_terlibat_jenis_kode": null,
+                "proses_level1_kode": "PR02",
+                "proses_level2_kode": "PR02.04",
+                "proses_level3_kode": null,
+                "cara_deteksi_kode": "CD-01",
+                "dampak_fasyankes_kode": "DF-04",
+                "rekomendasi": "Review SOP pemasangan pad elektroda pada alat TENS, Review SDM terkait IKP,",
+                "tindakan_akan_dilakukan": "Revisi SOP, sosialisasi kepada seluruh petugas fisioterapi terdokumentasi UMAN, melakukan pembinaan terahadap staff terkait IKP serta Just Culture.",
+                "pembelajaran": null,
+                "safety_alert": null,
+                "created_at": "2026-12-15 08:20:04",
+                "updated_at": "2026-12-15 09:14:31",
+                "waktu_submit": "2026-12-15 08:20:04",
+                "response_time_hours": "282.10",
+                "response_time_category": "gt_48h",
+                "skp_kode": "NON_SKP",
+                "rekomendasi_mutu": "1. Review relevansi SOP tindakan TENS\r\n2. Sosialisasi SOP\r\n3. Pembinaan terhadap staf terkait IKP oleh Pimpinan Unit/Manager Penunjang Medis",
+                "tindak_lanjut_mutu": "1. Dokumentasi Revisi SOP\r\n2. Dokumentasi UMAN \r\n3. Bukti pembinaan Staf",
+                "rekomendasi_updated_at": "2026-12-15 08:49:44",
+                "just_culture_data": {
+                    "pengesahan": {
+                        "dibuat_oleh": {
+                            "nama": "dr. Garcinia Sativa, MKM",
+                            "jabatan": "Manager Penunjang Medis",
+                            "tanggal": "2026-12-15"
+                        },
+                        "mengetahui_2": {
+                            "nama": "dr. Dieni Ananda Putri, MARS",
+                            "jabatan": "Manager Mutu",
+                            "tanggal": "2026-12-15"
+                        }
+                    },
+                    "nomor_laporan": "IKP-0025/2026",
+                    "tim_evaluator": "PJ Instalasi Rehabilitasi Medik, Manager Penunjang Medik, Komite Mutu, Komite Etik",
+                    "respons_sistem": "Revisi SOP",
+                    "pertanyaan_kunci": {
+                        "q1": "ya",
+                        "q2": "tidak",
+                        "q3": "tidak"
+                    },
+                    "respons_individu": [
+                        "pelatihan",
+                        "coaching",
+                        "surat_peringatan"
+                    ],
+                    "ringkasan_temuan": "Adanya keterlambatan pelaporan terkait insiden oleh staf terkait (Terapis D) dikarenakan staf tersebut menyembunyikan informasi sehingga pasien harus menyampaikan keluhan kepada 2 terapis lainnya. Terapis kedua (Terapis M) tidak menyampaikan adanya insiden kepada Koordinator Unit. Terapis Ketiga (Terapis S) yang merupakan PJ Unit Rehabilitasi Medis menyampaikan kepada Koordinator Unit terkait insiden yang terjadi 7 hari yang lalu.",
+                    "tanggal_evaluasi": "2026-12-15",
+                    "deskripsi_insiden": "Pasien luka bakar pasca tindakan terapi TENS\r\nPada tanggal 3 Desember 2026 pukul 15.17 WIB pasien Ny. L dengan diagnosis Trigger Finger  Billateral jari ke 3 dengan riwayat DM rujukan dari dr. Oy, Sp.RM dan mendapatkan program terapi TENS dan US sebanyak 3x dalam 1 periode. untuk pertama kali, yang dilakukan oleh fisioterpis D. Berdasarkan informasi dari terapis D Pasien mendapatkan tindakan terapi ultrasound pada otot MCP telpak tangan kanan pasien dg intermitten 1,0 w/ cm2, selama us 8 mnt pasien tdk ada keluhan dan aman, Setelah ultrasound terapis mempersiapkan alat TENS Hwato,  Terapis D memasangkan elektroda TENS dengan posisi pada telapak tangan dan punggung tangan secara kontralateral, alat TENS dipasang selama 15 menit dengan frekuensi 100 Hz intensitas standar tidak sampai setengah jarum sesuai toleransi pasien. Selama tindakan tersebut, Terapis D selalu menanyakan adakah keluhan atau rasa tidak nyaman dan pasien menjawab tidak ada keluhan dan nyaman. Setelah selesai tindakan terapi pasien pulang dalam kondisi tidak ada keluhan.\r\n\r\nPada Tanggal 7 Desember 2026 pukul 20:02:21 Pasien melanjutkan kunjungan fisioterapi yang ke 2  Berdasarkan informasi fisioterapis M, Saat akan melakukan intervensi dengan alat dengan TENS, pasien mengeluh ada bekas luka pada punggung  jari tangan kanan.  Terapis M melakukan intervensi dengan alat TENS pada telapak tangan kanan jari ke 3 dengan metode pemasangan pad sejajar pada telapak tangan dengan Intensitas 100 HZ frekwensi dengan Continus dan Durasi 15 Menit. Setelah selesai melakukan tindakan terapi kepada Ny. L, terapis M mengkonfirmasi keluhan Ny. L kepada Terapis D, karena sebelumnya tidak ada keluhan sehingga keluhan tidak ditindak lanjuti.\r\n\r\nPada tanggal 10 Desember pukul 09.57 Pasien melanjutkan kunjungan fisioterapi ke 3, dan ditangani oleh fisioterapi oleh S. Saat  terapis memulai  menggunakan  tindakan TENS, Pasien menceritakan kembali dan menunjukkan bekas luka pada punggung tangan kanan, pasien menceritakan setelah dilakukan terapi oleh terapis D pada tanggal 3 desember saat perjalanan pulang pasien awalnya merasa nyeri dan panas lalu lama kelamaan muncul bintik lepuhan pada area tonjolan tulang jari ketiga tangan  kanan. Saat dilakukan terapi oleh terapis S lepuhan sudah hilang dan luka sudah mengering. lalu terapis S melakukan tindakan  TENS di area telapak  tangan area MCP digiti III dextra, tidak pada area bekas luka.",
+                    "kategori_perilaku": "at_risk",
+                    "penjelasan_gray_area": "Kejadian ini merupakan ketidaksengajaan yang dilakukan oleh Staf dengan alasan SOP yang ada saat ini tidak menjelaskan secara detail terkait pemasangan Pad alat TENS. Tetapi kejadian ini merupakan kejadian IKP luka bakar ketiga kalinya yang dilakukan oleh staf tersebut. Dan tidak adanya inisiatif dan kesadaran dari staf terkait IKP ini untuk melaporkan kejadian dalam kurun waktu 2x24 jam, dan cenderung untuk menutupi kejadian.",
+                    "pertanyaan_pendukung": {
+                        "he_sistem": "ya",
+                        "ar_tekanan": "ya",
+                        "ar_feedback": "ya",
+                        "ar_shortcut": "ya",
+                        "he_prosedur": "tidak",
+                        "he_kelelahan": "tidak",
+                        "he_pelatihan": "ya",
+                        "rb_peringatan": "ya",
+                        "ar_normalisasi": "tidak",
+                        "rb_kesengajaan": "tidak",
+                        "rb_menyembunyikan": "ya",
+                        "rb_pelanggaran_berat": "tidak"
+                    }
+                },
+                "just_culture_kesimpulan": "Adanya keterlambatan pelaporan terkait insiden oleh staf terkait (Terapis D) dikarenakan staf tersebut menyembunyikan informasi sehingga pasien harus menyampaikan keluhan kepada 2 terapis lainnya. Terapis kedua (Terapis M) tidak menyampaikan adanya insiden kepada Koordinator Unit. Terapis Ketiga (Terapis S) yang merupakan PJ Unit Rehabilitasi Medis menyampaikan kepada Koordinator Unit terkait insiden yang terjadi 7 hari yang lalu.",
+                "just_culture_kategori": "at_risk",
+                "just_culture_updated_at": "2026-12-15 09:14:31",
+                "catatan_tugas": null,
+                "tenggat_tugas": null,
+                "ditugaskan_at": null,
+                "selesai_at": null,
+                "grade_label_snapshot": "Biru (Low)",
+                "grade_warna_snapshot": "#2563eb",
+                "tindak_lanjut_oleh_detail": null
+            },
+            "opsi_pilihan": [
+                {
+                    "field": "unit_terkait",
+                    "opsi_kode": "UN-06",
+                    "created_at": "2026-12-15 08:43:19",
+                    "updated_at": "2026-12-15 08:43:19"
+                },
+                {
+                    "field": "tipe_harm",
+                    "opsi_kode": "TH-02",
+                    "created_at": "2026-12-15 08:43:19",
+                    "updated_at": "2026-12-15 08:43:19"
+                }
+            ],
+            "faktor_pilihan": [
+                {
+                    "faktor_kode": "FK01",
+                    "created_at": "2026-12-15 08:43:19",
+                    "updated_at": "2026-12-15 08:43:19"
+                },
+                {
+                    "faktor_kode": "FK01.01",
+                    "created_at": "2026-12-15 08:43:19",
+                    "updated_at": "2026-12-15 08:43:19"
+                },
+                {
+                    "faktor_kode": "FK01.02",
+                    "created_at": "2026-12-15 08:43:19",
+                    "updated_at": "2026-12-15 08:43:19"
+                },
+                {
+                    "faktor_kode": "FK01.03",
+                    "created_at": "2026-12-15 08:43:19",
+                    "updated_at": "2026-12-15 08:43:19"
+                },
+                {
+                    "faktor_kode": "FK01.01.01",
+                    "created_at": "2026-12-15 08:43:19",
+                    "updated_at": "2026-12-15 08:43:19"
+                },
+                {
+                    "faktor_kode": "FK01.02.01",
+                    "created_at": "2026-12-15 08:43:19",
+                    "updated_at": "2026-12-15 08:43:19"
+                },
+                {
+                    "faktor_kode": "FK01.03.03",
+                    "created_at": "2026-12-15 08:43:19",
+                    "updated_at": "2026-12-15 08:43:19"
+                },
+                {
+                    "faktor_kode": "FK01.03.05",
+                    "created_at": "2026-12-15 08:43:19",
+                    "updated_at": "2026-12-15 08:43:19"
+                },
+                {
+                    "faktor_kode": "FK01.03.06",
+                    "created_at": "2026-12-15 08:43:19",
+                    "updated_at": "2026-12-15 08:43:19"
+                }
+            ],
+            "checklist_pilihan": [
+                {
+                    "field": "mitigasi_pasien",
+                    "checklist_kode": "CK01.01.05",
+                    "created_at": "2026-12-15 08:43:19",
+                    "updated_at": "2026-12-15 08:43:19"
+                },
+                {
+                    "field": "mitigasi_fasyankes",
+                    "checklist_kode": "CK01.02.03",
+                    "created_at": "2026-12-15 08:43:19",
+                    "updated_at": "2026-12-15 08:43:19"
+                },
+                {
+                    "field": "mitigasi_penyebab",
+                    "checklist_kode": "CK01.03.04",
+                    "created_at": "2026-12-15 08:43:19",
+                    "updated_at": "2026-12-15 08:43:19"
+                },
+                {
+                    "field": "perbaikan_pasien",
+                    "checklist_kode": "CK02.01.02",
+                    "created_at": "2026-12-15 08:43:19",
+                    "updated_at": "2026-12-15 08:43:19"
+                },
+                {
+                    "field": "perbaikan_fasyankes",
+                    "checklist_kode": "CK02.02.02",
+                    "created_at": "2026-12-15 08:43:19",
+                    "updated_at": "2026-12-15 08:43:19"
+                },
+                {
+                    "field": "perbaikan_fasyankes",
+                    "checklist_kode": "CK02.02.08",
+                    "created_at": "2026-12-15 08:43:19",
+                    "updated_at": "2026-12-15 08:43:19"
+                },
+                {
+                    "field": "risiko_pasien",
+                    "checklist_kode": "CK03.01.02",
+                    "created_at": "2026-12-15 08:43:19",
+                    "updated_at": "2026-12-15 08:43:19"
+                },
+                {
+                    "field": "risiko_pasien",
+                    "checklist_kode": "CK03.01.03",
+                    "created_at": "2026-12-15 08:43:19",
+                    "updated_at": "2026-12-15 08:43:19"
+                },
+                {
+                    "field": "risiko_pasien",
+                    "checklist_kode": "CK03.01.04",
+                    "created_at": "2026-12-15 08:43:19",
+                    "updated_at": "2026-12-15 08:43:19"
+                },
+                {
+                    "field": "risiko_petugas",
+                    "checklist_kode": "CK03.02.02",
+                    "created_at": "2026-12-15 08:43:19",
+                    "updated_at": "2026-12-15 08:43:19"
+                },
+                {
+                    "field": "risiko_petugas",
+                    "checklist_kode": "CK03.02.03",
+                    "created_at": "2026-12-15 08:43:19",
+                    "updated_at": "2026-12-15 08:43:19"
+                },
+                {
+                    "field": "risiko_petugas",
+                    "checklist_kode": "CK03.02.05",
+                    "created_at": "2026-12-15 08:43:19",
+                    "updated_at": "2026-12-15 08:43:19"
+                },
+                {
+                    "field": "risiko_fasyankes",
+                    "checklist_kode": "CK03.03.08",
+                    "created_at": "2026-12-15 08:43:19",
+                    "updated_at": "2026-12-15 08:43:19"
+                },
+                {
+                    "field": "risiko_faktor",
+                    "checklist_kode": "CK03.04.02",
+                    "created_at": "2026-12-15 08:43:19",
+                    "updated_at": "2026-12-15 08:43:19"
+                }
+            ],
+            "notifications": [],
+            "attachments": []
+        }
+    ]
+}

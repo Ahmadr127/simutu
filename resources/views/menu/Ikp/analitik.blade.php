@@ -238,7 +238,7 @@
             </div>
 
             <div class="d-flex flex-wrap align-items-center gap-2">
-                <button type="button" id="btnAnalitikResetAll" class="btn btn-sm btn-outline-secondary px-3">
+                <button type="button" id="btnAnalitikResetAll" class="btn btn-sm btn-reset-soft px-3">
                     <i class="bi bi-arrow-counterclockwise me-1"></i> Reset
                 </button>
                 <a href="{{ route('ikp.index') }}" class="btn btn-sm btn-primary px-3 text-nowrap">
@@ -262,11 +262,11 @@
                     </select>
                 </div>
 
-                @if ($isTimMutu)
+                @if ($canSelectUnit ?? $isTimMutu)
                     <div class="d-flex align-items-center gap-2 ms-md-2">
                         <span class="small fw-semibold text-secondary text-nowrap">Unit Pelapor:</span>
                         <select id="analitikUnitPelapor" class="form-select form-select-sm" style="min-width: 175px;">
-                            <option value="">Semua Unit Pelapor</option>
+                            <option value="">{{ $isTimMutu ? 'Semua Unit Pelapor' : 'Semua Unit Saya' }}</option>
                             @foreach ($units as $u)
                                 <option value="{{ $u->id }}" {{ (string) request('unit_id') === (string) $u->id ? 'selected' : '' }}>
                                     {{ $u->nama_unit }}
@@ -362,7 +362,7 @@
                     <p class="text-muted small mb-3">
                         Tidak ditemukan laporan Insiden Keselamatan Pasien untuk kombinasi filter yang dipilih.
                     </p>
-                    <button type="button" class="btn btn-sm btn-outline-secondary px-3" id="btnAnalitikEmptyReset">
+                    <button type="button" class="btn btn-sm btn-reset-soft px-3" id="btnAnalitikEmptyReset">
                         <i class="bi bi-arrow-counterclockwise me-1"></i> Reset Filter
                     </button>
                 </div>

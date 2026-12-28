@@ -5,7 +5,8 @@
 @php
     use Carbon\Carbon;
     
-    $isAdminMutu = auth()->user()->isKomiteMutu() || auth()->user()->isTimMutuOrAdmin();
+    $isAdminMutu = auth()->user()->hasPermission('cap_indikator_semua_unit');
+    $canSelectUnit = $isAdminMutu || auth()->user()->hasMultipleUnits();
     $periodeMulai = $periodeMulai ?? Carbon::parse($periodeAktif->tanggal_mulai ?? now());
     $periodeSelesai = $periodeSelesai ?? Carbon::parse($periodeAktif->tanggal_selesai ?? now());
     $tahunAktif = !empty($tahunAktif) ? $tahunAktif : range($periodeMulai->year, $periodeSelesai->year);
@@ -28,11 +29,11 @@
             <div class="row align-items-end">
                 <div class="col">
                     <form method="GET" class="row g-3 align-items-end">
-                        @if (in_array(auth()->user()->unit_id, [1, 2]))
+                        @if ($canSelectUnit)
                             <div class="col-md-3">
                                 <label class="filter-label">Unit</label>
                                 <select name="unit_id" class="form-select" onchange="this.form.submit()">
-                                    <option value="">-- Semua Unit --</option>
+                                    <option value="">{{ $isAdminMutu ? '-- Semua Unit --' : '-- Semua Unit Saya --' }}</option>
                                     @foreach ($units as $u)
                                         <option value="{{ $u->id }}"
                                             {{ $selectedUnitId == $u->id ? 'selected' : '' }}>
@@ -106,7 +107,7 @@
                             </div>
 
                             <div>
-                                <table class="table" id="table1">
+                                <table class="table" id="table1" data-empty-text="Belum ada data analisa.">
                                     <thead>
                                         <tr>
                                             <th class="text-center">NO</th>
@@ -118,9 +119,10 @@
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        @forelse($indikators as $i => $ind)
+                                        @foreach($indikators as $i => $ind)
                                             @php
                                                 $colColor = '';
+                                                $colStyle = '';
                                                 $filterKategori = strtolower(request('kategori_indikator'));
                                                 $jenisDb = strtolower($ind->kategori_indikator ?? '');
 
@@ -130,13 +132,13 @@
                                                     } elseif ($filterKategori === 'prioritas rs') {
                                                         $colColor = 'table-success';
                                                     } elseif ($filterKategori === 'prioritas unit') {
-                                                        $colColor = 'table-light';
+                                                        $colColor = 'table-secondary';
                                                     } elseif ($filterKategori === 'mutu kontrak klinis') {
-                                                        $colColor = 'table-info';
+                                                        $colStyle = '--bs-table-bg: #dbeafe; --bs-table-accent-bg: #dbeafe; background-color: #dbeafe !important;';
                                                     } elseif ($filterKategori === 'mutu kontrak manajemen') {
-                                                        $colColor = 'table-warning';
+                                                        $colStyle = '--bs-table-bg: #f3e8ff; --bs-table-accent-bg: #f3e8ff; background-color: #f3e8ff !important;';
                                                     } elseif ($filterKategori === 'mutu unit') {
-                                                        $colColor = 'table-primary';
+                                                        $colColor = 'table-info';
                                                     }
                                                 } else {
                                                     if (str_contains($jenisDb, 'nasional')) {
@@ -144,13 +146,13 @@
                                                     } elseif (str_contains($jenisDb, 'prioritas rs')) {
                                                         $colColor = 'table-success';
                                                     } elseif (str_contains($jenisDb, 'prioritas unit')) {
-                                                        $colColor = 'table-light';
+                                                        $colColor = 'table-secondary';
                                                     } elseif (str_contains($jenisDb, 'mutu kontrak klinis')) {
-                                                        $colColor = 'table-info';
+                                                        $colStyle = '--bs-table-bg: #dbeafe; --bs-table-accent-bg: #dbeafe; background-color: #dbeafe !important;';
                                                     } elseif (str_contains($jenisDb, 'mutu kontrak manajemen')) {
-                                                        $colColor = 'table-warning';
+                                                        $colStyle = '--bs-table-bg: #f3e8ff; --bs-table-accent-bg: #f3e8ff; background-color: #f3e8ff !important;';
                                                     } elseif (str_contains($jenisDb, 'mutu unit')) {
-                                                        $colColor = 'table-primary';
+                                                        $colColor = 'table-info';
                                                     }
                                                 }
                                             @endphp
@@ -174,22 +176,11 @@
                                                         <i class="bi bi-bar-chart"></i>
                                                     </button>
                                                 </td>
-                                                <td class="{{ $colColor }}">
-                                                    <div class="d-flex flex-wrap align-items-center gap-1 fw-semibold">
-                                                        <span>{{ $ind->nama_indikator }}</span>
-                                                        @if (str_contains($jenisDb, 'mutu kontrak klinis'))
-                                                            <span class="badge" style="background: #dbeafe; color: #1d4ed8; border: 1px solid #93c5fd; font-size: 0.68rem;">
-                                                                Kontrak Klinis
-                                                            </span>
-                                                        @elseif (str_contains($jenisDb, 'mutu kontrak manajemen'))
-                                                            <span class="badge" style="background: #f3e8ff; color: #6b21a8; border: 1px solid #d8b4fe; font-size: 0.68rem;">
-                                                                Kontrak Manajemen
-                                                            </span>
-                                                        @endif
-                                                    </div>
+                                                <td class="{{ $colColor }} fw-semibold" @if ($colStyle) style="{{ $colStyle }}" @endif>
+                                                    <div>{{ $ind->nama_indikator }}</div>
                                                     @if (!empty($ind->nama_spk_mou))
                                                         <div class="fw-normal mt-1" style="font-size: 0.76rem; color: #334155;">
-                                                            <i class="bi bi-file-earmark-text me-1 text-primary"></i>SPK/MoU: <strong>{{ $ind->nama_spk_mou }}</strong>
+                                                            {{ $ind->nama_spk_mou }}
                                                         </div>
                                                     @endif
                                                 </td>
@@ -206,15 +197,7 @@
                                                     {{ data_get($analisaData, $ind->id.'.tindak_lanjut', '-') }}
                                                 </td>
                                             </tr>
-                                        @empty
-                                            <tr>
-                                                <td class="text-center text-muted">-</td>
-                                                <td class="text-center text-muted">Tidak ada data indikator</td>
-                                                <td class="text-center text-muted">-</td>
-                                                <td class="text-center text-muted">-</td>
-                                                <td class="text-center text-muted">-</td>
-                                            </tr>
-                                        @endforelse
+                                        @endforeach
                                     </tbody>
                                 </table>
                             </div>
@@ -303,7 +286,7 @@
 @endsection
 
 @push('js')
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script src="{{ asset('js/chart.umd.min.js') }}?v=4.4.1"></script>
 
     <script>
         const firstIndikator = @json($firstIndikator ?? null);

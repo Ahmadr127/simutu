@@ -4,6 +4,7 @@ namespace App\Http\Controllers\IndikatorMutu;
 
 use App\Http\Controllers\Controller;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
 use Storage;
@@ -91,7 +92,7 @@ class ValidatorDataController extends Controller
         $isPeriodeLocked = PeriodeLockService::isMonthClosed($tahun, (int) $bulan, $user);
         $lockBanner = PeriodeLockService::lockBannerMessage($tahun, (int) $bulan);
 
-        $isAdminMutu = $user->isKomiteMutu();
+        $isAdminMutu = $user->hasPermission('cap_indikator_semua_unit');
         $canSelectUnit = $isAdminMutu || $user->hasMultipleUnits();
         $unitIdFilter = $request->unit_id ?? ($filters['unit_id'] ?? null);
         if ($isAdminMutu) {
@@ -282,7 +283,7 @@ class ValidatorDataController extends Controller
             $query->whereRaw("LOWER(k.kategori_indikator) LIKE ?", ['%' . strtolower($kategoriIndikator) . '%']);
         }
 
-        if (!$user->isKomiteMutu()) {
+        if (!$user->hasPermission('cap_indikator_semua_unit')) {
             $query->whereIn('l.unit_id', $user->unitIds());
         }
 
@@ -290,17 +291,27 @@ class ValidatorDataController extends Controller
             ->select(
                 'l.indikator_id',
                 'l.unit_id',
-                DB::raw('ROUND(SUM(l.numerator) * 100.0 / NULLIF(SUM(l.denominator), 0), 2) as nilai_rekap'),
-                DB::raw('SUM(l.denominator) as denominator')
+                'i.tipe_pengukuran',
+                DB::raw("
+                    CASE
+                        WHEN i.tipe_pengukuran = 'absolut' THEN
+                            CASE WHEN COUNT(l.id) > 0 THEN SUM(l.numerator) ELSE NULL END
+                        ELSE
+                            ROUND(SUM(l.numerator) * 100.0 / NULLIF(SUM(l.denominator), 0), 2)
+                    END as nilai_rekap
+                "),
+                DB::raw('SUM(l.denominator) as denominator'),
+                DB::raw('COUNT(l.id) as jumlah_laporan')
             )
-            ->groupBy('l.indikator_id', 'l.unit_id')
+            ->groupBy('l.indikator_id', 'l.unit_id', 'i.tipe_pengukuran')
             ->get()
             ->map(function ($item) use ($indikators) {
                 $item->denominator = (int) $item->denominator;
+                $isAbsolut = (($item->tipe_pengukuran ?? 'persentase') === 'absolut');
 
                 $indikator = $indikators->firstWhere('id', $item->indikator_id);
 
-                if ($item->denominator === 0 || $item->nilai_rekap === null) {
+                if ($item->nilai_rekap === null || (!$isAbsolut && $item->denominator === 0)) {
                     $item->pencapaian = 'N/A';
                 } elseif ($indikator) {
                     $item->pencapaian = $this->indikatorService->hitungPencapaian(
@@ -331,19 +342,39 @@ class ValidatorDataController extends Controller
             return back()->with('error', 'Indikator tidak ditemukan');
         }
 
-        $unitId = $request->unit_id ?: ($indikatorFull->unit_id ?? auth()->user()->unit_id);
+        $user = auth()->user();
+        $indikatorUnitId = (int) ($indikatorFull->unit_id ?? 0);
+        if (!$user->hasPermission('cap_indikator_semua_unit') && ($indikatorUnitId <= 0 || !$user->hasUnit($indikatorUnitId))) {
+            abort(403, 'Anda tidak memiliki akses untuk memvalidasi indikator unit lain.');
+        }
 
-        $request->merge(['unit_id' => $unitId]);
+        $unitId = $indikatorUnitId > 0
+            ? $indikatorUnitId
+            : ($request->unit_id ?: $user->unit_id);
+
+        $isAbsolut = (($indikatorFull->tipe_pengukuran ?? 'persentase') === 'absolut');
+
+        $request->merge([
+            'unit_id' => $unitId,
+            'denominator' => $isAbsolut ? 0 : $request->input('denominator'),
+        ]);
 
 
         $request->validate([
             'tanggal_laporan' => 'required|date',
             'indikator_id' => 'required',
             'unit_id' => 'nullable|exists:tbl_unit,id',
-            'numerator' => 'required|numeric',
-            'denominator' => 'required|numeric',
+            'numerator' => $isAbsolut ? 'required|integer|min:0' : 'required|numeric',
+            'denominator' => $isAbsolut ? 'nullable|numeric|min:0' : 'required|numeric',
             'file_laporan' => 'nullable|file|mimes:xlsx,xls,pdf',
         ]);
+
+        $numeratorVal = (int) $request->input('numerator');
+        $denominatorVal = $isAbsolut ? 0 : (int) $request->input('denominator');
+
+        if (!$isAbsolut && $denominatorVal == 0 && $numeratorVal > 0) {
+            return back()->with('error', 'Jika denominator 0 maka numerator harus 0');
+        }
 
         $tanggal = Carbon::parse($request->tanggal_laporan);
         PeriodeLockService::abortIfLocked((int) $tanggal->year, (int) $tanggal->month, auth()->user());
@@ -398,13 +429,25 @@ class ValidatorDataController extends Controller
                 return back()->with('error', 'Data analis bulan pertama belum tersedia');
             }
 
-            // Hitung nilai validator: jika 0/0 maka N/A (tidak ada kasus)
-            if ($request->numerator == 0 && $request->denominator == 0) {
+            // Hitung nilai validator: untuk absolut langsung = jumlah kejadian (bukan N/A saat 0/0)
+            if ($isAbsolut) {
+                $nilaiValidator = (float) $numeratorVal;
+
+                $tercapai = $this->indikatorService->hitungPencapaian(
+                    $nilaiValidator,
+                    $indikatorFull->arah_target,
+                    $indikatorFull->target_indikator,
+                    $indikatorFull->target_min,
+                    $indikatorFull->target_max
+                );
+
+                $pencapaian = $tercapai ? 'tercapai' : 'tidak-tercapai';
+            } elseif ($numeratorVal == 0 && $denominatorVal == 0) {
                 $nilaiValidator = null;
                 $pencapaian = 'N/A';
             } else {
-                $nilaiValidator = ($request->denominator > 0)
-                    ? ($request->numerator / $request->denominator) * 100
+                $nilaiValidator = ($denominatorVal > 0)
+                    ? ($numeratorVal / $denominatorVal) * 100
                     : 0;
 
                 $tercapai = $this->indikatorService->hitungPencapaian(
@@ -430,8 +473,8 @@ class ValidatorDataController extends Controller
                 'tanggal_laporan' => $request->tanggal_laporan,
                 'indikator_id' => $request->indikator_id,
                 'unit_id' => $unitId,
-                'numerator' => $request->numerator,
-                'denominator' => $request->denominator,
+                'numerator' => $numeratorVal,
+                'denominator' => $denominatorVal,
                 'nilai_validator' => $nilaiValidator !== null ? round($nilaiValidator, 2) : null,
                 'pencapaian' => $pencapaian,
                 'status_laporan' => null,
@@ -440,29 +483,41 @@ class ValidatorDataController extends Controller
                 'updated_at' => now(),
             ]);
 
-            // Hitung ulang rata-rata validator bulan pertama
+            // Hitung ulang rata-rata / total validator bulan pertama
             $statsV = DB::table('tbl_laporan_validator')
                 ->where('indikator_id', $request->indikator_id)
                 ->where('unit_id', $unitId)
                 ->whereBetween('tanggal_laporan', [$start, $end])
-                ->selectRaw('SUM(numerator) as total_num, SUM(denominator) as total_den')
+                ->selectRaw('COUNT(id) as jml_row, SUM(numerator) as total_num, SUM(denominator) as total_den')
                 ->first();
 
-            $rataValidator = ($statsV && $statsV->total_den > 0)
-                ? round(($statsV->total_num / $statsV->total_den) * 100, 2)
-                : null;
+            if ($isAbsolut) {
+                $rataValidator = ($statsV && (int) $statsV->jml_row > 0)
+                    ? round((float) $statsV->total_num, 2)
+                    : null;
+            } else {
+                $rataValidator = ($statsV && $statsV->total_den > 0)
+                    ? round(($statsV->total_num / $statsV->total_den) * 100, 2)
+                    : null;
+            }
 
-            // Ambil rata-rata nilai analis bulan pertama sebagai acuan status validasi
+            // Ambil rata-rata / total nilai analis bulan pertama sebagai acuan status validasi
             $statsA = DB::table('tbl_laporan_dan_analis')
                 ->where('indikator_id', $request->indikator_id)
                 ->where('unit_id', $unitId)
                 ->whereBetween('tanggal_laporan', [$start, $end])
-                ->selectRaw('SUM(numerator) as total_num, SUM(denominator) as total_den')
+                ->selectRaw('COUNT(id) as jml_row, SUM(numerator) as total_num, SUM(denominator) as total_den')
                 ->first();
 
-            $rataAnalis = ($statsA && $statsA->total_den > 0)
-                ? round(($statsA->total_num / $statsA->total_den) * 100, 2)
-                : null;
+            if ($isAbsolut) {
+                $rataAnalis = ($statsA && (int) $statsA->jml_row > 0)
+                    ? round((float) $statsA->total_num, 2)
+                    : null;
+            } else {
+                $rataAnalis = ($statsA && $statsA->total_den > 0)
+                    ? round(($statsA->total_num / $statsA->total_den) * 100, 2)
+                    : null;
+            }
 
             // Hitung status validasi: valid jika rata analis >= 90% dari rata validator
             $statusFinal = $this->indikatorService->hitungStatusValidasi($rataAnalis, $rataValidator);
@@ -491,22 +546,37 @@ class ValidatorDataController extends Controller
 
     public function detail($id)
     {
-        $data = DB::table('tbl_laporan_validator')
-            ->where('id', $id)
+        $data = DB::table('tbl_laporan_validator as v')
+            ->leftJoin('tbl_indikator as i', 'i.id', '=', 'v.indikator_id')
+            ->where('v.id', $id)
+            ->select('v.*', 'i.tipe_pengukuran', 'i.unit_id as indikator_unit_id')
             ->first();
 
         if (!$data) {
             return response()->json(['error' => 'Data tidak ditemukan'], 404);
         }
 
+        $user = Auth::user();
+        $ownerUnitId = (int) ($data->unit_id ?: ($data->indikator_unit_id ?? 0));
+        if (!$user || (!$user->hasPermission('cap_indikator_semua_unit') && ($ownerUnitId <= 0 || !$user->hasUnit($ownerUnitId)))) {
+            return response()->json([
+                'message' => 'Anda tidak memiliki akses untuk melihat detail validasi indikator unit lain.',
+                'error_code' => 'ERR-ACC-403',
+            ], 403);
+        }
+
+        $tipePengukuran = $data->tipe_pengukuran ?? 'persentase';
+
         return response()->json([
             'id' => $data->id,
             'indikator_id' => $data->indikator_id ?? null,
+            'tipe_pengukuran' => $tipePengukuran,
+            'is_absolut' => $tipePengukuran === 'absolut',
             'tanggal_pengisian' => $data->created_at,
             'unit_id' => $data->unit_id ?? null,
             'numerator' => $data->numerator ?? 0,
             'denominator' => $data->denominator ?? 0,
-            'nilai_validator' => $data->nilai_validator ?? 0,
+            'nilai_validator' => $data->nilai_validator,
             'pencapaian' => $data->pencapaian ?? null,
             'tanggal_laporan' => $data->tanggal_laporan ?? null,
             'file_laporan' => $data->file_laporan ?? null,
@@ -517,13 +587,26 @@ class ValidatorDataController extends Controller
 
     public function show($id)
     {
-        $data = DB::table('tbl_laporan_validator')
-            ->where('id', $id)
+        $data = DB::table('tbl_laporan_validator as v')
+            ->leftJoin('tbl_indikator as i', 'i.id', '=', 'v.indikator_id')
+            ->where('v.id', $id)
+            ->select('v.*', 'i.unit_id as indikator_unit_id')
             ->first();
 
         if (!$data) {
             return response()->json(['error' => 'Data tidak ditemukan'], 404);
         }
+
+        $user = Auth::user();
+        $ownerUnitId = (int) ($data->unit_id ?: ($data->indikator_unit_id ?? 0));
+        if (!$user || (!$user->hasPermission('cap_indikator_semua_unit') && ($ownerUnitId <= 0 || !$user->hasUnit($ownerUnitId)))) {
+            return response()->json([
+                'message' => 'Anda tidak memiliki akses untuk melihat data validasi indikator unit lain.',
+                'error_code' => 'ERR-ACC-403',
+            ], 403);
+        }
+
+        unset($data->indikator_unit_id);
 
         return response()->json($data);
     }
@@ -544,11 +627,30 @@ class ValidatorDataController extends Controller
             return back()->with('error', 'Indikator tidak ditemukan');
         }
 
+        $user = Auth::user();
+        $ownerUnitId = (int) ($data->unit_id ?: ($indikatorFull->unit_id ?? 0));
+        if (!$user || (!$user->hasPermission('cap_indikator_semua_unit') && ($ownerUnitId <= 0 || !$user->hasUnit($ownerUnitId)))) {
+            abort(403, 'Anda tidak memiliki akses untuk mengubah validasi indikator unit lain.');
+        }
+
+        $isAbsolut = (($indikatorFull->tipe_pengukuran ?? 'persentase') === 'absolut');
+
+        if ($isAbsolut) {
+            $request->merge(['denominator' => 0]);
+        }
+
         $request->validate([
-            'numerator' => 'required|numeric',
-            'denominator' => 'required|numeric',
+            'numerator' => $isAbsolut ? 'required|integer|min:0' : 'required|numeric',
+            'denominator' => $isAbsolut ? 'nullable|numeric|min:0' : 'required|numeric',
             'file_laporan' => 'nullable|file|mimes:xlsx,xls,pdf|max:5120',
         ]);
+
+        $numeratorVal = (int) $request->input('numerator');
+        $denominatorVal = $isAbsolut ? 0 : (int) $request->input('denominator');
+
+        if (!$isAbsolut && $denominatorVal == 0 && $numeratorVal > 0) {
+            return back()->with('error', 'Jika denominator 0 maka numerator harus 0');
+        }
 
         $tanggalValidator = Carbon::parse($data->tanggal_laporan);
         PeriodeLockService::abortIfLocked((int) $tanggalValidator->year, (int) $tanggalValidator->month, auth()->user());
@@ -598,13 +700,25 @@ class ValidatorDataController extends Controller
             $start = $validationMonth->copy()->startOfMonth();
             $end = $validationMonth->copy()->endOfMonth();
 
-            // Hitung nilai validator: jika 0/0 maka N/A (tidak ada kasus)
-            if ($request->numerator == 0 && $request->denominator == 0) {
+            // Hitung nilai validator: untuk absolut langsung = jumlah kejadian (bukan N/A saat 0/0)
+            if ($isAbsolut) {
+                $nilaiValidator = (float) $numeratorVal;
+
+                $tercapai = $this->indikatorService->hitungPencapaian(
+                    $nilaiValidator,
+                    $indikatorFull->arah_target,
+                    $indikatorFull->target_indikator,
+                    $indikatorFull->target_min,
+                    $indikatorFull->target_max
+                );
+
+                $pencapaian = $tercapai ? 'tercapai' : 'tidak-tercapai';
+            } elseif ($numeratorVal == 0 && $denominatorVal == 0) {
                 $nilaiValidator = null;
                 $pencapaian = 'N/A';
             } else {
-                $nilaiValidator = ($request->denominator > 0)
-                    ? ($request->numerator / $request->denominator) * 100
+                $nilaiValidator = ($denominatorVal > 0)
+                    ? ($numeratorVal / $denominatorVal) * 100
                     : 0;
 
                 $tercapai = $this->indikatorService->hitungPencapaian(
@@ -619,8 +733,8 @@ class ValidatorDataController extends Controller
             }
 
             $updateData = [
-                'numerator' => $request->numerator,
-                'denominator' => $request->denominator,
+                'numerator' => $numeratorVal,
+                'denominator' => $denominatorVal,
                 'nilai_validator' => $nilaiValidator !== null ? round($nilaiValidator, 2) : null,
                 'pencapaian' => $pencapaian,
                 'status_laporan' => null,
@@ -638,29 +752,41 @@ class ValidatorDataController extends Controller
 
             DB::table('tbl_laporan_validator')->where('id', $id)->update($updateData);
 
-            // Hitung ulang rata-rata validator bulan pertama
+            // Hitung ulang rata-rata / total validator bulan pertama
             $statsV = DB::table('tbl_laporan_validator')
                 ->where('indikator_id', $data->indikator_id)
                 ->where('unit_id', $data->unit_id)
                 ->whereBetween('tanggal_laporan', [$start, $end])
-                ->selectRaw('SUM(numerator) as total_num, SUM(denominator) as total_den')
+                ->selectRaw('COUNT(id) as jml_row, SUM(numerator) as total_num, SUM(denominator) as total_den')
                 ->first();
 
-            $rataValidator = ($statsV && $statsV->total_den > 0)
-                ? round(($statsV->total_num / $statsV->total_den) * 100, 2)
-                : null;
+            if ($isAbsolut) {
+                $rataValidator = ($statsV && (int) $statsV->jml_row > 0)
+                    ? round((float) $statsV->total_num, 2)
+                    : null;
+            } else {
+                $rataValidator = ($statsV && $statsV->total_den > 0)
+                    ? round(($statsV->total_num / $statsV->total_den) * 100, 2)
+                    : null;
+            }
 
-            // Ambil rata-rata nilai analis bulan pertama sebagai acuan status validasi
+            // Ambil rata-rata / total nilai analis bulan pertama sebagai acuan status validasi
             $statsA = DB::table('tbl_laporan_dan_analis')
                 ->where('indikator_id', $data->indikator_id)
                 ->where('unit_id', $data->unit_id)
                 ->whereBetween('tanggal_laporan', [$start, $end])
-                ->selectRaw('SUM(numerator) as total_num, SUM(denominator) as total_den')
+                ->selectRaw('COUNT(id) as jml_row, SUM(numerator) as total_num, SUM(denominator) as total_den')
                 ->first();
 
-            $rataAnalis = ($statsA && $statsA->total_den > 0)
-                ? round(($statsA->total_num / $statsA->total_den) * 100, 2)
-                : null;
+            if ($isAbsolut) {
+                $rataAnalis = ($statsA && (int) $statsA->jml_row > 0)
+                    ? round((float) $statsA->total_num, 2)
+                    : null;
+            } else {
+                $rataAnalis = ($statsA && $statsA->total_den > 0)
+                    ? round(($statsA->total_num / $statsA->total_den) * 100, 2)
+                    : null;
+            }
 
             // Hitung status validasi: valid jika rata analis >= 90% dari rata validator
             $statusFinal = $this->indikatorService->hitungStatusValidasi($rataAnalis, $rataValidator);
@@ -702,7 +828,7 @@ class ValidatorDataController extends Controller
         $earliestReport = DB::table('tbl_laporan_dan_analis')
             ->whereBetween('tanggal_laporan', [$start, $end]);
 
-        if (!$user->isKomiteMutu()) {
+        if (!$user->hasPermission('cap_indikator_semua_unit')) {
             $earliestReport->whereIn('unit_id', $user->unitIds());
         }
 

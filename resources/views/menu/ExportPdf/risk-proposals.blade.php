@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <title>Laporan Usulan Risk Register</title>
     <style>
-        @page { margin: 14mm 12mm 16mm 12mm; }
+        @page { margin: 18mm 12mm 16mm 12mm; }
         body {
             font-family: 'DejaVu Sans', Arial, sans-serif;
             font-size: 8.5pt;
@@ -79,6 +79,15 @@
     </style>
 </head>
 <body>
+@include('menu.ExportPdf.partials._running_chrome', [
+    'logoBase64' => $logoBase64 ?? null,
+    'chromeLogoTop' => '-12mm',
+    'chromeCoverPull' => '-14mm',
+    'footerLeft' => 'SIMUTU RS Azra Bogor &middot; Laporan Usulan Risk Register (' . e($periodeLabel) . ')',
+    'footerRight' => 'Dicetak ' . e($printedAt) . ' WIB',
+])
+
+<div class="pdf-first-header-cover">
 <table class="kop-table">
     <tr>
         <td class="kop-logo">
@@ -96,6 +105,7 @@
         </td>
     </tr>
 </table>
+</div>
 
 <table class="meta-table">
     <tr>
@@ -171,8 +181,5 @@
     </tbody>
 </table>
 
-<div class="footer">
-    SIMUTU RS Azra Bogor &middot; Laporan Usulan Risk Register ({{ $periodeLabel }}) &middot; Dicetak {{ $printedAt }} WIB
-</div>
 </body>
 </html>

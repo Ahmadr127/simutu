@@ -104,6 +104,7 @@ class IkpController extends Controller
                 'grade_label_snapshot',
                 'grade_warna_snapshot',
                 'created_by',
+                'created_at',
             ])
             ->with($indexRelations)
             ->when(!$isTimMutu, fn ($qb) => $qb->whereIn('unit_id', $user->unitIds()))
@@ -191,7 +192,15 @@ class IkpController extends Controller
                         ->orWhere('tempat_insiden_detail', 'ILIKE', $like);
                 });
             })
-            ->orderByRaw("CASE WHEN status_laporan = 'ditugaskan' THEN 0 ELSE 1 END ASC")
+            ->orderByRaw("CASE status_laporan
+                WHEN 'dilaporkan' THEN 0
+                WHEN 'investigasi' THEN 1
+                WHEN 'ditugaskan' THEN 2
+                WHEN 'selesai' THEN 3
+                ELSE 4
+            END ASC")
+            ->orderByRaw("CASE WHEN status_laporan = 'dilaporkan' THEN COALESCE(waktu_submit, created_at) END ASC NULLS LAST")
+            ->orderByRaw("CASE WHEN status_laporan = 'dilaporkan' THEN id END ASC NULLS LAST")
             ->orderByDesc('tgl_waktu_insiden')
             ->orderByDesc('id');
 
@@ -238,7 +247,12 @@ class IkpController extends Controller
             'unitTerkaitList' => MasterCacheService::ikpOpsiByKelompok(IkpOpsi::UNIT_TERKAIT),
             'gradeList' => $activeGrades,
             'gradesByKey' => MasterCacheService::ikpGradesByKey(),
-            'units' => $isTimMutu ? MasterCacheService::units() : collect(),
+            'units' => $isTimMutu
+                ? MasterCacheService::units()
+                : ($user->hasMultipleUnits()
+                    ? MasterCacheService::units()->whereIn('id', $user->unitIds())->values()
+                    : collect()),
+            'canSelectUnit' => $isTimMutu || $user->hasMultipleUnits(),
             'statusLabels' => config('ikp.status', []),
             'skpList' => config('ikp.skp', []),
             'jenisSingkat' => config('ikp.jenis_insiden_singkat', []),
@@ -289,6 +303,8 @@ class IkpController extends Controller
 
             return $ikp;
         });
+
+        IkpNotificationService::clearTimMutuCache();
 
         return redirect()
             ->route('ikp.show', $ikp)
@@ -381,7 +397,7 @@ class IkpController extends Controller
         ]);
 
         return view('menu.Ikp.edit', array_merge(
-            $this->formMasterData(true),
+            $this->formMasterData(true, $ikp->unit_id ? (int) $ikp->unit_id : null),
             [
                 'ikp' => $ikp,
                 'isTimMutu' => $isTimMutu,
@@ -440,6 +456,8 @@ class IkpController extends Controller
 
             if ($unitChanged || $unitTerkaitChanged) {
                 DB::afterCommit(fn () => IkpNotificationService::clearUnitsCache([$oldUnitId, $newUnitId]));
+            } else {
+                DB::afterCommit(fn () => IkpNotificationService::clearTimMutuCache());
             }
         });
 
@@ -475,6 +493,8 @@ class IkpController extends Controller
         }
         $ikp->updated_by = $user->id;
         $ikp->save();
+
+        IkpNotificationService::clearTimMutuCache();
 
         return redirect()
             ->to(route('ikp.show', $ikp) . '#bagian-d')
@@ -520,6 +540,8 @@ class IkpController extends Controller
         $ikp->updated_by = $user->id;
         $ikp->save();
 
+        IkpNotificationService::clearTimMutuCache();
+
         return redirect()
             ->to(route('ikp.show', $ikp) . '#bagian-e')
             ->with('success', 'Formulir Evaluasi Just Culture berhasil disimpan.');
@@ -553,19 +575,13 @@ class IkpController extends Controller
             'lampiran_bukti.*.max' => 'Ukuran setiap file bukti maksimal 5 MB.',
         ]);
 
-        $uploadedCount = $this->storeUploadedAttachments($ikp, $request, $isTimMutu);
+        $this->storeUploadedAttachments($ikp, $request, $isTimMutu);
 
-        $msg = 'Bukti tindak lanjut berhasil diunggah.';
-        if (!$isTimMutu && $uploadedCount > 0) {
-            $resolved = $this->resolveNotifications($ikp, $user->id, IkpNotification::REASON_UNIT_UPLOAD);
-            if ($resolved > 0) {
-                $msg .= ' Notifikasi penugasan dari Tim Mutu telah ditandai terpenuhi.';
-            }
-        }
+        IkpNotificationService::clearTimMutuCache();
 
         return redirect()
             ->to(route('ikp.show', $ikp) . '#bagian-f')
-            ->with('success', $msg);
+            ->with('success', 'Bukti tindak lanjut berhasil diunggah. Menunggu verifikasi Selesai dari Tim Mutu.');
     }
 
     /**
@@ -754,6 +770,8 @@ class IkpController extends Controller
         }
         $attachment->delete();
 
+        IkpNotificationService::clearTimMutuCache();
+
         return redirect()
             ->to(route('ikp.show', $ikp) . '#bagian-f')
             ->with('success', 'Lampiran bukti tindak lanjut berhasil dihapus.');
@@ -817,6 +835,12 @@ class IkpController extends Controller
         ];
 
         $payload = collect($validated)->only($baseFields)->all();
+
+        $tlKode = (string) ($validated['tindak_lanjut_oleh_kode'] ?? '');
+        $tlDetail = trim((string) ($validated['tindak_lanjut_oleh_detail'] ?? ''));
+        $payload['tindak_lanjut_oleh_detail'] = in_array($tlKode, Ikp::TINDAK_LANJUT_DETAIL_CODES, true) && $tlDetail !== ''
+            ? $tlDetail
+            : null;
 
         $manualGradeKey = trim((string) ($validated['grade_risiko'] ?? ''));
         $manualGradeObj = $manualGradeKey !== '' ? MasterCacheService::ikpGradesByKey()->get($manualGradeKey) : null;
@@ -998,7 +1022,7 @@ class IkpController extends Controller
         }
     }
 
-    private function formMasterData(bool $isTimMutu): array
+    private function formMasterData(bool $isTimMutu, ?int $includeUnitId = null): array
     {
         $opsiGrouped = IkpOpsi::aktif()->orderBy('urutan')->orderBy('kode')->get()->groupBy('kelompok');
         $dampakList = IkpDampak::orderBy('skor')->get();
@@ -1024,7 +1048,17 @@ class IkpController extends Controller
             'gradeList' => $gradeList,
             'gradesByKey' => $allGradesForCalc->keyBy('grade'),
             'matrixMap' => $matrixMap,
-            'units' => $isTimMutu ? tbl_unit::orderBy('nama_unit')->get() : collect(),
+            'units' => $isTimMutu
+                ? tbl_unit::query()
+                    ->where(function ($q) use ($includeUnitId) {
+                        $q->where('status_unit', 'aktif');
+                        if ($includeUnitId) {
+                            $q->orWhere('id', $includeUnitId);
+                        }
+                    })
+                    ->orderBy('nama_unit')
+                    ->get()
+                : collect(),
             'statusLabels' => config('ikp.status', []),
 
             // Master Bagian C (level 1 untuk dropdown awal; anak diambil via AJAX / pre-load)
@@ -1168,10 +1202,10 @@ class IkpController extends Controller
                 'b. Kepada Fasyankes' => $ikp->perbaikanFasyankes->pluck('nama')->all(),
             ],
             'risiko' => [
-                'a. Untuk Pasien' => $ikp->risikoPasien->pluck('nama')->all(),
-                'b. Untuk Petugas' => $ikp->risikoPetugas->pluck('nama')->all(),
+                'a. Kepada Pasien' => $ikp->risikoPasien->pluck('nama')->all(),
+                'b. Kepada Petugas' => $ikp->risikoPetugas->pluck('nama')->all(),
                 'c. Untuk Fasyankes / Lingkungan' => $ikp->risikoFasyankes->pluck('nama')->all(),
-                'd. Untuk Faktor Penyebab Terkait' => $ikp->risikoFaktor->pluck('nama')->all(),
+                'd. Faktor yang Mempengaruhi' => $ikp->risikoFaktor->pluck('nama')->all(),
             ],
         ];
     }
@@ -1234,10 +1268,7 @@ class IkpController extends Controller
             }
         }
 
-        $uploadedCount = $this->storeUploadedAttachments($ikp, $request, $isTimMutu);
-        if (!$isTimMutu && $uploadedCount > 0) {
-            $this->resolveNotifications($ikp, $user?->id, IkpNotification::REASON_UNIT_UPLOAD);
-        }
+        $this->storeUploadedAttachments($ikp, $request, $isTimMutu);
     }
 
     private function storeUploadedAttachments(Ikp $ikp, Request $request, bool $isTimMutu): int
@@ -1609,7 +1640,7 @@ class IkpController extends Controller
             $clean['respons_sistem'] = $respSis;
         }
 
-        // Bagian VI: Pengesahan (kiri -> kanan: Mengetahui 2, Mengetahui 1, Dibuat oleh; tetap kompatibel key lama)
+        // Bagian VI: Pengesahan (kiri -> kanan: Mengetahui 2, Mengetahui 1, Dibuat oleh; + kolom tambahan opsional)
         $pengesahan = [];
         if (isset($raw['pengesahan']) && is_array($raw['pengesahan'])) {
             foreach (['mengetahui_2', 'mengetahui_1', 'dibuat_oleh', 'ketua_1', 'ketua_2', 'kepala_unit'] as $roleKey) {
@@ -1624,6 +1655,33 @@ class IkpController extends Controller
                             'tanggal' => $tanggal,
                         ];
                     }
+                }
+            }
+
+            if (isset($raw['pengesahan']['tambahan']) && is_array($raw['pengesahan']['tambahan'])) {
+                $extraCols = [];
+                foreach ($raw['pengesahan']['tambahan'] as $item) {
+                    if (!is_array($item)) {
+                        continue;
+                    }
+                    $label = trim((string) ($item['label'] ?? ''));
+                    $jabatan = trim((string) ($item['jabatan'] ?? ''));
+                    $nama = trim((string) ($item['nama'] ?? ''));
+                    $tanggal = trim((string) ($item['tanggal'] ?? ''));
+                    if ($label !== '' || $jabatan !== '' || $nama !== '' || $tanggal !== '') {
+                        $extraCols[] = [
+                            'label' => $label !== '' ? $label : 'Mengetahui',
+                            'jabatan' => $jabatan,
+                            'nama' => $nama,
+                            'tanggal' => $tanggal,
+                        ];
+                    }
+                    if (count($extraCols) >= 6) {
+                        break;
+                    }
+                }
+                if (!empty($extraCols)) {
+                    $pengesahan['tambahan'] = $extraCols;
                 }
             }
         }

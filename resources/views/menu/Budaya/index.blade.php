@@ -319,7 +319,7 @@
                                                 <i class="bi bi-pencil-square"></i>
                                             </a>
                                             <form action="{{ route('budaya-keselamatan.destroy', $s) }}" method="POST" class="d-inline"
-                                                  onsubmit="return confirm('Hapus seluruh data survei Budaya Keselamatan Tahun {{ $s->tahun }}?');">
+                                                  data-confirm="Hapus seluruh data survei Budaya Keselamatan Tahun {{ $s->tahun }}?">
                                                 @csrf
                                                 @method('DELETE')
                                                 <button type="submit" class="btn btn-sm btn-danger py-1 px-2" title="Hapus Survei {{ $s->tahun }}">

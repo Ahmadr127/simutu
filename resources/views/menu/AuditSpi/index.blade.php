@@ -406,8 +406,11 @@
         <div class="p-3">
             <form method="GET" action="{{ route('audit-spi.index') }}">
                 <input type="hidden" name="quarter" value="{{ $selectedQuarter === '' ? 'all' : $selectedQuarter }}">
+                @php
+                    $showUnitFilter = $isOversight || !empty($canSelectUnit);
+                @endphp
                 <div class="row g-2 align-items-end">
-                    <div class="{{ $isOversight ? 'col-6 col-md-2' : 'col-6 col-md-3' }}">
+                    <div class="{{ $showUnitFilter ? 'col-6 col-md-2' : 'col-6 col-md-3' }}">
                         <label class="form-label small fw-semibold text-secondary mb-1">Tahun</label>
                         <select name="tahun" class="form-select form-select-sm" onchange="this.form.submit()">
                             @foreach ($tahunList as $th)
@@ -418,11 +421,11 @@
                         </select>
                     </div>
 
-                    @if ($isOversight)
+                    @if ($showUnitFilter)
                         <div class="col-6 col-md-3">
                             <label class="form-label small fw-semibold text-secondary mb-1">Unit Diaudit</label>
                             <select name="unit_id" class="form-select form-select-sm" onchange="this.form.submit()">
-                                <option value="">Semua Unit</option>
+                                <option value="">{{ $isOversight ? 'Semua Unit' : 'Semua Unit Saya' }}</option>
                                 @foreach ($units as $u)
                                     <option value="{{ $u->id }}" {{ (string) $selectedUnitId === (string) $u->id ? 'selected' : '' }}>
                                         {{ $u->nama_unit }}
@@ -436,20 +439,21 @@
                         <label class="form-label small fw-semibold text-secondary mb-1">Status Verifikasi</label>
                         <select name="status_verifikasi" class="form-select form-select-sm" onchange="this.form.submit()">
                             <option value="">Semua Status</option>
+                            <option value="perlu_tl" {{ $selectedStatus === 'perlu_tl' ? 'selected' : '' }}>Perlu Tindak Lanjut (Belum Upload / Revisi)</option>
                             @foreach ($statusLabels as $sk => $sl)
                                 <option value="{{ $sk }}" {{ $selectedStatus === $sk ? 'selected' : '' }}>{{ $sl }}</option>
                             @endforeach
                         </select>
                     </div>
 
-                    <div class="{{ $isOversight ? 'col-6 col-md-4' : 'col-12 col-md-6' }}">
+                    <div class="{{ $showUnitFilter ? 'col-6 col-md-4' : 'col-12 col-md-6' }}">
                         <label class="form-label small fw-semibold text-secondary mb-1">Cari Temuan / Rekomendasi</label>
                         <div class="d-flex gap-1">
                             <input type="text" name="q" value="{{ $searchQuery }}" class="form-control form-control-sm" placeholder="Kata kunci...">
                             <button type="submit" class="btn btn-sm btn-primary px-2 flex-shrink-0" title="Terapkan filter">
                                 <i class="bi bi-search"></i>
                             </button>
-                            <a href="{{ route('audit-spi.index') }}" class="btn btn-sm btn-outline-secondary px-2 flex-shrink-0" title="Reset filter">
+                            <a href="{{ route('audit-spi.index') }}" class="btn btn-sm btn-reset-soft px-2 flex-shrink-0" title="Reset filter">
                                 <i class="bi bi-arrow-counterclockwise"></i>
                             </a>
                         </div>
@@ -643,7 +647,7 @@
                                                 </a>
                                                 @if ($canManageRowAtt)
                                                     <form action="{{ route('audit-spi.attachment.destroy', $att) }}" method="POST" class="d-inline"
-                                                          onsubmit="return confirm('Hapus dokumen bukti {{ addslashes($att->file_name) }}?');">
+                                                          data-confirm="Hapus dokumen bukti {{ $att->file_name }}?">
                                                         @csrf
                                                         @method('DELETE')
                                                         <button type="submit" class="btn btn-link btn-sm text-danger p-0" title="Hapus file">
@@ -765,7 +769,7 @@
                             </div>
                             <div class="spi-unit-picker" id="createSpiUnitList">
                                 <div class="row g-1">
-                                    @foreach ($units as $u)
+                                    @foreach (($activeUnits ?? $units) as $u)
                                         <div class="col-6 col-md-4 spi-unit-item" data-unit-name="{{ strtolower($u->nama_unit) }}">
                                             <label class="form-check small d-flex align-items-center gap-1 mb-0 py-1 px-1 rounded" style="cursor: pointer;">
                                                 <input type="checkbox" name="unit_ids[]" value="{{ $u->id }}" class="form-check-input mt-0 js-spi-unit-chk">
@@ -998,7 +1002,7 @@
                     </div>
                 </div>
                 <div class="modal-footer bg-light border-top py-2 px-4 d-flex justify-content-between align-items-center">
-                    <form id="formSpiDeleteInline" method="POST" onsubmit="return confirm('Hapus poin temuan Audit SPI ini beserta seluruh lampirannya?');">
+                    <form id="formSpiDeleteInline" method="POST" data-confirm="Hapus poin temuan Audit SPI ini beserta seluruh lampirannya?">
                         @csrf
                         @method('DELETE')
                         <button type="submit" class="btn btn-sm btn-outline-danger">
@@ -1105,9 +1109,9 @@ document.addEventListener('DOMContentLoaded', function () {
                         });
                     });
                     docsList.querySelectorAll('.js-trigger-spi-del-att').forEach(dBtn => {
-                        dBtn.addEventListener('click', function () {
+                        dBtn.addEventListener('click', async function () {
                             if (!deleteAttForm) return;
-                            if (!confirm('Hapus dokumen bukti ini?')) return;
+                            if (!(await window.simutuConfirm('Hapus dokumen bukti ini?'))) return;
                             deleteAttForm.action = this.dataset.url || '';
                             deleteAttForm.submit();
                         });
@@ -1213,7 +1217,9 @@ document.addEventListener('DOMContentLoaded', function () {
             const checkedUnits = unitChks.filter(c => c.checked).length;
             if (checkedUnits === 0) {
                 e.preventDefault();
-                alert('Pilih minimal 1 unit target yang diaudit.');
+                if (typeof window.simutuNotify === 'function') {
+                    window.simutuNotify('warning', 'Pilih minimal 1 unit target yang diaudit.', 'Periksa Isian');
+                }
             }
         });
     }
@@ -1321,10 +1327,10 @@ document.addEventListener('DOMContentLoaded', function () {
                         });
                     });
                     verifyDocsList.querySelectorAll('.js-verify-del-att').forEach(dBtn => {
-                        dBtn.addEventListener('click', function () {
+                        dBtn.addEventListener('click', async function () {
                             if (!deleteAttForm) return;
                             const fname = this.dataset.name || 'dokumen bukti ini';
-                            if (!confirm(`Hapus file "${fname}"?`)) return;
+                            if (!(await window.simutuConfirm(`Hapus file "${fname}"?`))) return;
                             deleteAttForm.action = this.dataset.url || '';
                             deleteAttForm.submit();
                         });

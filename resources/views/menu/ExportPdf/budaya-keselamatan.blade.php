@@ -6,7 +6,7 @@
     <style>
         @page {
             size: A4 portrait;
-            margin: 14mm 14mm 17mm 14mm;
+            margin: 19mm 14mm 17mm 14mm;
         }
         * {
             box-sizing: border-box;
@@ -340,17 +340,15 @@
     $secNo = 1;
 @endphp
 
-{{-- Footer tetap di setiap halaman --}}
-<div class="pdf-footer">
-    <table>
-        <tr>
-            <td>SIMUTU RS Azra Bogor &middot; Laporan Analisis Tren Budaya Keselamatan Pasien ({{ $periodeLabel }})</td>
-            <td class="text-right">Dicetak: {{ $printedAt }} WIB</td>
-        </tr>
-    </table>
-</div>
+{{-- Running logo (halaman 2+) & footer tetap dengan penomoran halaman --}}
+@include('menu.ExportPdf.partials._running_chrome', [
+    'logoBase64' => $logoBase64 ?? null,
+    'footerLeft' => 'SIMUTU RS Azra Bogor &middot; Laporan Analisis Tren Budaya Keselamatan Pasien (' . e($periodeLabel) . ')',
+    'footerRight' => 'Dicetak: ' . e($printedAt) . ' WIB',
+])
 
-{{-- Kop Surat Resmi RS Azra --}}
+{{-- Kop Surat Resmi RS Azra (menutup running logo pada halaman 1) --}}
+<div class="pdf-first-header-cover">
 <table class="kop-table">
     <tr>
         <td class="kop-logo">
@@ -366,6 +364,7 @@
         <td class="kop-meta"></td>
     </tr>
 </table>
+</div>
 
 {{-- Metadata Dokumen di Bawah Kop Surat --}}
 <table class="doc-meta-strip">

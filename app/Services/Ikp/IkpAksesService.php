@@ -20,10 +20,7 @@ class IkpAksesService
             return false;
         }
 
-        $timMutuUnitIds = array_map('intval', config('ikp.tim_mutu_unit_ids', []));
-
-        return $user->isTimMutuOrAdmin()
-            || !empty(array_intersect($user->unitIds(), $timMutuUnitIds));
+        return $user->hasPermission('cap_ikp_semua_unit');
     }
 
     public static function bisaInvestigasi(?User $user): bool

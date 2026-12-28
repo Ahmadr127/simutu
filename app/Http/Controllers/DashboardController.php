@@ -15,7 +15,7 @@ class DashboardController extends Controller
     use DashboardChartTrait;
 
     /**
-     * Hanya Administrator, Tim Mutu, Direktur, SPI, dan Manager yang boleh mengakses Dashboard Overview global (4 Kuadran).
+     * Hanya role dengan capability cap_dashboard_overview yang boleh mengakses Dashboard Overview global (4 Kuadran).
      */
     private function canViewOverview(?\App\Models\User $user): bool
     {
@@ -23,11 +23,7 @@ class DashboardController extends Controller
             return false;
         }
 
-        return $user->isTimMutuOrAdmin()
-            || $user->isKomiteMutu()
-            || $user->isDirektur()
-            || $user->isSpi()
-            || $user->isManager();
+        return $user->hasPermission('cap_dashboard_overview');
     }
 
     /**
@@ -41,7 +37,7 @@ class DashboardController extends Controller
 
         // Cek filter unit jika bukan admin/mutu (mendukung Multi-Unit)
         $user = Auth::user();
-        $isTimMutu = $user->isKomiteMutu() || $user->isTimMutuOrAdmin();
+        $isTimMutu = $user->hasPermission('cap_indikator_semua_unit');
         if ($isTimMutu) {
             $unitId = $reqUnitId ?: null;
         } elseif ($user->hasMultipleUnits()) {
@@ -122,19 +118,29 @@ class DashboardController extends Controller
             ]);
         }
 
-        // Untuk Unit Kerja: langsung tampilkan Dashboard Indikator Mutu
-        return $this->indikatorMutu();
+        // Untuk Unit Kerja: tampilkan Pusat Tugas Unit (ringan, tanpa memuat Chart.js / combined-chart)
+        $tahunBerjalan = PeriodeLockService::getActiveYear();
+        $unitDashboard = app(\App\Services\UnitDashboardService::class)->build(
+            $user,
+            $tahunBerjalan,
+            (int) now()->month
+        );
+
+        return view('admin.dashboard-unit', [
+            'unitDashboard' => $unitDashboard,
+            'tahunAktif'    => $tahunBerjalan,
+        ]);
     }
 
     public function indikatorMutu()
     {
         $user = Auth::user();
         $roleId = $user->role_id;
-        $isTimMutu = $user->isKomiteMutu() || $user->isTimMutuOrAdmin();
+        $canViewAllUnits = $user->hasPermission('cap_indikator_semua_unit');
 
         $validTypes = ['imn', 'imprs', 'unit', 'kontrak_klinis', 'kontrak_manajemen', 'mutu_unit', 'spm'];
-        $reqType = (string) request('type', 'imn');
-        $selectedType = in_array($reqType, $validTypes, true) ? $reqType : 'imn';
+        $hasExplicitType = request()->filled('type') && in_array((string) request('type'), $validTypes, true);
+        $selectedType = $hasExplicitType ? (string) request('type') : 'imn';
 
         $tahunBerjalan = PeriodeLockService::getActiveYear();
         $reqTahun = request('tahun');
@@ -153,11 +159,7 @@ class DashboardController extends Controller
             'Q3' => [7, 8, 9],
             'Q4' => [10, 11, 12],
         ];
-        $namaBulanIndo = [
-            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
-            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
-            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
-        ];
+        $namaBulanIndo = PeriodeLockService::NAMA_BULAN;
 
         if ($selectedBulanParam) {
             $defaultMonths = [$selectedBulanParam];
@@ -168,47 +170,55 @@ class DashboardController extends Controller
             $resolvedQuarter = 'Tahun';
             $initialPeriodLabel = 'Tahun ' . $selectedTahun;
         } else {
-            $defaultMonths = $isTimMutu ? $quarterMonthMap[$defaultQuarter] : range(1, 12);
-            $resolvedQuarter = $isTimMutu ? $defaultQuarter : 'Tahun';
+            $defaultMonths = $canViewAllUnits ? $quarterMonthMap[$defaultQuarter] : range(1, 12);
+            $resolvedQuarter = $canViewAllUnits ? $defaultQuarter : 'Tahun';
             $initialPeriodLabel = $resolvedQuarter . ' ' . $selectedTahun;
         }
 
-        // Semua tahun yang pernah ada di tbl_periode, urutkan desc
-        $daftarTahun = DB::table('tbl_periode')
-            ->selectRaw('EXTRACT(YEAR FROM tanggal_mulai)::int AS tahun')
-            ->groupByRaw('EXTRACT(YEAR FROM tanggal_mulai)')
-            ->orderByRaw('EXTRACT(YEAR FROM tanggal_mulai) DESC')
-            ->pluck('tahun')
-            ->toArray();
-
-        if (!in_array($tahunBerjalan, $daftarTahun)) {
-            array_unshift($daftarTahun, $tahunBerjalan);
+        // Satu sumber daftar tahun dari tbl_periode (urut terbaru)
+        $daftarTahun = PeriodeLockService::getPeriodeYears();
+        if (!in_array($tahunBerjalan, $daftarTahun, true)) {
+            $daftarTahun[] = $tahunBerjalan;
         }
-        if (!in_array($selectedTahun, $daftarTahun)) {
-            array_unshift($daftarTahun, $selectedTahun);
+        if (!in_array($selectedTahun, $daftarTahun, true)) {
+            $daftarTahun[] = $selectedTahun;
         }
         rsort($daftarTahun);
 
-        $defaultUnitScope = $isTimMutu
-            ? null
-            : ($user->hasMultipleUnits() ? $user->unitIds() : $user->unit_id);
-
-        $kpiStats = $this->computeKpiStats(
-            $selectedTahun,
-            $defaultMonths,
-            $defaultUnitScope,
-            $selectedType
-        );
-
         $allUnits = MasterCacheService::units();
-        $availableUnits = $isTimMutu
+        $availableUnits = $canViewAllUnits
             ? $allUnits
             : $allUnits->whereIn('id', $user->unitIds())->values();
 
+        $unitDashboard = null;
+        $categoryCounts = null;
+        $kpiStats = [];
+
+        if ($canViewAllUnits) {
+            $kpiStats = $this->computeKpiStats(
+                $selectedTahun,
+                $defaultMonths,
+                null,
+                $selectedType
+            );
+        } else {
+            $unitDashboard = app(\App\Services\UnitDashboardService::class)->build(
+                $user,
+                $selectedTahun,
+                (int) now()->month
+            );
+            $categoryCounts = $unitDashboard['category_counts'];
+
+            if (!$hasExplicitType) {
+                $selectedType = $unitDashboard['auto_default_type'];
+            }
+        }
+
         $data = [
             'roleId'             => $roleId,
-            'pdsaList'           => $this->getPdsaList($defaultUnitScope),
-            'years'              => $this->getYears(),
+            'canViewAllUnits'    => $canViewAllUnits,
+            'unitDashboard'      => $unitDashboard,
+            'categoryCounts'     => $categoryCounts,
             'tahunAktif'         => $selectedTahun,
             'defaultType'        => $selectedType,
             'selectedBulanParam' => $selectedBulanParam,
@@ -217,7 +227,6 @@ class DashboardController extends Controller
             'daftarTahun'        => $daftarTahun,
             'units'              => $availableUnits,
             ...$kpiStats,
-            ...$this->getRecentIsi(),
         ];
 
         return view('admin.dashboard', $data);
@@ -229,7 +238,7 @@ class DashboardController extends Controller
     public function getKpiStats(Request $request): \Illuminate\Http\JsonResponse
     {
         $user = Auth::user();
-        $isTimMutu = $user->isKomiteMutu() || $user->isTimMutuOrAdmin();
+        $isTimMutu = $user->hasPermission('cap_indikator_semua_unit');
 
         $tahun = (int) $request->input('tahun', now()->year);
         $reqUnitId = $request->input('unit_id');
@@ -396,7 +405,7 @@ class DashboardController extends Controller
                 ->join('tbl_indikator_periode as ip', 'ip.indikator_id', '=', 'i.id')
                 ->leftJoin('tbl_unit as u', 'u.id', '=', 'i.unit_id')
                 ->where('ip.status', 'aktif')
-                ->select('i.id', 'i.nama_indikator as nama', 'i.unit_id', 'u.nama_unit', 'i.target_indikator as target', 'i.arah_target', 'i.target_min', 'i.target_max')
+                ->select('i.id', 'i.nama_indikator as nama', 'i.unit_id', 'u.nama_unit', 'i.target_indikator as target', 'i.arah_target', 'i.tipe_pengukuran', 'i.target_min', 'i.target_max')
                 ->orderBy('u.nama_unit')
                 ->orderByRaw('COALESCE(i.root_indikator_id, i.id) ASC');
 
@@ -438,14 +447,19 @@ class DashboardController extends Controller
 
                 foreach ($uItems as $item) {
                     $lap = $laporanByInd->get($item->id);
-                    $hasData = $lap && ((float) $lap->total_num != 0.0 || (float) $lap->total_den != 0.0);
+                    $isAbsolut = (($item->tipe_pengukuran ?? 'persentase') === 'absolut');
+                    $hasData = $lap && ($isAbsolut
+                        ? ((int) $lap->jml_row > 0)
+                        : ((float) $lap->total_num != 0.0 || (float) $lap->total_den != 0.0));
 
                     if ($hasData) {
                         $sudah[] = $item->nama;
                         $totalIndikatorSudah++;
-                        $nilai = (float) $lap->total_den > 0
-                            ? round(((float) $lap->total_num / (float) $lap->total_den) * 100, 2)
-                            : 0.0;
+                        $nilai = $isAbsolut
+                            ? round((float) $lap->total_num, 2)
+                            : ((float) $lap->total_den > 0
+                                ? round(((float) $lap->total_num / (float) $lap->total_den) * 100, 2)
+                                : 0.0);
                         $tMin = isset($item->target_min) ? (float) $item->target_min : null;
                         $tMax = isset($item->target_max) ? (float) $item->target_max : null;
                         if ($this->isTargetTercapai($nilai, (float) $item->target, $item->arah_target, $tMin, $tMax)) {
@@ -572,6 +586,27 @@ class DashboardController extends Controller
         return response()->json(
             app(\App\Services\Ikp\IkpDashboardService::class)->ringkasan($tahun, $bulan)
         );
+    }
+
+    /**
+     * AJAX endpoint khusus auto-refresh Mode TV untuk Kuadran 3 (Manajemen Risiko) & Kuadran 4 (Budaya Keselamatan).
+     */
+    public function overviewRisikoBudayaData(): \Illuminate\Http\JsonResponse
+    {
+        if (!$this->canViewOverview(Auth::user())) {
+            abort(403, 'Anda tidak memiliki akses ke ringkasan Dashboard Overview global.');
+        }
+
+        $tahunBerjalan = PeriodeLockService::getActiveYear();
+        $bulanBerjalan = (int) now()->month;
+
+        return response()->json([
+            'overviewRisiko' => app(\App\Services\ManajemenRisiko\ManajemenRisikoService::class)
+                ->ringkasanDashboard($tahunBerjalan, $bulanBerjalan),
+            'overviewBudaya' => app(\App\Services\Budaya\BudayaKeselamatanService::class)
+                ->rollingDashboard(3),
+            'updated_at'     => now('Asia/Jakarta')->format('H:i'),
+        ]);
     }
 
     public function ikp(Request $request)
@@ -819,20 +854,6 @@ class DashboardController extends Controller
         });
     }
 
-    private function getRecentIsi(): array
-    {
-        return [
-            'recentIsi' => DB::table('tbl_laporan_dan_analis as l')
-                ->join('tbl_unit as u', 'u.id', '=', 'l.unit_id')
-                ->join('tbl_indikator as i', 'i.id', '=', 'l.indikator_id')
-                ->join('tbl_kamus_indikator as ki', 'ki.id', '=', 'i.kamus_indikator_id')
-                ->where('ki.kategori_indikator', 'LIKE', '%Prioritas Unit%')
-                ->orderByDesc('l.tanggal_laporan')
-                ->limit(5)
-                ->get()
-        ];
-    }
-
     // deleted getDivisionData and its heavy builder
 
     private function unitCacheKey($unitId): string
@@ -942,6 +963,7 @@ class DashboardController extends Controller
                 ->leftJoin('tbl_unit as u', 'u.id', '=', 's.unit_id')
                 ->select(
                     's.id',
+                    's.unit_id',
                     's.nama_spm as nama_indikator',
                     's.target_spm as target_indikator',
                     's.arah_target',
@@ -970,13 +992,30 @@ class DashboardController extends Controller
             return response()->json(['error' => 'Indicator not found'], 404);
         }
 
+        // Anti-IDOR: kunci akses ke unit milik user bila tidak memiliki capability lintas unit
+        $user = Auth::user();
+        if (!$user || !$user->hasPermission('cap_indikator_semua_unit')) {
+            $indUnitId = (int) ($indicator->unit_id ?? 0);
+            if (!$user || $indUnitId <= 0 || !$user->hasUnit($indUnitId)) {
+                abort(403, 'Anda tidak memiliki akses ke indikator unit lain.');
+            }
+        }
+
         // 2. Get Monthly Reports
+        $isAbsolut = ($type !== 'spm') && \App\Models\tbl_indikator::isAbsolutRow($indicator);
+        $indicator->tipe_pengukuran = $isAbsolut ? 'absolut' : ($indicator->tipe_pengukuran ?? 'persentase');
+        $indicator->is_absolut = $isAbsolut;
+        $indicator->target_label = ($type === 'spm')
+            ? (($indicator->arah_target === 'lebih_kecil' ? '≤ ' : '≥ ') . \App\Models\tbl_indikator::formatNumberClean($indicator->target_indikator) . '%')
+            : \App\Models\tbl_indikator::formatTargetRow($indicator);
+
         if ($type === 'spm') {
             $reports = DB::table('tbl_spm_laporan_dan_analis')
                 ->where('spm_id', $id)
                 ->whereYear('tanggal_laporan', $tahun)
                 ->selectRaw('
                     EXTRACT(MONTH FROM tanggal_laporan) as bulan,
+                    COUNT(id) as jml_row,
                     SUM(numerator) as total_numerator,
                     SUM(denominator) as total_denominator,
                     CASE 
@@ -989,19 +1028,20 @@ class DashboardController extends Controller
                 ->get()
                 ->keyBy('bulan');
         } else {
+            $rekapSql = $isAbsolut
+                ? 'CASE WHEN COUNT(id) > 0 THEN SUM(numerator) ELSE NULL END as rekap_nilai'
+                : 'CASE WHEN SUM(denominator) > 0 THEN ROUND(SUM(numerator) * 100.0 / SUM(denominator), 2) WHEN SUM(numerator) = 0 AND SUM(denominator) = 0 THEN NULL ELSE 0 END as rekap_nilai';
+
             $reports = DB::table('tbl_laporan_dan_analis')
                 ->where('indikator_id', $id)
                 ->whereYear('tanggal_laporan', $tahun)
-                ->selectRaw('
+                ->selectRaw("
                     EXTRACT(MONTH FROM tanggal_laporan) as bulan,
+                    COUNT(id) as jml_row,
                     SUM(numerator) as total_numerator,
                     SUM(denominator) as total_denominator,
-                    CASE 
-                        WHEN SUM(denominator) > 0 THEN ROUND(SUM(numerator) * 100.0 / SUM(denominator), 2)
-                        WHEN SUM(numerator) = 0 AND SUM(denominator) = 0 THEN NULL
-                        ELSE 0
-                    END as rekap_nilai
-                ')
+                    {$rekapSql}
+                ")
                 ->groupBy(DB::raw('EXTRACT(MONTH FROM tanggal_laporan)'))
                 ->get()
                 ->keyBy('bulan');
@@ -1012,16 +1052,16 @@ class DashboardController extends Controller
         
         foreach (range(1, 12) as $m) {
             $rep = $reports->get($m);
-            $pencapaian = $rep ? round($rep->rekap_nilai, 2) : 0;
+            $pencapaian = ($rep && $rep->rekap_nilai !== null) ? round((float) $rep->rekap_nilai, 2) : null;
             
             $monthlyData[] = [
                 'bulan' => $m,
-                'numerator' => $rep ? $rep->total_numerator : 0,
-                'denominator' => $rep ? $rep->total_denominator : 0,
+                'numerator' => $rep ? (int) $rep->total_numerator : 0,
+                'denominator' => $rep ? (int) $rep->total_denominator : 0,
                 'pencapaian' => $pencapaian,
             ];
 
-            if ($rep) {
+            if ($pencapaian !== null) {
                 $hasil[$m - 1] = $pencapaian;
             }
         }

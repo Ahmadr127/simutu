@@ -129,6 +129,29 @@
                                 <option value="approved" {{ ($filterStatusPdsa ?? '') === 'approved' ? 'selected' : '' }}>Disetujui (ACC)</option>
                             </select>
                         </div>
+                    @else
+                        @if (!empty($canSelectUnit) && !empty($units))
+                            <div class="col-md-3">
+                                <label class="filter-label">Unit / Organisasi</label>
+                                <select name="unit_id" class="form-select" onchange="this.form.submit()">
+                                    <option value="">-- Semua Unit Saya --</option>
+                                    @foreach ($units as $unit)
+                                        <option value="{{ $unit->id }}" {{ ($filterUnit ?? '') == $unit->id ? 'selected' : '' }}>
+                                            {{ $unit->nama_unit }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                            </div>
+                        @endif
+                        <div class="col-md-3">
+                            <label class="filter-label">Status PDSA</label>
+                            <select name="status_pdsa" class="form-select" onchange="this.form.submit()">
+                                <option value="" {{ ($filterStatusPdsa ?? '') === '' ? 'selected' : '' }}>-- Semua Status PDSA --</option>
+                                <option value="belum_selesai" {{ ($filterStatusPdsa ?? '') === 'belum_selesai' ? 'selected' : '' }}>Perlu Diisi / Revisi</option>
+                                <option value="submitted" {{ ($filterStatusPdsa ?? '') === 'submitted' ? 'selected' : '' }}>Menunggu Review (Sudah Isi)</option>
+                                <option value="approved" {{ ($filterStatusPdsa ?? '') === 'approved' ? 'selected' : '' }}>Disetujui (ACC)</option>
+                            </select>
+                        </div>
                     @endif
 
                     <div class="col-md-2">
@@ -227,7 +250,7 @@
                         </div>
                     </div>
 
-                    <table class="table table-striped" id="table1">
+                    <table class="table table-striped" id="table1" data-empty-text="Belum ada data PDSA untuk filter ini.">
                             <thead>
                                 <tr>
                                     <th class="text-center">NO</th>
@@ -396,11 +419,14 @@
                         </a>
                     </div>
 
-                    <table class="table table-striped" id="table1">
+                    <table class="table table-striped" id="table1" data-empty-text="Belum ada data PDSA untuk filter ini.">
                             <thead>
                                 <tr>
                                     <th class="text-center">NO</th>
                                     <th>INDIKATOR</th>
+                                    @if (!empty($canSelectUnit))
+                                        <th class="text-center">UNIT</th>
+                                    @endif
                                     <th class="text-center">TAHUN</th>
                                     <th class="text-center">QUARTER</th>
                                     <th class="text-center">BATAS WAKTU</th>
@@ -410,7 +436,7 @@
                                 </tr>
                             </thead>
                             <tbody>
-                                @forelse ($pdsaList as $ind)
+                                @foreach ($pdsaList as $ind)
                                     @php
                                         $unitAttCount = (int) ($ind->attachment_count ?? 0);
                                         $unitBuktiUrl = $ind->status_pdsa === 'assigned'
@@ -433,6 +459,9 @@
                                                 </div>
                                             @endif
                                         </td>
+                                        @if (!empty($canSelectUnit))
+                                            <td class="text-center">{{ $ind->nama_unit ?? '-' }}</td>
+                                        @endif
                                         <td class="text-center">{{ $ind->tahun }}</td>
                                         <td class="text-center">{{ $ind->quarter }}</td>
                                         <td class="text-center">
@@ -503,13 +532,7 @@
                                             @endif
                                         </td>
                                     </tr>
-                                @empty
-                                    <tr>
-                                        <td colspan="8" class="text-center text-muted">
-                                            Tidak ada data PDSA.
-                                        </td>
-                                    </tr>
-                                @endforelse
+                                @endforeach
                             </tbody>
                         </table>
                 </div>

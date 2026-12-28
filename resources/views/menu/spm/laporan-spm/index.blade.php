@@ -5,21 +5,26 @@
 @php
     use Carbon\Carbon;
 
-    $isAdminMutu = in_array(auth()->user()->unit_id, [1, 2]);
+    $isAdminMutu = auth()->user()->hasPermission('cap_indikator_semua_unit');
+    $canSelectUnit = $isAdminMutu || auth()->user()->hasMultipleUnits();
 
-    function formatSPM($nilai)
-    {
-        if ($nilai === null) {
-            return '-';
+    if (!function_exists('formatSPM')) {
+        function formatSPM($nilai)
+        {
+            if ($nilai === null) {
+                return '-';
+            }
+            $nilai = (float) $nilai;
+            return (floor($nilai) == $nilai) ? number_format($nilai, 0, ',', '.') : number_format($nilai, 2, ',', '.');
         }
-        $nilai = (float) $nilai;
-        return (floor($nilai) == $nilai) ? number_format($nilai, 0, ',', '.') : number_format($nilai, 2, ',', '.');
     }
 
-    function formatNumberSimple($value) {
-        if ($value === null) return '-';
-        $v = (float)$value;
-        return (floor($v) == $v) ? number_format($v, 0, ',', '.') : rtrim(rtrim(number_format($v, 2, ',', '.'), '0'), ',');
+    if (!function_exists('formatNumberSimple')) {
+        function formatNumberSimple($value) {
+            if ($value === null) return '-';
+            $v = (float)$value;
+            return (floor($v) == $v) ? number_format($v, 0, ',', '.') : rtrim(rtrim(number_format($v, 2, ',', '.'), '0'), ',');
+        }
     }
 
     $periodeMulai = Carbon::parse($periode->tanggal_mulai);
@@ -52,11 +57,11 @@
                 <div class="col">
                     <form id="filterForm" method="GET" action="{{ url()->current() }}"
                         class="row g-3 align-items-end">
-                        @if (in_array(auth()->user()->unit_id, [1, 2]))
+                        @if ($canSelectUnit)
                             <div class="col-md-3">
                                 <label class="filter-label">Unit</label>
                                 <select name="unit_id" class="form-select" onchange="filterForm.submit()">
-                                    <option value="">-- Semua Unit --</option>
+                                    <option value="">{{ $isAdminMutu ? '-- Semua Unit --' : '-- Semua Unit Saya --' }}</option>
                                     @foreach ($units as $u)
                                         <option value="{{ $u->id }}"
                                             {{ $selectedUnitId == $u->id ? 'selected' : '' }}>
@@ -118,7 +123,7 @@
                                             <th class="text-center">NO</th>
                                             <th class="text-center">AKSI</th>
                                             <th style="min-width: 350px;">SPM</th>
-                                            @if ($isAdminMutu)
+                                            @if ($canSelectUnit)
                                                 <th class="text-center">UNIT</th>
                                             @endif
                                             <th class="text-center">TARGET</th>
@@ -140,7 +145,8 @@
                                                 class="{{ $isSelected ? 'table-active' : '' }}"
                                                 style="cursor: pointer;"
                                                 data-spm-id="{{ $spm->id }}"
-                                                data-unit-id="{{ $spm->unit_id }}">
+                                                data-unit-id="{{ $spm->unit_id }}"
+                                                data-spm-name="{{ $spm->nama_spm }}">
                                                 <td class="text-center">{{ $loop->iteration }}</td>
                                                 <td class="text-center" onclick="event.stopPropagation()">
                                                     <a href="javascript:void(0)" onclick="loadCalendar({{ $spm->id }}, {{ $spm->unit_id }}); event.stopPropagation();"
@@ -149,11 +155,23 @@
                                                     </a>
                                                 </td>
                                                 <td class="fw-semibold">
-                                                    {{ $spm->nama_spm }}
+                                                    <div>{{ $spm->nama_spm }}</div>
+                                                    @if (!$canSelectUnit && !empty($spm->sub_unit))
+                                                        <div class="fw-normal text-muted mt-1" style="font-size: 0.76rem;">
+                                                            {{ $spm->sub_unit }}
+                                                        </div>
+                                                    @endif
                                                 </td>
 
-                                                @if ($isAdminMutu)
-                                                    <td class="text-center">{{ $spm->nama_unit }}</td>
+                                                @if ($canSelectUnit)
+                                                    <td class="text-center">
+                                                        <div>{{ $spm->nama_unit }}</div>
+                                                        @if (!empty($spm->sub_unit))
+                                                            <div class="text-muted mt-1" style="font-size: 0.76rem;">
+                                                                {{ $spm->sub_unit }}
+                                                            </div>
+                                                        @endif
+                                                    </td>
                                                 @endif
 
                                                 {{-- Target --}}
@@ -460,7 +478,9 @@
                 })
                 .catch(error => {
                     console.error('Error:', error);
-                    alert('Gagal memuat detail data');
+                    if (typeof window.simutuNotify === 'function') {
+                        window.simutuNotify('error', 'Gagal memuat detail data laporan SPM. Silakan coba lagi.', 'Gagal Memuat Data');
+                    }
                 });
         }
 
@@ -545,7 +565,7 @@
                         icon.classList.replace('bi-calendar-check', 'bi-calendar-check-fill');
                     }
                     
-                    const namaSpm = selectedRow.querySelector('td:nth-child(3)').textContent.trim();
+                    const namaSpm = selectedRow.dataset.spmName || selectedRow.querySelector('td:nth-child(3)').textContent.trim();
                     document.querySelectorAll('.modal_dynamic_name').forEach(el => {
                         el.textContent = namaSpm;
                     });

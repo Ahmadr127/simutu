@@ -18,6 +18,19 @@
     min-height: 600px;
 }
 
+#chartGrid.is-single-chart {
+    grid-template-columns: 1fr;
+    min-height: 410px;
+}
+
+#chartGrid.is-single-chart .chart-card {
+    grid-column: 1 / -1;
+}
+
+#chartGrid.is-single-chart .chart-card-body {
+    height: 340px;
+}
+
 /* Legend Styling from Analisa Data */
 .chart-legend {
     font-size: 0.7rem;
@@ -83,6 +96,33 @@
     font-size: 0.72rem;
     color: #748194;
     margin-top: 2px;
+}
+
+/* Calm Neutral Outline Download Button per Chart Card */
+.btn-card-download {
+    background-color: #ffffff;
+    border: 1px solid #cbd5e1;
+    color: #475569;
+    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+.btn-card-download:hover,
+.btn-card-download:focus,
+.btn-card-download.show {
+    background-color: #f0fdfa;
+    border-color: #007774;
+    color: #007774;
+}
+[data-bs-theme="dark"] .btn-card-download {
+    background-color: #1e293b;
+    border-color: #475569;
+    color: #cbd5e1;
+}
+[data-bs-theme="dark"] .btn-card-download:hover,
+[data-bs-theme="dark"] .btn-card-download:focus,
+[data-bs-theme="dark"] .btn-card-download.show {
+    background-color: #134e4a;
+    border-color: #2dd4bf;
+    color: #ccfbf1;
 }
 
 .chart-card-body {

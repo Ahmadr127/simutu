@@ -2,17 +2,6 @@
 
 return [
 
-    /*
-    |--------------------------------------------------------------------------
-    | Hak akses khusus modul IKP
-    |--------------------------------------------------------------------------
-    | Tim Mutu dapat melihat seluruh laporan, melakukan investigasi (Bagian C),
-    | dan mengelola semua data. Unit lain hanya melihat/mengubah laporan unitnya
-    | sendiri dan tidak mengisi Bagian C.
-    */
-    'tim_mutu_role_ids' => [1, 2],
-    'tim_mutu_unit_ids' => [1, 2],
-
     'status' => [
         'draft' => 'Draf',
         'dilaporkan' => 'Dilaporkan',

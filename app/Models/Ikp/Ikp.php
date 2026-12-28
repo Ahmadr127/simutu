@@ -28,6 +28,9 @@ class Ikp extends Model
     public const RT_24_48H = '24_48h';     // > 24 jam s/d <= 48 jam (1-2x24 jam)
     public const RT_GT_48H = 'gt_48h';     // > 48 jam (> 2x24 jam — terlambat lapor)
 
+    // Kode opsi TINDAK_LANJUT_OLEH yang memerlukan rincian "Terdiri dari..." (Tim & Petugas lainnya)
+    public const TINDAK_LANJUT_DETAIL_CODES = ['TL-01', 'TL-05'];
+
     // Field multi-pilihan pada tbl_ikp_opsi_pilihan
     public const FIELD_UNIT_TERKAIT = 'unit_terkait';
     public const FIELD_TIPE_HARM = 'tipe_harm';
@@ -68,7 +71,7 @@ class Ikp extends Model
         'dampak_kode', 'probabilitas_kode', 'skor_risiko', 'grade_risiko',
         'grade_label_snapshot', 'grade_warna_snapshot',
         'pelapor_pertama_kode', 'kategori_pasien_kode', 'tempat_insiden_kode', 'tempat_insiden_detail',
-        'tindak_lanjut_segera', 'tindak_lanjut_oleh_kode', 'insiden_sama_pelayanan_lain_kode',
+        'tindak_lanjut_segera', 'tindak_lanjut_oleh_kode', 'tindak_lanjut_oleh_detail', 'insiden_sama_pelayanan_lain_kode',
         // C. Hasil investigasi dan analisa
         'tipe_insiden_kode', 'sub_tipe_insiden_kode',
         'cedera_icd10_kode', 'cedera_icd10_deskripsi',

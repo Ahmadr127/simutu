@@ -697,17 +697,29 @@
                         @error('tindak_lanjut_segera')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
 
+                    @php
+                        $tlOlehSelected = old('tindak_lanjut_oleh_kode', $ikp->tindak_lanjut_oleh_kode);
+                        $showTlOlehDetail = in_array($tlOlehSelected, \App\Models\Ikp\Ikp::TINDAK_LANJUT_DETAIL_CODES, true);
+                    @endphp
                     <div class="col-md-6">
                         <label class="ikp-field-label">Tindak Lanjut Dilakukan Oleh <span class="text-danger">*</span></label>
-                        <select name="tindak_lanjut_oleh_kode" class="form-select @error('tindak_lanjut_oleh_kode') is-invalid @enderror" required>
+                        <select name="tindak_lanjut_oleh_kode" id="tindak_lanjut_oleh_kode" class="form-select @error('tindak_lanjut_oleh_kode') is-invalid @enderror" required>
                             <option value="">-- Pilih Pelaksana --</option>
                             @foreach ($opsi->get('TINDAK_LANJUT_OLEH', collect()) as $item)
-                                <option value="{{ $item->kode }}" {{ old('tindak_lanjut_oleh_kode', $ikp->tindak_lanjut_oleh_kode) === $item->kode ? 'selected' : '' }}>
+                                <option value="{{ $item->kode }}" {{ $tlOlehSelected === $item->kode ? 'selected' : '' }}>
                                     {{ $item->nama }}
                                 </option>
                             @endforeach
                         </select>
                         @error('tindak_lanjut_oleh_kode')<div class="invalid-feedback">{{ $message }}</div>@enderror
+
+                        <div id="wrap_tindak_lanjut_oleh_detail" class="mt-2 {{ $showTlOlehDetail ? '' : 'd-none' }}">
+                            <label class="ikp-field-label mb-1" for="tindak_lanjut_oleh_detail">Terdiri dari...</label>
+                            <textarea name="tindak_lanjut_oleh_detail" id="tindak_lanjut_oleh_detail" rows="2" maxlength="1000"
+                                      class="form-control @error('tindak_lanjut_oleh_detail') is-invalid @enderror"
+                                      placeholder="Sebutkan anggota tim atau petugas lainnya yang melakukan tindak lanjut...">{{ old('tindak_lanjut_oleh_detail', $ikp->tindak_lanjut_oleh_detail) }}</textarea>
+                            @error('tindak_lanjut_oleh_detail')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                        </div>
                     </div>
 
                     <div class="col-md-6">
@@ -1118,14 +1130,14 @@
                         </div>
 
                         <div class="col-md-6">
-                            <label class="ikp-field-label">Pembelajaran (Opsional)</label>
+                            <label class="ikp-field-label">Pembelajaran <span class="text-danger">*</span></label>
                             <textarea name="pembelajaran" rows="3" class="form-control @error('pembelajaran') is-invalid @enderror"
                                       placeholder="Pelajaran penting bagi unit / rumah sakit...">{{ old('pembelajaran', $ikp->pembelajaran) }}</textarea>
                             @error('pembelajaran')<div class="invalid-feedback">{{ $message }}</div>@enderror
                         </div>
 
                         <div class="col-md-6">
-                            <label class="ikp-field-label">Safety Alert (Opsional)</label>
+                            <label class="ikp-field-label">Safety Alert <span class="text-danger">*</span></label>
                             <textarea name="safety_alert" rows="3" class="form-control @error('safety_alert') is-invalid @enderror"
                                       placeholder="Peringatan keselamatan yang perlu disebarluaskan...">{{ old('safety_alert', $ikp->safety_alert) }}</textarea>
                             @error('safety_alert')<div class="invalid-feedback">{{ $message }}</div>@enderror

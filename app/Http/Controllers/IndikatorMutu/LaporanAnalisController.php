@@ -4,6 +4,7 @@ namespace App\Http\Controllers\IndikatorMutu;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Cache;
@@ -37,7 +38,7 @@ class LaporanAnalisController extends Controller
         $earliestReport = DB::table('tbl_laporan_dan_analis')
             ->whereBetween('tanggal_laporan', [$periodStart->startOfMonth(), $periodEnd->endOfMonth()]);
 
-        if (!$user->isKomiteMutu()) {
+        if (!$user->hasPermission('cap_indikator_semua_unit')) {
             $earliestReport->whereIn('unit_id', $user->unitIds());
         }
 
@@ -92,7 +93,7 @@ class LaporanAnalisController extends Controller
             $tahun = (int) $request->tahun;
         }
 
-        $isAdminMutu = $user->isKomiteMutu();
+        $isAdminMutu = $user->hasPermission('cap_indikator_semua_unit');
         $canSelectUnit = $isAdminMutu || $user->hasMultipleUnits();
         $unitIdFilter = $request->unit_id ?? ($filters['unit_id'] ?? null);
         if ($isAdminMutu) {
@@ -264,12 +265,12 @@ class LaporanAnalisController extends Controller
         }
 
         if ($filterUnitId !== null) {
-            if ($user->isKomiteMutu() || $user->hasUnit($filterUnitId)) {
+            if ($user->hasPermission('cap_indikator_semua_unit') || $user->hasUnit($filterUnitId)) {
                 $query->where('l.unit_id', $filterUnitId);
             } else {
                 $query->whereIn('l.unit_id', $user->unitIds());
             }
-        } elseif (!$user->isKomiteMutu()) {
+        } elseif (!$user->hasPermission('cap_indikator_semua_unit')) {
             $query->whereIn('l.unit_id', $user->unitIds());
         }
 
@@ -277,12 +278,21 @@ class LaporanAnalisController extends Controller
             ->select(
                 'l.indikator_id',
                 'l.unit_id',
-                DB::raw('ROUND(SUM(l.numerator) * 100.0 / NULLIF(SUM(l.denominator), 0), 2) as nilai_rekap'),
+                'i.tipe_pengukuran',
+                DB::raw("
+                    CASE
+                        WHEN i.tipe_pengukuran = 'absolut' THEN
+                            CASE WHEN COUNT(l.id) > 0 THEN SUM(l.numerator) ELSE NULL END
+                        ELSE
+                            ROUND(SUM(l.numerator) * 100.0 / NULLIF(SUM(l.denominator), 0), 2)
+                    END as nilai_rekap
+                "),
                 DB::raw('ROUND(AVG(l.nilai_validator), 2) as nilai_validator'),
                 DB::raw('MAX(l.status_laporan) as status_laporan'),
-                DB::raw('SUM(l.denominator) as denominator')
+                DB::raw('SUM(l.denominator) as denominator'),
+                DB::raw('COUNT(l.id) as jumlah_laporan')
             )
-            ->groupBy('l.indikator_id', 'l.unit_id')
+            ->groupBy('l.indikator_id', 'l.unit_id', 'i.tipe_pengukuran')
             ->get();
 
         $indikatorIds = $results->pluck('indikator_id')->unique()->toArray();
@@ -337,22 +347,30 @@ class LaporanAnalisController extends Controller
 
         $unitId = $request->unit_id ?: ($indikatorFull->unit_id ?? auth()->user()->unit_id);
 
-        if (!auth()->user()->isKomiteMutu() && !auth()->user()->hasUnit((int) $unitId)) {
+        if (!auth()->user()->hasPermission('cap_indikator_semua_unit') && !auth()->user()->hasUnit((int) $unitId)) {
             return back()->with('error', 'Anda tidak memiliki akses untuk menginput laporan unit ini.');
         }
 
-        $request->merge(['unit_id' => $unitId]);
+        $isAbsolut = (($indikatorFull->tipe_pengukuran ?? 'persentase') === 'absolut');
+
+        $request->merge([
+            'unit_id' => $unitId,
+            'denominator' => $isAbsolut ? 0 : $request->input('denominator'),
+        ]);
 
         $request->validate([
             'indikator_id' => 'required|exists:tbl_indikator,id',
             'tanggal_laporan' => 'required|date',
-            'numerator' => 'required|numeric',
-            'denominator' => 'required|numeric',
+            'numerator' => $isAbsolut ? 'required|integer|min:0' : 'required|numeric',
+            'denominator' => $isAbsolut ? 'nullable|numeric|min:0' : 'required|numeric',
             'file_laporan' => 'nullable|file|max:5120',
             'unit_id' => 'nullable|exists:tbl_unit,id',
         ]);
 
-        if ($request->denominator == 0 && $request->numerator > 0) {
+        $numeratorVal = (int) $request->input('numerator');
+        $denominatorVal = $isAbsolut ? 0 : (int) $request->input('denominator');
+
+        if (!$isAbsolut && $denominatorVal == 0 && $numeratorVal > 0) {
             return back()->with('error', 'Jika denominator 0 maka numerator harus 0');
         }
 
@@ -394,13 +412,25 @@ class LaporanAnalisController extends Controller
             ]);
         }
 
-        // Hitung nilai: jika 0/0 maka N/A (tidak ada kasus)
-        if ($request->numerator == 0 && $request->denominator == 0) {
+        // Hitung nilai harian: untuk absolut langsung = jumlah kejadian (bukan N/A saat 0/0)
+        if ($isAbsolut) {
+            $nilai = (float) $numeratorVal;
+
+            $tercapai = $this->indikatorService->hitungPencapaian(
+                $nilai,
+                $indikatorFull->arah_target,
+                $indikatorFull->target_indikator,
+                $indikatorFull->target_min,
+                $indikatorFull->target_max
+            );
+
+            $pencapaian = $tercapai ? 'tercapai' : 'tidak-tercapai';
+        } elseif ($numeratorVal == 0 && $denominatorVal == 0) {
             $nilai = null;
             $pencapaian = 'N/A';
         } else {
-            $nilai = ($request->denominator > 0)
-                ? ($request->numerator / $request->denominator) * 100
+            $nilai = ($denominatorVal > 0)
+                ? ($numeratorVal / $denominatorVal) * 100
                 : 0;
 
             $tercapai = $this->indikatorService->hitungPencapaian(
@@ -443,8 +473,8 @@ class LaporanAnalisController extends Controller
         DB::table('tbl_laporan_dan_analis')->insert([
             'indikator_id' => $request->indikator_id,
             'unit_id' => $request->unit_id ?? null,
-            'numerator' => $request->numerator,
-            'denominator' => $request->denominator,
+            'numerator' => $numeratorVal,
+            'denominator' => $denominatorVal,
             'nilai' => $nilaiRounded,
             'nilai_validator' => $rataValidator,
             'status_laporan' => null,
@@ -461,7 +491,7 @@ class LaporanAnalisController extends Controller
             'updated_at' => now(),
         ]);
 
-        // Hitung rata-rata semua nilai analis di bulan ini (termasuk yang baru diinsert)
+        // Hitung rata-rata / total semua nilai analis di bulan ini (termasuk yang baru diinsert)
         $bulanLaporan = $tanggalLaporan->month;
         $tahunLaporan = $tanggalLaporan->year;
         $startBulan = Carbon::create($tahunLaporan, $bulanLaporan, 1)->startOfMonth();
@@ -471,12 +501,18 @@ class LaporanAnalisController extends Controller
             ->where('indikator_id', $request->indikator_id)
             ->where('unit_id', $unitId)
             ->whereBetween('tanggal_laporan', [$startBulan, $endBulan])
-            ->selectRaw('SUM(numerator) as total_num, SUM(denominator) as total_den')
+            ->selectRaw('COUNT(id) as jml_row, SUM(numerator) as total_num, SUM(denominator) as total_den')
             ->first();
 
-        $rataAnalis = ($stats && $stats->total_den > 0)
-            ? round(($stats->total_num / $stats->total_den) * 100, 2)
-            : null;
+        if ($isAbsolut) {
+            $rataAnalis = ($stats && (int) $stats->jml_row > 0)
+                ? round((float) $stats->total_num, 2)
+                : null;
+        } else {
+            $rataAnalis = ($stats && $stats->total_den > 0)
+                ? round(($stats->total_num / $stats->total_den) * 100, 2)
+                : null;
+        }
 
         // Hitung status berdasarkan rata-rata semua analis bulan ini vs validator
         $statusFinal = $this->indikatorService->hitungStatusValidasi($rataAnalis, $rataValidator);
@@ -500,17 +536,32 @@ class LaporanAnalisController extends Controller
 
     public function getDetail($id)
     {
-        $data = DB::table('tbl_laporan_dan_analis')
-            ->where('id', $id)
+        $data = DB::table('tbl_laporan_dan_analis as l')
+            ->leftJoin('tbl_indikator as i', 'i.id', '=', 'l.indikator_id')
+            ->where('l.id', $id)
+            ->select('l.*', 'i.tipe_pengukuran', 'i.unit_id as indikator_unit_id')
             ->first();
 
         if (!$data) {
             return response()->json(['error' => 'Data tidak ditemukan'], 404);
         }
 
+        $user = Auth::user();
+        $ownerUnitId = (int) ($data->unit_id ?: ($data->indikator_unit_id ?? 0));
+        if (!$user || (!$user->hasPermission('cap_indikator_semua_unit') && ($ownerUnitId <= 0 || !$user->hasUnit($ownerUnitId)))) {
+            return response()->json([
+                'message' => 'Anda tidak memiliki akses untuk melihat detail laporan indikator unit lain.',
+                'error_code' => 'ERR-ACC-403',
+            ], 403);
+        }
+
+        $tipePengukuran = $data->tipe_pengukuran ?? 'persentase';
+
         return response()->json([
             'id' => $data->id,
             'indikator_id' => $data->indikator_id ?? null,
+            'tipe_pengukuran' => $tipePengukuran,
+            'is_absolut' => $tipePengukuran === 'absolut',
             'tanggal_pengisian' => $data->created_at,
             'unit_id' => $data->unit_id ?? null,
             'numerator' => $data->numerator ?? 0,
@@ -526,13 +577,26 @@ class LaporanAnalisController extends Controller
 
     public function show($id)
     {
-        $data = DB::table('tbl_laporan_dan_analis')
-            ->where('id', $id)
+        $data = DB::table('tbl_laporan_dan_analis as l')
+            ->leftJoin('tbl_indikator as i', 'i.id', '=', 'l.indikator_id')
+            ->where('l.id', $id)
+            ->select('l.*', 'i.unit_id as indikator_unit_id')
             ->first();
 
         if (!$data) {
             return response()->json(['error' => 'Data tidak ditemukan'], 404);
         }
+
+        $user = Auth::user();
+        $ownerUnitId = (int) ($data->unit_id ?: ($data->indikator_unit_id ?? 0));
+        if (!$user || (!$user->hasPermission('cap_indikator_semua_unit') && ($ownerUnitId <= 0 || !$user->hasUnit($ownerUnitId)))) {
+            return response()->json([
+                'message' => 'Anda tidak memiliki akses untuk melihat laporan indikator unit lain.',
+                'error_code' => 'ERR-ACC-403',
+            ], 403);
+        }
+
+        unset($data->indikator_unit_id);
 
         return response()->json($data);
     }
@@ -551,13 +615,28 @@ class LaporanAnalisController extends Controller
             ->where('id', $data->indikator_id)
             ->first();
 
+        $user = Auth::user();
+        $ownerUnitId = (int) ($data->unit_id ?: ($indikatorFull->unit_id ?? 0));
+        if (!$user || (!$user->hasPermission('cap_indikator_semua_unit') && ($ownerUnitId <= 0 || !$user->hasUnit($ownerUnitId)))) {
+            abort(403, 'Anda tidak memiliki akses untuk mengubah laporan indikator unit lain.');
+        }
+
+        $isAbsolut = (($indikatorFull->tipe_pengukuran ?? 'persentase') === 'absolut');
+
+        if ($isAbsolut) {
+            $request->merge(['denominator' => 0]);
+        }
+
         $request->validate([
-            'numerator' => 'required|numeric',
-            'denominator' => 'required|numeric',
+            'numerator' => $isAbsolut ? 'required|integer|min:0' : 'required|numeric',
+            'denominator' => $isAbsolut ? 'nullable|numeric|min:0' : 'required|numeric',
             'file_laporan' => 'nullable|file|max:5120',
         ]);
 
-        if ($request->denominator == 0 && $request->numerator > 0) {
+        $numeratorVal = (int) $request->input('numerator');
+        $denominatorVal = $isAbsolut ? 0 : (int) $request->input('denominator');
+
+        if (!$isAbsolut && $denominatorVal == 0 && $numeratorVal > 0) {
             return back()->with('error', 'Jika denominator 0 maka numerator harus 0');
         }
 
@@ -583,13 +662,25 @@ class LaporanAnalisController extends Controller
             return back()->with('error', 'Batas waktu pengisian laporan telah lewat atau bulan sudah dikunci (Closing).');
         }
 
-        // Hitung nilai: jika 0/0 maka N/A (tidak ada kasus)
-        if ($request->numerator == 0 && $request->denominator == 0) {
+        // Hitung nilai harian: untuk absolut langsung = jumlah kejadian (bukan N/A saat 0/0)
+        if ($isAbsolut) {
+            $nilai = (float) $numeratorVal;
+
+            $tercapai = $this->indikatorService->hitungPencapaian(
+                $nilai,
+                $indikatorFull->arah_target,
+                $indikatorFull->target_indikator,
+                $indikatorFull->target_min,
+                $indikatorFull->target_max
+            );
+
+            $pencapaian = $tercapai ? 'tercapai' : 'tidak-tercapai';
+        } elseif ($numeratorVal == 0 && $denominatorVal == 0) {
             $nilai = null;
             $pencapaian = 'N/A';
         } else {
-            $nilai = ($request->denominator > 0)
-                ? ($request->numerator / $request->denominator) * 100
+            $nilai = ($denominatorVal > 0)
+                ? ($numeratorVal / $denominatorVal) * 100
                 : 0;
 
             $tercapai = $this->indikatorService->hitungPencapaian(
@@ -606,8 +697,8 @@ class LaporanAnalisController extends Controller
         $nilaiRounded = $nilai !== null ? round($nilai, 2) : null;
 
         $updateData = [
-            'numerator' => $request->numerator,
-            'denominator' => $request->denominator,
+            'numerator' => $numeratorVal,
+            'denominator' => $denominatorVal,
             'nilai' => $nilaiRounded,
             'pencapaian' => $pencapaian,
             'updated_at' => now(),
@@ -628,7 +719,7 @@ class LaporanAnalisController extends Controller
             ->where('id', $id)
             ->update($updateData);
 
-        // Hitung ulang rata-rata semua nilai analis di bulan yang sama (termasuk yang baru diupdate)
+        // Hitung ulang rata-rata / total semua nilai analis di bulan yang sama (termasuk yang baru diupdate)
         $bulanLaporan = $tanggalLaporan->month;
         $tahunLaporan = $tanggalLaporan->year;
         $startBulan = Carbon::create($tahunLaporan, $bulanLaporan, 1)->startOfMonth();
@@ -638,12 +729,18 @@ class LaporanAnalisController extends Controller
             ->where('indikator_id', $data->indikator_id)
             ->where('unit_id', $unitId)
             ->whereBetween('tanggal_laporan', [$startBulan, $endBulan])
-            ->selectRaw('SUM(numerator) as total_num, SUM(denominator) as total_den')
+            ->selectRaw('COUNT(id) as jml_row, SUM(numerator) as total_num, SUM(denominator) as total_den')
             ->first();
 
-        $rataAnalis = ($stats && $stats->total_den > 0)
-            ? round(($stats->total_num / $stats->total_den) * 100, 2)
-            : null;
+        if ($isAbsolut) {
+            $rataAnalis = ($stats && (int) $stats->jml_row > 0)
+                ? round((float) $stats->total_num, 2)
+                : null;
+        } else {
+            $rataAnalis = ($stats && $stats->total_den > 0)
+                ? round(($stats->total_num / $stats->total_den) * 100, 2)
+                : null;
+        }
 
         $rataValidator = $this->getRataValidator(
             $data->indikator_id,
@@ -678,12 +775,22 @@ class LaporanAnalisController extends Controller
         $start = $validationMonth->copy()->startOfMonth();
         $end = $validationMonth->copy()->endOfMonth();
 
+        $tipePengukuran = DB::table('tbl_indikator')
+            ->where('id', $indikatorId)
+            ->value('tipe_pengukuran') ?? 'persentase';
+
         $stats = DB::table('tbl_laporan_validator')
             ->where('indikator_id', $indikatorId)
             ->where('unit_id', $unitId)
             ->whereBetween('tanggal_laporan', [$start, $end])
-            ->selectRaw('SUM(numerator) as total_num, SUM(denominator) as total_den')
+            ->selectRaw('COUNT(id) as jml_row, SUM(numerator) as total_num, SUM(denominator) as total_den')
             ->first();
+
+        if ($tipePengukuran === 'absolut') {
+            return ($stats && (int) $stats->jml_row > 0)
+                ? round((float) $stats->total_num, 2)
+                : null;
+        }
 
         return ($stats && $stats->total_den > 0)
             ? round(($stats->total_num / $stats->total_den) * 100, 2)

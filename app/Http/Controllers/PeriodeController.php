@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\tbl_kamus_indikator;
 use App\Models\tbl_periode;
 use App\Models\tbl_unit;
 use App\Services\PeriodeLockService;
@@ -19,7 +20,7 @@ class PeriodeController extends Controller
     protected function ensureAdminMutu(): void
     {
         $user = Auth::user();
-        if (!$user || !$user->isKomiteMutu()) {
+        if (!$user || !$user->hasPermission('cap_indikator_semua_unit')) {
             abort(403, 'Akses Manajemen Periode hanya diperbolehkan untuk Komite Mutu / Admin.');
         }
     }
@@ -76,28 +77,67 @@ class PeriodeController extends Controller
     }
 
     /**
-     * Tampilkan daftar periode mutu beserta ringkasan jumlah indikator & SPM aktif.
+     * Tampilkan daftar periode mutu beserta ringkasan jumlah indikator & SPM aktif (100% dinamis).
      */
     public function index()
     {
         $this->ensureAdminMutu();
 
+        // Urutkan periode Aktif di paling atas, lalu sisanya berdasarkan tahun terbaru
         $periodes = DB::table('tbl_periode')
+            ->orderByRaw("CASE WHEN status = 'aktif' THEN 0 ELSE 1 END ASC")
             ->orderBy('tahun', 'desc')
             ->orderBy('tanggal_mulai', 'desc')
             ->get();
 
-        $indikatorCounts = DB::table('tbl_indikator_periode')
-            ->where('status', 'aktif')
-            ->select('periode_id', DB::raw('COUNT(*) as total'))
-            ->groupBy('periode_id')
+        // Hitung indikator aktif HANYA yang memiliki induk valid di tbl_indikator (mengecualikan baris orphan pivot)
+        $indikatorCounts = DB::table('tbl_indikator_periode as ip')
+            ->join('tbl_indikator as i', 'i.id', '=', 'ip.indikator_id')
+            ->where('ip.status', 'aktif')
+            ->select('ip.periode_id', DB::raw('COUNT(DISTINCT ip.indikator_id) as total'))
+            ->groupBy('ip.periode_id')
             ->pluck('total', 'periode_id');
 
-        $spmCounts = DB::table('tbl_spm_periode')
-            ->where('status', 'aktif')
-            ->select('periode_id', DB::raw('COUNT(*) as total'))
-            ->groupBy('periode_id')
+        // Hitung SPM aktif HANYA yang memiliki induk valid di tbl_spm
+        $spmCounts = DB::table('tbl_spm_periode as sp')
+            ->join('tbl_spm as s', 's.id', '=', 'sp.spm_id')
+            ->where('sp.status', 'aktif')
+            ->select('sp.periode_id', DB::raw('COUNT(DISTINCT sp.spm_id) as total'))
+            ->groupBy('sp.periode_id')
             ->pluck('total', 'periode_id');
+
+        // Deteksi tahun yang sudah memiliki transaksi laporan (indikator / SPM / IKP) dalam 1 query agregat per tabel
+        $txYears = [];
+        foreach (
+            DB::table('tbl_laporan_dan_analis')
+                ->selectRaw('DISTINCT EXTRACT(YEAR FROM tanggal_laporan)::int AS tahun')
+                ->pluck('tahun') as $y
+        ) {
+            if ($y) {
+                $txYears[(int) $y] = true;
+            }
+        }
+        foreach (
+            DB::table('tbl_spm_laporan_dan_analis')
+                ->selectRaw('DISTINCT EXTRACT(YEAR FROM tanggal_laporan)::int AS tahun')
+                ->pluck('tahun') as $y
+        ) {
+            if ($y) {
+                $txYears[(int) $y] = true;
+            }
+        }
+        if (Schema::hasTable('tbl_ikp')) {
+            foreach (
+                DB::table('tbl_ikp')
+                    ->whereNotNull('tgl_waktu_insiden')
+                    ->selectRaw('DISTINCT EXTRACT(YEAR FROM tgl_waktu_insiden)::int AS tahun')
+                    ->pluck('tahun') as $y
+            ) {
+                if ($y) {
+                    $txYears[(int) $y] = true;
+                }
+            }
+        }
 
         $closingsByPeriode = [];
         if (Schema::hasTable('tbl_periode_closing')) {
@@ -133,6 +173,13 @@ class PeriodeController extends Controller
             $pClosings = $closingsByPeriode[(int) $p->id] ?? [];
             $p->closed_months_count = collect($pClosings)->where('is_closed', true)->count();
             $p->closings_map = $pClosings;
+            $p->has_transactions = !empty($txYears[(int) $p->tahun]);
+            $p->can_closing = ($p->status === 'aktif') || $p->has_transactions || ($p->closed_months_count > 0);
+            $p->can_delete = ($p->status !== 'aktif')
+                && $p->indikator_aktif_count === 0
+                && $p->spm_aktif_count === 0
+                && !$p->has_transactions
+                && ($p->closed_months_count === 0);
         }
 
         $namaBulan = PeriodeLockService::NAMA_BULAN;
@@ -491,6 +538,7 @@ class PeriodeController extends Controller
                 'i.unit_id',
                 'u.nama_unit',
                 'k.kategori_indikator',
+                'i.tipe_pengukuran',
                 'i.target_indikator',
                 'i.target_min',
                 'i.target_max',
@@ -513,6 +561,7 @@ class PeriodeController extends Controller
                 's.root_spm_id',
                 's.nama_spm',
                 's.unit_id',
+                's.sub_unit',
                 'u.nama_unit',
                 's.target_spm',
                 's.target_min',
@@ -524,12 +573,15 @@ class PeriodeController extends Controller
             ->orderBy('s.id', 'asc')
             ->get();
 
-        $kategoriList = $indikators->pluck('kategori_indikator')
-            ->filter()
-            ->flatMap(fn ($v) => array_map('trim', explode(',', $v)))
-            ->unique()
-            ->sort()
-            ->values();
+        // Daftar lengkap 6 kategori indikator baku sesuai urutan hierarki tampilan sistem
+        $kategoriList = collect([
+            'Nasional',
+            'Prioritas RS',
+            'Prioritas Unit',
+            'Mutu Kontrak Klinis',
+            'Mutu Kontrak Manajemen',
+            'Mutu Unit',
+        ]);
 
         $indikatorAktifCount = $indikators->where('status_di_periode', 'aktif')->count();
         $spmAktifCount = $spms->where('status_di_periode', 'aktif')->count();

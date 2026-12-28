@@ -1,12 +1,16 @@
 <?php
+
 namespace App\Http\Controllers\IndikatorMutu;
 
 use App\Http\Controllers\Controller;
+use App\Models\tbl_indikator;
+use App\Models\tbl_kamus_indikator;
 use App\Services\IndikatorMutuService;
 use App\Services\IndikatorVersioningService;
-use Auth;
-use DB;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class KamusIndikatorController extends Controller
 {
@@ -20,264 +24,107 @@ class KamusIndikatorController extends Controller
         $this->indikatorService = $indikatorService;
         $this->versioningService = $versioningService;
     }
+
     /**
-     * Display a listing of the resource.
+     * Daftar Profil Indikator kini disatukan ke Master Indikator — redirect aman sambil mempertahankan query filter.
      */
     public function index(Request $request)
     {
-        $user = Auth::user();
-        $unitId = $request->get('unit_id');
-
-        $query = DB::table('tbl_kamus_indikator')
-            ->join('tbl_indikator', 'tbl_kamus_indikator.indikator_id', '=', 'tbl_indikator.id')
-            ->leftJoin('tbl_unit', 'tbl_indikator.unit_id', '=', 'tbl_unit.id')
-            ->leftJoin('tbl_periode_pengumpulan_data', 'tbl_kamus_indikator.periode_pengumpulan_data_id', '=', 'tbl_periode_pengumpulan_data.id')
-            ->leftJoin('tbl_periode_analisis_data', 'tbl_kamus_indikator.periode_analisis_data_id', '=', 'tbl_periode_analisis_data.id')
-            ->leftJoin('tbl_penyajian_data', 'tbl_kamus_indikator.penyajian_data_id', '=', 'tbl_penyajian_data.id')
-            ->leftJoin('tbl_kategori_imprs', 'tbl_kamus_indikator.kategori_id', '=', 'tbl_kategori_imprs.id')
-            ->leftJoin('tbl_dimensi_mutu as d', function ($join) {
-                $join->whereRaw("
-                d.id = ANY(
-                    string_to_array(tbl_kamus_indikator.dimensi_mutu_id::text, ',')::int[]
-                )
-            ");
-            })
-            ->select(
-                'tbl_kamus_indikator.id',
-                'tbl_kamus_indikator.kategori_indikator',
-                'tbl_kamus_indikator.penanggung_jawab',
-                'tbl_indikator.nama_indikator',
-                'tbl_indikator.unit_id',
-                'tbl_unit.nama_unit',
-                DB::raw("string_agg(d.nama_dimensi_mutu, ', ') as nama_dimensi_mutu"),
-                'tbl_periode_pengumpulan_data.nama_periode_pengumpulan_data',
-                'tbl_periode_analisis_data.nama_periode_analisis_data',
-                'tbl_penyajian_data.nama_penyajian_data',
-                'tbl_kategori_imprs.nama_kategori_imprs'
-            )
-            ->groupBy(
-                'tbl_kamus_indikator.id',
-                'tbl_indikator.id',
-                'tbl_indikator.nama_indikator',
-                'tbl_indikator.unit_id',
-                'tbl_unit.nama_unit',
-                'tbl_periode_pengumpulan_data.nama_periode_pengumpulan_data',
-                'tbl_periode_analisis_data.nama_periode_analisis_data',
-                'tbl_penyajian_data.nama_penyajian_data',
-                'tbl_kategori_imprs.nama_kategori_imprs'
-            );
-
-        $isAdminMutu = $user->isKomiteMutu();
-        $userUnitIds = $user->unitIds();
-        $units = [];
-
-        if ($isAdminMutu) {
-            $units = DB::table('tbl_unit')->orderBy('nama_unit', 'ASC')->get();
-
-            if ($unitId) {
-                $query->where('tbl_indikator.unit_id', $unitId);
-            }
-
-            $query->orderByRaw(
-                "CASE WHEN tbl_indikator.unit_id = ? THEN 0 ELSE 1 END",
-                [$user->unit_id ?? 0]
-            );
-        } else {
-            $query->whereIn('tbl_indikator.unit_id', $userUnitIds);
-            if ($user->hasMultipleUnits()) {
-                $units = DB::table('tbl_unit')->whereIn('id', $userUnitIds)->orderBy('nama_unit', 'ASC')->get();
-                if ($unitId && $user->hasUnit((int) $unitId)) {
-                    $query->where('tbl_indikator.unit_id', (int) $unitId);
-                }
-            }
-        }
-
-        $query->orderByRaw("
-    CASE 
-        WHEN tbl_kamus_indikator.kategori_indikator ILIKE '%Nasional%' THEN 1
-        WHEN tbl_kamus_indikator.kategori_indikator ILIKE '%Prioritas RS%' THEN 2
-        WHEN tbl_kamus_indikator.kategori_indikator ILIKE '%Prioritas Unit%' THEN 3
-        WHEN tbl_kamus_indikator.kategori_indikator ILIKE '%Mutu Kontrak Klinis%' THEN 4
-        WHEN tbl_kamus_indikator.kategori_indikator ILIKE '%Mutu Kontrak Manajemen%' THEN 5
-        WHEN tbl_kamus_indikator.kategori_indikator ILIKE '%Mutu Unit%' THEN 6
-        ELSE 7
-    END
-")
-            ->orderBy('tbl_indikator.id', 'ASC');
-
-        $mutu = $query->get();
-
-        return view('menu.IndikatorMutu.kamus-indikator.index', compact('mutu', 'units', 'unitId', 'isAdminMutu'));
+        return redirect()->route('master-indikator.index', $request->query());
     }
 
     /**
-     * Show the form for creating a new resource.
+     * Pendaftaran indikator & profil baru kini terpusat di Master Indikator.
      */
     public function create()
     {
         $user = Auth::user();
-
-        $queryIndikator = DB::table('tbl_indikator');
-
-        $jenisIndikator = DB::table('tbl_jenis_indikator')->get();
-
-        if (!$user->isKomiteMutu()) {
-            $queryIndikator->whereIn('unit_id', $user->unitIds());
+        if ($user && $user->hasPermission('master_indikator')) {
+            return redirect()->route('master-indikator.create')
+                ->with('info', 'Pendaftaran indikator dan profil baru kini terpusat di menu Master Indikator.');
         }
 
-        $kategoriImprs = DB::table('tbl_kategori_imprs')->orderBy('nama_kategori_imprs', 'ASC')->get();
-
-        $indikator = $queryIndikator->get();
-
-        $dimensi = DB::table('tbl_dimensi_mutu')->get();
-        $periodePengumpulan = DB::table('tbl_periode_pengumpulan_data')->get();
-        $periodeAnalisis = DB::table('tbl_periode_analisis_data')->get();
-        $penyajianData = DB::table('tbl_penyajian_data')->get();
-
-        $unit = DB::table('tbl_unit')
-            ->orderBy('nama_unit', 'ASC')
-            ->get();
-
-        return view('menu.IndikatorMutu.kamus-indikator.create', compact(
-            'indikator',
-            'dimensi',
-            'periodePengumpulan',
-            'periodeAnalisis',
-            'penyajianData',
-            'kategoriImprs',
-            'jenisIndikator',
-            'unit',
-        ));
+        return redirect()->route('master-indikator.index')
+            ->with('info', 'Penambahan indikator baru dilakukan melalui menu Master Indikator.');
     }
 
     /**
-     * Store Kamus Indikator Mutu
+     * Pendaftaran baru melalui kamus-indikator dinonaktifkan untuk mencegah duplikasi kamus.
      */
     public function store(Request $request)
     {
-        $request->validate([
-            'indikator_id' => 'required|exists:tbl_indikator,id',
-            'kategori_indikator' => 'required|array|min:1',
-            'kategori_indikator.*' => 'in:Prioritas Unit,Prioritas RS,Nasional,Mutu Kontrak Klinis,Mutu Kontrak Manajemen,Mutu Unit',
-
-            'dimensi_mutu_id' => 'required|array|min:1',
-            'dimensi_mutu_id.*' => 'exists:tbl_dimensi_mutu,id',
-            'jenis_indikator_id' => 'required|integer',
-
-            'dasar_pemikiran' => 'required',
-            'tujuan' => 'required',
-            'definisi_operasional' => 'required',
-
-            'numerator' => 'required',
-            'denominator' => 'required',
-            'satuan_pengukuran' => 'required',
-            'target_pencapaian' => 'required',
-
-            'kriteria_inklusi' => 'required',
-            'kriteria_eksklusi' => 'required',
-            'formula' => 'required',
-
-            'metode_pengumpulan_data' => 'required',
-            'sumber_data' => 'required',
-            'instrumen_pengambilan_data' => 'required',
-
-            'populasi' => 'required',
-            'sampel' => 'required',
-
-            'periode_pengumpulan_data_id' => 'required|integer',
-            'periode_analisis_data_id' => 'required|integer',
-            'penyajian_data_id' => 'required|integer',
-
-            'penanggung_jawab' => 'required',
-        ]);
-
-        // validasi tambahan jika Prioritas RS
-        if (in_array('Prioritas RS', $request->kategori_indikator)) {
-            $request->validate([
-                'kategori_id' => 'required|exists:tbl_kategori_imprs,id',
-            ]);
+        $user = Auth::user();
+        if (!tbl_kamus_indikator::canUserEditProfil($user)) {
+            abort(403, 'Anda tidak memiliki izin untuk menambah profil indikator.');
         }
 
-        $kamusId = DB::table('tbl_kamus_indikator')->insertGetId([
-            'indikator_id' => $request->indikator_id,
-            'kategori_indikator' => implode(',', $request->kategori_indikator),
-            'kategori_id' => $request->kategori_id ?? null,
-
-            'dimensi_mutu_id' => implode(',', $request->dimensi_mutu_id),
-            'jenis_indikator_id' => $request->jenis_indikator_id,
-
-            'dasar_pemikiran' => $request->dasar_pemikiran,
-            'tujuan' => $request->tujuan,
-            'definisi_operasional' => $request->definisi_operasional,
-
-            'numerator' => $request->numerator,
-            'denominator' => $request->denominator,
-            'satuan_pengukuran' => $request->satuan_pengukuran,
-            'target_pencapaian' => $request->target_pencapaian,
-
-            'kriteria_inklusi' => $request->kriteria_inklusi,
-            'kriteria_eksklusi' => $request->kriteria_eksklusi,
-            'formula' => $request->formula,
-
-            'metode_pengumpulan_data' => $request->metode_pengumpulan_data,
-            'sumber_data' => $request->sumber_data,
-            'instrumen_pengambilan_data' => $request->instrumen_pengambilan_data,
-
-            'populasi' => $request->populasi,
-            'sampel' => $request->sampel,
-
-            'periode_pengumpulan_data_id' => $request->periode_pengumpulan_data_id,
-            'periode_analisis_data_id' => $request->periode_analisis_data_id,
-            'penyajian_data_id' => $request->penyajian_data_id,
-
-            'penanggung_jawab' => $request->penanggung_jawab,
-
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-
-        DB::table('tbl_indikator')
-            ->where('id', $request->indikator_id)
-            ->update([
-                'kamus_indikator_id' => $kamusId,
-            ]);
-
-        return redirect()
-            ->route('kamus-indikator.index')
-            ->with('success', 'Kamus Indikator Mutu berhasil ditambahkan');
+        return redirect()->route('master-indikator.index')
+            ->with('info', 'Penambahan indikator baru dilakukan melalui menu Master Indikator.');
     }
 
     /**
-     * Show the form for editing the specified resource.
+     * Show the form for editing/completing profile narrative (Anti-IDOR + Role Guard + Kunci INM).
      */
-    public function edit(string $id)
+    public function edit(Request $request, string $id)
     {
+        $user = Auth::user();
+        if (!tbl_kamus_indikator::canUserEditProfil($user)) {
+            abort(403, 'Role Anda hanya memiliki akses lihat dan unduh PDF Profil Indikator.');
+        }
+
         $data = DB::table('tbl_kamus_indikator')
             ->join('tbl_indikator', 'tbl_indikator.id', '=', 'tbl_kamus_indikator.indikator_id')
-            ->join('tbl_unit', 'tbl_unit.id', '=', 'tbl_indikator.unit_id')
+            ->leftJoin('tbl_unit', 'tbl_unit.id', '=', 'tbl_indikator.unit_id')
             ->select(
                 'tbl_kamus_indikator.*',
                 'tbl_indikator.nama_indikator',
+                'tbl_indikator.nama_spk_mou',
+                'tbl_indikator.unit_id',
+                'tbl_indikator.tipe_pengukuran',
+                'tbl_indikator.arah_target',
+                'tbl_indikator.target_indikator',
+                'tbl_indikator.target_min',
+                'tbl_indikator.target_max',
                 'tbl_unit.nama_unit'
             )
             ->where('tbl_kamus_indikator.id', $id)
             ->first();
 
-        $unit = DB::table('tbl_unit')
-            ->orderBy('nama_unit', 'ASC')
-            ->get();
-        $indikator = DB::table('tbl_indikator')->get();
-        $dimensi = DB::table('tbl_dimensi_mutu')->get();
-        $selectedDimensi = explode(',', $data->dimensi_mutu_id);
-        $periodePengumpulan = DB::table('tbl_periode_pengumpulan_data')->get();
-        $periodeAnalisis = DB::table('tbl_periode_analisis_data')->get();
-        $penyajianData = DB::table('tbl_penyajian_data')->get();
+        if (!$data) {
+            return redirect()->route('master-indikator.index')
+                ->with('error', 'Data Profil Indikator tidak ditemukan.');
+        }
+
+        $isAdminMutu = $user->hasPermission('cap_indikator_semua_unit');
+        if (!$isAdminMutu && !$user->hasUnit((int) $data->unit_id)) {
+            abort(403, 'Anda tidak memiliki akses untuk mengubah profil indikator unit lain.');
+        }
+
+        if (!tbl_kamus_indikator::canUserEditProfil($user, $data)) {
+            abort(403, 'Profil Indikator Nasional Mutu (INM) hanya dapat dikelola oleh Tim Mutu, Direktur, atau Administrator.');
+        }
+
+        $periodeAktif = $this->indikatorService->getPeriodeAktif();
+        $requestedPeriodeId = $request->filled('periode_id') && is_numeric($request->periode_id)
+            ? (int) $request->periode_id
+            : null;
+        $targetPeriode = $this->versioningService->resolveTargetPeriode(
+            (int) $data->indikator_id,
+            $requestedPeriodeId,
+            $periodeAktif
+        );
+        $targetPeriodeId = $targetPeriode?->id;
+
+        $dimensi = DB::table('tbl_dimensi_mutu')->orderBy('id')->get();
+        $selectedDimensi = array_values(array_filter(array_map('trim', explode(',', (string) ($data->dimensi_mutu_id ?? '')))));
+        $periodePengumpulan = DB::table('tbl_periode_pengumpulan_data')->orderBy('id')->get();
+        $periodeAnalisis = DB::table('tbl_periode_analisis_data')->orderBy('id')->get();
+        $penyajianData = DB::table('tbl_penyajian_data')->orderBy('id')->get();
         $kategoriImprs = DB::table('tbl_kategori_imprs')->orderBy('nama_kategori_imprs', 'ASC')->get();
-        $jenisIndikator = DB::table('tbl_jenis_indikator')->get();
+        $jenisIndikator = DB::table('tbl_jenis_indikator')->orderBy('id')->get();
 
         return view('menu.IndikatorMutu.kamus-indikator.edit', compact(
             'data',
-            'indikator',
             'dimensi',
             'selectedDimensi',
             'periodePengumpulan',
@@ -285,125 +132,207 @@ class KamusIndikatorController extends Controller
             'penyajianData',
             'kategoriImprs',
             'jenisIndikator',
-            'unit',
+            'isAdminMutu',
+            'targetPeriode',
+            'targetPeriodeId'
         ));
     }
 
     /**
-     * Update the specified resource in storage.
+     * Update profile narrative (Anti-IDOR + Role Guard + Versioning + Nullable incremental save).
      */
     public function update(Request $request, string $id)
     {
-        $request->validate([
-            'indikator_id' => 'required|exists:tbl_indikator,id',
-            'kategori_indikator' => 'required|array|min:1',
-            'kategori_indikator.*' => 'in:Prioritas Unit,Prioritas RS,Nasional,Mutu Kontrak Klinis,Mutu Kontrak Manajemen,Mutu Unit',
-
-            'dimensi_mutu_id' => 'required|array|min:1',
-            'dimensi_mutu_id.*' => 'exists:tbl_dimensi_mutu,id',
-
-            'jenis_indikator_id' => 'required|integer',
-            'periode_pengumpulan_data_id' => 'required|integer',
-            'periode_analisis_data_id' => 'required|integer',
-            'penyajian_data_id' => 'required|integer',
-            'penanggung_jawab' => 'required',
-        ]);
-
-        if (in_array('Prioritas RS', $request->kategori_indikator)) {
-            $request->validate([
-                'kategori_id' => 'required|exists:tbl_kategori_imprs,id',
-            ]);
+        $user = Auth::user();
+        if (!tbl_kamus_indikator::canUserEditProfil($user)) {
+            abort(403, 'Role Anda tidak memiliki izin untuk mengubah Profil Indikator.');
         }
 
         $oldKamus = DB::table('tbl_kamus_indikator')->where('id', $id)->first();
         if (!$oldKamus) {
-            return redirect()
-                ->route('kamus-indikator.index')
-                ->with('error', 'Data Kamus Indikator tidak ditemukan.');
+            return redirect()->route('master-indikator.index')
+                ->with('error', 'Data Profil Indikator tidak ditemukan.');
+        }
+
+        $oldIndikator = DB::table('tbl_indikator')->where('id', $oldKamus->indikator_id)->first();
+        if (!$oldIndikator) {
+            return redirect()->route('master-indikator.index')
+                ->with('error', 'Master Indikator terkait tidak ditemukan.');
+        }
+
+        $isAdminMutu = $user->hasPermission('cap_indikator_semua_unit');
+        if (!$isAdminMutu && !$user->hasUnit((int) $oldIndikator->unit_id)) {
+            abort(403, 'Anda tidak memiliki akses untuk mengubah profil indikator unit lain.');
+        }
+
+        if (!tbl_kamus_indikator::canUserEditProfil($user, $oldKamus)) {
+            abort(403, 'Profil Indikator Nasional Mutu (INM) hanya dapat dikelola oleh Tim Mutu, Direktur, atau Administrator.');
+        }
+
+        $rules = [
+            'dimensi_mutu_id' => ['nullable', 'array'],
+            'dimensi_mutu_id.*' => ['integer', 'exists:tbl_dimensi_mutu,id'],
+            'jenis_indikator_id' => ['nullable', 'integer', 'exists:tbl_jenis_indikator,id'],
+            'dasar_pemikiran' => ['nullable', 'string'],
+            'tujuan' => ['nullable', 'string'],
+            'definisi_operasional' => ['nullable', 'string'],
+            'satuan_pengukuran' => ['nullable', 'string'],
+            'numerator' => ['nullable', 'string'],
+            'denominator' => ['nullable', 'string'],
+            'target_pencapaian' => ['nullable', 'string'],
+            'kriteria_inklusi' => ['nullable', 'string'],
+            'kriteria_eksklusi' => ['nullable', 'string'],
+            'formula' => ['nullable', 'string'],
+            'metode_pengumpulan_data' => ['nullable', 'string'],
+            'sumber_data' => ['nullable', 'string'],
+            'instrumen_pengambilan_data' => ['nullable', 'string'],
+            'populasi' => ['nullable', 'string'],
+            'sampel' => ['nullable', 'string'],
+            'periode_pengumpulan_data_id' => ['nullable', 'integer', 'exists:tbl_periode_pengumpulan_data,id'],
+            'periode_analisis_data_id' => ['nullable', 'integer', 'exists:tbl_periode_analisis_data,id'],
+            'penyajian_data_id' => ['nullable', 'integer', 'exists:tbl_penyajian_data,id'],
+            'penanggung_jawab' => ['nullable', 'string'],
+        ];
+
+        if ($isAdminMutu) {
+            $rules['kategori_indikator'] = ['required', 'array', 'min:1'];
+            $rules['kategori_indikator.*'] = ['string', Rule::in(tbl_kamus_indikator::KATEGORI_LIST)];
+            $rules['kategori_id'] = ['nullable', 'integer', 'exists:tbl_kategori_imprs,id'];
+        }
+
+        $request->validate($rules);
+
+        if ($isAdminMutu && in_array('Prioritas RS', (array) $request->input('kategori_indikator', []), true)) {
+            $request->validate([
+                'kategori_id' => ['required', 'integer', 'exists:tbl_kategori_imprs,id'],
+            ]);
+        }
+
+        $cleanStr = static function ($v): ?string {
+            $s = trim((string) ($v ?? ''));
+            return $s === '' ? null : $s;
+        };
+
+        $dimensiIds = array_values(array_unique(array_filter(
+            array_map('strval', (array) $request->input('dimensi_mutu_id', [])),
+            fn ($v) => trim($v) !== ''
+        )));
+
+        $kategoriString = $isAdminMutu
+            ? implode(',', array_values(array_unique((array) $request->input('kategori_indikator', []))))
+            : (string) $oldKamus->kategori_indikator;
+
+        $kategoriId = $isAdminMutu
+            ? (in_array('Prioritas RS', (array) $request->input('kategori_indikator', []), true) && $request->filled('kategori_id')
+                ? (int) $request->input('kategori_id')
+                : null)
+            : $oldKamus->kategori_id;
+
+        $tipePengukuran = (string) ($oldIndikator->tipe_pengukuran ?? tbl_indikator::TIPE_PERSENTASE);
+        $satuanSynced = tbl_indikator::satuanLabelFromType($tipePengukuran);
+
+        $targetPencapaian = $cleanStr($request->input('target_pencapaian'));
+        if ($targetPencapaian === null || ($tipePengukuran === tbl_indikator::TIPE_ABSOLUT && str_contains($targetPencapaian, '%'))) {
+            $targetPencapaian = tbl_kamus_indikator::formatDefaultTargetPencapaian(
+                (string) ($oldIndikator->arah_target ?? 'lebih_besar'),
+                $oldIndikator->target_indikator,
+                $oldIndikator->target_min,
+                $oldIndikator->target_max,
+                $tipePengukuran
+            );
         }
 
         $newKamusData = [
-            'kategori_indikator' => implode(',', $request->kategori_indikator),
-            'kategori_id' => in_array('Prioritas RS', $request->kategori_indikator)
-                ? $request->kategori_id
-                : null,
-
-            'dimensi_mutu_id' => implode(',', $request->dimensi_mutu_id),
-            'jenis_indikator_id' => $request->jenis_indikator_id,
-
-            'dasar_pemikiran' => $request->dasar_pemikiran,
-            'tujuan' => $request->tujuan,
-            'definisi_operasional' => $request->definisi_operasional,
-
-            'numerator' => $request->numerator,
-            'denominator' => $request->denominator,
-            'satuan_pengukuran' => $request->satuan_pengukuran,
-            'target_pencapaian' => $request->target_pencapaian,
-
-            'kriteria_inklusi' => $request->kriteria_inklusi,
-            'kriteria_eksklusi' => $request->kriteria_eksklusi,
-            'formula' => $request->formula,
-
-            'metode_pengumpulan_data' => $request->metode_pengumpulan_data,
-            'sumber_data' => $request->sumber_data,
-            'instrumen_pengambilan_data' => $request->instrumen_pengambilan_data,
-
-            'populasi' => $request->populasi,
-            'sampel' => $request->sampel,
-
-            'periode_pengumpulan_data_id' => $request->periode_pengumpulan_data_id,
-            'periode_analisis_data_id' => $request->periode_analisis_data_id,
-            'penyajian_data_id' => $request->penyajian_data_id,
-
-            'penanggung_jawab' => $request->penanggung_jawab,
+            'kategori_indikator' => $kategoriString,
+            'kategori_id' => $kategoriId,
+            'dimensi_mutu_id' => !empty($dimensiIds) ? implode(',', $dimensiIds) : null,
+            'jenis_indikator_id' => $request->filled('jenis_indikator_id') ? (int) $request->input('jenis_indikator_id') : null,
+            'dasar_pemikiran' => $cleanStr($request->input('dasar_pemikiran')),
+            'tujuan' => $cleanStr($request->input('tujuan')),
+            'definisi_operasional' => $cleanStr($request->input('definisi_operasional')),
+            'numerator' => $cleanStr($request->input('numerator')),
+            'denominator' => $cleanStr($request->input('denominator')),
+            'satuan_pengukuran' => $satuanSynced,
+            'target_pencapaian' => $targetPencapaian,
+            'kriteria_inklusi' => $cleanStr($request->input('kriteria_inklusi')),
+            'kriteria_eksklusi' => $cleanStr($request->input('kriteria_eksklusi')),
+            'formula' => $cleanStr($request->input('formula')),
+            'metode_pengumpulan_data' => $cleanStr($request->input('metode_pengumpulan_data')),
+            'sumber_data' => $cleanStr($request->input('sumber_data')),
+            'instrumen_pengambilan_data' => $cleanStr($request->input('instrumen_pengambilan_data')),
+            'populasi' => $cleanStr($request->input('populasi')),
+            'sampel' => $cleanStr($request->input('sampel')),
+            'periode_pengumpulan_data_id' => $request->filled('periode_pengumpulan_data_id') ? (int) $request->input('periode_pengumpulan_data_id') : null,
+            'periode_analisis_data_id' => $request->filled('periode_analisis_data_id') ? (int) $request->input('periode_analisis_data_id') : null,
+            'penyajian_data_id' => $request->filled('penyajian_data_id') ? (int) $request->input('penyajian_data_id') : null,
+            'penanggung_jawab' => $cleanStr($request->input('penanggung_jawab')),
         ];
 
+        $masterOverrides = [];
+        if ($isAdminMutu && !tbl_kamus_indikator::isKontrakKategori($kategoriString)) {
+            $masterOverrides['nama_spk_mou'] = null;
+        }
+
         $periodeAktif = $this->indikatorService->getPeriodeAktif();
-        $oldIndikator = DB::table('tbl_indikator')->where('id', $oldKamus->indikator_id)->first();
+        $requestedPeriodeId = $request->filled('target_periode_id') && is_numeric($request->target_periode_id)
+            ? (int) $request->target_periode_id
+            : ($request->filled('periode_id') && is_numeric($request->periode_id) ? (int) $request->periode_id : null);
+        $targetPeriode = $this->versioningService->resolveTargetPeriode(
+            (int) $oldIndikator->id,
+            $requestedPeriodeId,
+            $periodeAktif
+        );
 
         if (
-            $periodeAktif
-            && $oldIndikator
-            && $this->versioningService->hasHistoryInOtherPeriod((int) $oldIndikator->id, $periodeAktif)
+            $targetPeriode
+            && $this->versioningService->hasHistoryInOtherPeriod((int) $oldIndikator->id, $targetPeriode)
             && $this->versioningService->kamusFieldsChanged($oldKamus, $newKamusData)
         ) {
-            $result = $this->versioningService->cloneForNewPeriod(
+            $this->versioningService->cloneForNewPeriod(
                 $oldIndikator,
-                $periodeAktif,
-                [],
+                $targetPeriode,
+                $masterOverrides,
                 $newKamusData
             );
 
             return redirect()
-                ->route('kamus-indikator.index')
+                ->route('master-indikator.index', ['periode_id' => $targetPeriode->id])
                 ->with(
                     'success',
-                    'Perubahan kamus disimpan sebagai versi baru (Indikator ID #' . $result['new_indikator_id']
-                    . ') untuk periode ' . $periodeAktif->tahun
-                    . ' agar histori kamus tahun sebelumnya tetap utuh.'
+                    'Perubahan profil indikator berhasil disimpan untuk periode ' . $targetPeriode->tahun
+                    . ' (data profil periode lainnya tetap tersimpan).'
                 );
         }
 
-        DB::table('tbl_kamus_indikator')
-            ->where('id', $id)
-            ->update(array_merge($newKamusData, [
-                'indikator_id' => $request->indikator_id,
-                'updated_at' => now(),
-            ]));
+        DB::transaction(function () use ($id, $oldIndikator, $newKamusData, $masterOverrides) {
+            $now = now();
+            DB::table('tbl_kamus_indikator')
+                ->where('id', $id)
+                ->update(array_merge($newKamusData, ['updated_at' => $now]));
+
+            if (!empty($masterOverrides)) {
+                DB::table('tbl_indikator')
+                    ->where('id', $oldIndikator->id)
+                    ->update(array_merge($masterOverrides, ['updated_at' => $now]));
+            }
+        });
 
         return redirect()
-            ->route('kamus-indikator.index')
-            ->with('success', 'Data Kamus Indikator berhasil diperbarui.');
+            ->route('master-indikator.index', $targetPeriode ? ['periode_id' => $targetPeriode->id] : [])
+            ->with('success', 'Data Profil Indikator berhasil diperbarui.');
     }
 
     /**
-     * Remove the specified resource from storage.
+     * Penghapusan langsung profil dinonaktifkan agar tidak memutus INNER JOIN.
      */
     public function destroy(string $id)
     {
-        DB::table('tbl_kamus_indikator')->where('id', $id)->delete();
+        $user = Auth::user();
+        if (!tbl_kamus_indikator::canUserEditProfil($user)) {
+            abort(403, 'Anda tidak memiliki izin untuk menghapus Profil Indikator.');
+        }
 
-        return redirect()->route('kamus-indikator.index')
-            ->with('success', 'Data berhasil dihapus.');
+        return redirect()->route('master-indikator.index')
+            ->with('info', 'Penghapusan atau penonaktifan indikator hanya dapat dilakukan melalui menu Master Indikator.');
     }
 }

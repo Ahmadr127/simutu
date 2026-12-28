@@ -16,11 +16,79 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class RiskProposalController extends Controller
 {
+    /**
+     * Halaman terpisah Usulan Risk Register (pengajuan, daftar status, review, & export PDF).
+     */
+    public function index(Request $request): View
+    {
+        $user = Auth::user();
+        $isTimMutu = RiskRegisterController::isTimMutu($user);
+
+        $tahunBerjalan = PeriodeLockService::getActiveYear();
+        $tahunRisk = RiskRegister::query()->distinct()->pluck('tahun')->map(fn ($y) => (int) $y)->all();
+        $tahunProp = RiskProposal::query()->distinct()->pluck('tahun_usulan')->map(fn ($y) => (int) $y)->all();
+        $tahunList = array_values(array_unique(array_merge(
+            [$tahunBerjalan, $tahunBerjalan + 1],
+            PeriodeLockService::getPeriodeYears(),
+            $tahunRisk,
+            $tahunProp
+        )));
+        rsort($tahunList);
+
+        $usulanSelectedTahun = $request->filled('usulan_tahun') ? (int) $request->input('usulan_tahun') : null;
+        $usulanSelectedMonths = IkpAnalitikService::parseMonths($request->input('usulan_bulan'));
+        $jenisRisikoList = MasterCacheService::jenisRisikoDescriptions();
+        $usulanSelectedJenis = $request->filled('usulan_jenis') && array_key_exists((string) $request->input('usulan_jenis'), $jenisRisikoList)
+            ? (string) $request->input('usulan_jenis')
+            : '';
+
+        $proposals = RiskProposal::query()
+            ->when(!$isTimMutu, function ($qb) use ($user) {
+                $qb->where(function ($sub) use ($user) {
+                    $sub->whereIn('unit_id', $user->unitIds())
+                        ->orWhere('created_by', $user->id);
+                });
+            })
+            ->with(['unit:id,nama_unit', 'pembuat:id,nama_lengkap,username'])
+            ->when($usulanSelectedTahun, fn ($qb) => $qb->where('tahun_usulan', $usulanSelectedTahun))
+            ->when(!empty($usulanSelectedMonths), fn ($qb) => $qb->whereIn('bulan', $usulanSelectedMonths))
+            ->when($usulanSelectedJenis !== '', fn ($qb) => $qb->where('jenis_risiko', $usulanSelectedJenis))
+            ->when($request->filled('status_usulan'), fn ($qb) => $qb->where('status_usulan', (string) $request->input('status_usulan')))
+            ->orderByRaw("CASE WHEN status_usulan = 'diajukan' THEN 0 WHEN status_usulan = 'diterima' THEN 1 ELSE 2 END ASC")
+            ->orderByDesc('tahun_usulan')
+            ->orderByDesc('bulan')
+            ->orderByDesc('id')
+            ->get();
+
+        $allUnits = MasterCacheService::units();
+        $units = $isTimMutu
+            ? $allUnits
+            : $allUnits->whereIn('id', $user->unitIds())->values();
+        $activeUnits = $units
+            ->filter(fn ($u) => strtolower((string) ($u->status_unit ?? '')) === 'aktif')
+            ->values();
+
+        return view('menu.ManajemenRisiko.usulan', [
+            'isTimMutu' => $isTimMutu,
+            'proposals' => $proposals,
+            'units' => $units,
+            'activeUnits' => $activeUnits,
+            'tahunList' => $tahunList,
+            'usulanSelectedTahun' => $usulanSelectedTahun,
+            'usulanSelectedMonths' => $usulanSelectedMonths,
+            'usulanSelectedJenis' => $usulanSelectedJenis,
+            'jenisRisikoList' => $jenisRisikoList,
+            'kategoriLabels' => RiskRegister::KATEGORI_LABELS,
+            'statusUsulanLabels' => RiskProposal::STATUS_LABELS,
+        ]);
+    }
+
     public function store(Request $request): RedirectResponse
     {
         $user = Auth::user();
@@ -73,7 +141,7 @@ class RiskProposalController extends Controller
         ]);
 
         return redirect()
-            ->route('manajemen-risiko.index', ['tab' => 'usulan'])
+            ->route('manajemen-risiko.usulan.index')
             ->with('success', 'Usulan Risk Register berhasil diajukan untuk ditinjau Tim Mutu.');
     }
 
@@ -136,7 +204,7 @@ class RiskProposalController extends Controller
         }
 
         return redirect()
-            ->route('manajemen-risiko.index', ['tab' => 'usulan'])
+            ->route('manajemen-risiko.usulan.index')
             ->with('success', 'Usulan Risk Register berhasil diperbarui.');
     }
 
@@ -182,7 +250,7 @@ class RiskProposalController extends Controller
         });
 
         return redirect()
-            ->route('manajemen-risiko.index', ['tab' => 'usulan'])
+            ->route('manajemen-risiko.usulan.index')
             ->with('success', 'Status Usulan Risk Register berhasil diperbarui.');
     }
 
@@ -239,7 +307,7 @@ class RiskProposalController extends Controller
         ]);
 
         return redirect()
-            ->route('manajemen-risiko.index', ['tab' => 'usulan'])
+            ->route('manajemen-risiko.usulan.index')
             ->with('success', 'Lampiran file usulan Risk Register berhasil dihapus.');
     }
 
@@ -258,7 +326,7 @@ class RiskProposalController extends Controller
         $proposal->delete();
 
         return redirect()
-            ->route('manajemen-risiko.index', ['tab' => 'usulan'])
+            ->route('manajemen-risiko.usulan.index')
             ->with('success', 'Usulan Risk Register berhasil dihapus.');
     }
 
@@ -299,14 +367,29 @@ class RiskProposalController extends Controller
 
         $periodeLabel = IkpAnalitikService::formatPeriodeLabel($tahun, $months);
 
+        if ($isTimMutu) {
+            $unitScope = 'Seluruh Unit';
+        } elseif ($user->hasMultipleUnits()) {
+            $unitsMap = MasterCacheService::unitsById();
+            $managedNames = array_values(array_filter(array_map(
+                fn (int $uid) => (string) ($unitsMap[$uid]['nama_unit'] ?? ''),
+                $user->unitIds()
+            )));
+            $unitScope = !empty($managedNames)
+                ? 'Semua Unit Binaan (' . implode(', ', $managedNames) . ')'
+                : ($user->unit?->nama_unit ?? '-');
+        } else {
+            $unitScope = $user->unit?->nama_unit ?? '-';
+        }
+
         $pdf = Pdf::loadView('menu.ExportPdf.risk-proposals', [
             'proposals' => $proposals,
             'periodeLabel' => $periodeLabel,
             'jenisFilter' => $jenis !== '' ? $jenis : 'Semua Jenis Risiko',
             'statusFilter' => $status !== '' ? (RiskProposal::STATUS_LABELS[$status] ?? $status) : 'Semua Status',
-            'unitScope' => $isTimMutu ? 'Seluruh Unit' : ($user->unit?->nama_unit ?? '-'),
+            'unitScope' => $unitScope,
             'logoBase64' => $logoBase64,
-            'printedAt' => now()->format('d/m/Y H:i'),
+            'printedAt' => now('Asia/Jakarta')->format('d/m/Y H:i'),
         ])->setPaper('A4', 'landscape');
 
         return $pdf->stream('Laporan_Usulan_Risk_Register_' . ($tahun ?: 'All') . '.pdf');

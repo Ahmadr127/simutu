@@ -28,10 +28,10 @@
 
                 <div class="row mb-3">
                     <div class="col-md-6">
-                        <label class="form-label fw-semibold text-dark">Numerator</label>
+                        <label class="form-label fw-semibold text-dark" id="detail_numerator_label">Numerator</label>
                         <p class="form-control-plaintext" id="detail_numerator">-</p>
                     </div>
-                    <div class="col-md-6">
+                    <div class="col-md-6" id="detail_denominator_col">
                         <label class="form-label fw-semibold text-dark">Denominator</label>
                         <p class="form-control-plaintext" id="detail_denominator">-</p>
                     </div>

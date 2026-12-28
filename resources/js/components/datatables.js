@@ -1,5 +1,113 @@
-import $, { get } from 'jquery';
-import 'datatables.net'; // Mengimpor fungsionalitas DataTables
+import $ from 'jquery';
+import DataTable from 'datatables.net'; // Mengimpor fungsionalitas DataTables
+
+// Matikan popup alert() bawaan DataTables secara global
+if (DataTable && DataTable.ext) {
+    DataTable.ext.errMode = 'none';
+}
+if ($ && $.fn && $.fn.dataTable && $.fn.dataTable.ext) {
+    $.fn.dataTable.ext.errMode = 'none';
+}
+
+const mapDataTableError = (techNote) => {
+    const noteNum = Number(techNote);
+    if (noteNum === 4) {
+        return {
+            code: 'ERR-TBL-04',
+            text: 'Tampilan tabel belum sinkron dengan data yang diterima (biasanya karena data kosong atau jumlah kolom berubah). Silakan muat ulang halaman.',
+        };
+    }
+    if (noteNum === 7) {
+        return {
+            code: 'ERR-TBL-07',
+            text: 'Gagal memuat data tabel dari server. Periksa koneksi jaringan atau coba muat ulang halaman.',
+        };
+    }
+    if (noteNum === 1) {
+        return {
+            code: 'ERR-TBL-01',
+            text: 'Format data tabel dari server tidak valid atau sedang tidak sinkron.',
+        };
+    }
+    const suffix = Number.isFinite(noteNum) && noteNum > 0
+        ? String(noteNum).padStart(2, '0')
+        : 'XX';
+    return {
+        code: `ERR-TBL-${suffix}`,
+        text: 'Terjadi kendala saat menyiapkan tampilan tabel. Silakan muat ulang halaman.',
+    };
+};
+
+const renderInlineTableErrorBanner = (tableNode, info) => {
+    if (!tableNode || !tableNode.parentNode) return;
+
+    const tableKey = tableNode.id || 'datatable';
+    const wrapper = tableNode.closest('.dt-container, .dataTables_wrapper, .table-responsive') || tableNode;
+    const parent = wrapper.parentNode;
+    if (!parent) return;
+
+    const existing = parent.querySelector(`.simutu-dt-error-banner[data-for-table="${tableKey}"]`);
+    if (existing) return;
+
+    const banner = document.createElement('div');
+    banner.className = 'alert alert-danger d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 px-3 mb-3 simutu-dt-error-banner';
+    banner.setAttribute('role', 'alert');
+    banner.dataset.forTable = tableKey;
+
+    const left = document.createElement('div');
+    left.className = 'd-flex align-items-start gap-2 small';
+    left.innerHTML = `<i class="bi bi-exclamation-triangle-fill mt-1 flex-shrink-0"></i>`;
+
+    const textWrap = document.createElement('div');
+    const titleEl = document.createElement('strong');
+    titleEl.textContent = 'Kendala Tampilan Tabel: ';
+    const msgEl = document.createElement('span');
+    msgEl.textContent = info.text;
+    const codeEl = document.createElement('span');
+    codeEl.className = 'badge bg-danger-subtle text-danger border border-danger-subtle ms-2';
+    codeEl.style.userSelect = 'all';
+    codeEl.textContent = `Kode: ${info.code}`;
+
+    textWrap.appendChild(titleEl);
+    textWrap.appendChild(msgEl);
+    textWrap.appendChild(codeEl);
+    left.appendChild(textWrap);
+
+    const reloadBtn = document.createElement('button');
+    reloadBtn.type = 'button';
+    reloadBtn.className = 'btn btn-sm btn-outline-danger flex-shrink-0';
+    reloadBtn.innerHTML = '<i class="bi bi-arrow-clockwise me-1"></i>Muat Ulang';
+    reloadBtn.addEventListener('click', () => window.location.reload());
+
+    banner.appendChild(left);
+    banner.appendChild(reloadBtn);
+
+    parent.insertBefore(banner, wrapper);
+};
+
+if (!window.__simutuDtErrorBound) {
+    window.__simutuDtErrorBound = true;
+    $(document).on('error.dt', function (e, settings, techNote, message) {
+        const mapped = mapDataTableError(techNote);
+        const tableNode = settings?.nTable || e.target;
+
+        console.error('[SIMUTU DataTables]', {
+            tableId: settings?.sTableId || tableNode?.id || null,
+            techNote,
+            code: mapped.code,
+            message,
+        });
+
+        renderInlineTableErrorBanner(tableNode, mapped);
+
+        if (typeof window.simutuNotify === 'function') {
+            window.simutuNotify('error', mapped.text, 'Kendala Tampilan Tabel', {
+                code: mapped.code,
+                persistent: true,
+            });
+        }
+    });
+}
 
 /**
  * Menginisialisasi tabel DataTables default.
@@ -8,17 +116,27 @@ const initJqueryDataTable = () => {
     // Cek apakah #table1 ada di DOM sebelum inisialisasi
     const table1El = $('#table1');
     if (table1El.length) {
+        const enableLengthChange = String(table1El.attr('data-length-change') || '').toLowerCase() === 'true';
+        const emptyTableText = String(table1El.attr('data-empty-text') || '').trim() || 'Belum ada data untuk ditampilkan.';
+        const bottomDom = enableLengthChange
+            ? "<'row mt-3 align-items-center gy-2'<'col-12 col-md-4 d-flex justify-content-center justify-content-md-start'l><'col-12 col-md-8 d-flex justify-content-center justify-content-md-end'p>>"
+            : "<'row mt-4'<'col-12 d-flex justify-content-center'p>>";
+
         const jquery_datatable = table1El.DataTable({
             responsive: false,
             autoWidth: false,
             stateSave: true,
-            lengthChange: false, 
+            lengthChange: enableLengthChange,
+            lengthMenu: [[10, 25, 50, 100, -1], ['10', '25', '50', '100', 'Semua']],
             pageLength: 10,
-            dom: 
+            dom:
                 "<'table-custom-controls d-flex justify-content-between align-items-center mb-3'<'dt-search-container'f><'dt-actions-group'<'#table-actions-placeholder'>>>" +
                 "<'table-responsive'tr>" +
-                "<'row mt-4'<'col-12 d-flex justify-content-center'p>>",
+                bottomDom,
             language: {
+                emptyTable: emptyTableText,
+                zeroRecords: 'Data yang dicari tidak ditemukan.',
+                lengthMenu: "Tampilkan _MENU_ data",
                 search: "",
                 searchPlaceholder: "Cari data...",
                 paginate: {
@@ -66,6 +184,7 @@ const initCustomizedDataTable = () => {
     // Cek apakah #table2 ada di DOM sebelum inisialisasi
     const table2El = $('#table2');
     if (table2El.length) {
+        const emptyTableText = String(table2El.attr('data-empty-text') || '').trim() || 'Belum ada data untuk ditampilkan.';
         const customized_datatable = table2El.DataTable({
             responsive: false,
             pagingType: 'full_numbers',
@@ -75,6 +194,8 @@ const initCustomizedDataTable = () => {
                 "<'row dt-row'<'col-sm-12'tr>>" +
                 "<'row'<'col-4'i><'col-8'p>>",
             "language": {
+                "emptyTable": emptyTableText,
+                "zeroRecords": "Data yang dicari tidak ditemukan.",
                 "lengthMenu": "_MENU_ ",
                 "search": "",
                 "searchPlaceholder": "Search..",

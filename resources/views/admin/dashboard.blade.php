@@ -1,23 +1,29 @@
 @extends('layouts.app')
 
+@php
+    $isAllUnits = !empty($canViewAllUnits);
+    $unitLabel = !empty($unitDashboard['unit_names']) ? implode(', ', $unitDashboard['unit_names']) : 'unit kerja';
+    $pageTitle = $isAllUnits ? 'Dashboard Indikator Mutu' : 'Grafik Indikator';
+    $pageSubtitle = $isAllUnits
+        ? 'Ringkasan capaian indikator mutu rumah sakit'
+        : "Tren capaian dan ekspor PDF indikator mutu {$unitLabel}";
+@endphp
+
 {{-- Bagian Title Halaman --}}
-@section('title', in_array($roleId, [1, 2]) ? 'Dashboard Indikator Mutu' : 'Dashboard')
-@section('subtitle', 'Ringkasan capaian indikator mutu rumah sakit')
+@section('title', $pageTitle)
+@section('subtitle', $pageSubtitle)
 
 {{-- Bagian Konten Utama --}}
 @section('content')
     <div class="page-content">
         <section class="row">
             <div class="col-12 col-lg-12">
-                {{-- ===== CHART UNIFIED ===== --}}
-                @if (in_array($roleId, [1, 2]))
+                {{-- ===== RINGKASAN KPI (KHUSUS TIM MUTU / ADMIN) ===== --}}
+                @if ($isAllUnits)
                     @include('admin.partials.cards')
-                @else
-                    {{-- Statistik Ringkas Unit --}}
-                    @include('admin.partials.users-stats')
                 @endif
 
-                {{-- Chart terpadu dengan filter indikator (IMN / IMPRS / Prioritas Unit) --}}
+                {{-- Chart terpadu dengan filter indikator (IMN / IMPRS / Prioritas Unit / Kontrak / SPM) --}}
                 @include('admin.partials.combined-chart')
 
             </div>
@@ -25,7 +31,8 @@
         </section>
     </div>
 
-    {{-- modal untuk card --}}
+    @if ($isAllUnits)
+    {{-- modal untuk card (khusus Tim Mutu / Admin) --}}
     <div class="modal fade" id="modalSudahIsi" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-lg">
             <div class="modal-content">
@@ -111,6 +118,7 @@
             </div>
         </div>
     </div>
+    @endif
     <div class="modal fade" id="modalDetailChart" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-xl">
             <div class="modal-content border-0 shadow-lg">

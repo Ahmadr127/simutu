@@ -8,14 +8,39 @@
     <link rel="stylesheet" href="{{ asset('style/dashboard/css/combined-chart.css') }}?v={{ filemtime(public_path('style/dashboard/css/combined-chart.css')) }}">
 @endpush
 
-<div class="row mt-4">
+<div class="row {{ !empty($canViewAllUnits) ? 'mt-4' : 'mt-0' }}">
     <div class="col-12">
         <div class="p-4 border-bottom">
+            @php
+                $isAllUnits = !empty($canViewAllUnits);
+                $activeType = $defaultType ?? 'imn';
+                $chartTitleMap = [
+                    'imn'               => 'Indikator Nasional Mutu (INM)',
+                    'imprs'             => 'Indikator Mutu Prioritas RS (IMPRS)',
+                    'unit'              => 'Indikator Mutu Prioritas Unit',
+                    'kontrak_klinis'    => 'Indikator Mutu Kontrak Klinis',
+                    'kontrak_manajemen' => 'Indikator Mutu Kontrak Manajemen',
+                    'mutu_unit'         => 'Indikator Mutu Unit',
+                    'spm'               => 'Standar Pelayanan Minimal (SPM)',
+                ];
+                $initialChartTitle = ($chartTitleMap[$activeType] ?? 'Indikator Nasional Mutu (INM)') . ' — Tahun ' . $tahunAktif;
+                $showUnitCounts = !$isAllUnits && is_array($categoryCounts ?? null);
+                $catOptions = [
+                    'imn'               => 'Nasional (INM)',
+                    'imprs'             => 'Prioritas RS',
+                    'unit'              => 'Prioritas Unit',
+                    'kontrak_klinis'    => 'Mutu Kontrak Klinis',
+                    'kontrak_manajemen' => 'Mutu Kontrak Manajemen',
+                    'mutu_unit'         => 'Mutu Unit',
+                    'spm'               => 'SPM',
+                ];
+                $showUnitFilter = $isAllUnits || (isset($units) && count($units) > 1);
+            @endphp
             {{-- ── Header Title Row ── --}}
             <div class="d-flex justify-content-between align-items-center mb-4">
                 <div class="d-flex align-items-center">
                     <i class="bi bi-bar-chart-line-fill me-2 text-primary"></i>
-                    <h4 class="mb-0 fw-bold" id="multiChartTitle" style="line-height:1;">Indikator Nasional Mutu (INM) — Tahun {{ $tahunAktif }}</h4>
+                    <h4 class="mb-0 fw-bold" id="multiChartTitle" style="line-height:1;">{{ $initialChartTitle }}</h4>
                 </div>
             </div>
 
@@ -35,21 +60,18 @@
                     </div>
 
                     {{-- Filter Jenis --}}
-                    @php $activeType = $defaultType ?? 'imn'; @endphp
-                    <select id="jenisFilter" class="form-select form-select-sm filter-select fw-semibold text-primary" style="width: 170px;">
-                        <option value="imn" {{ $activeType === 'imn' ? 'selected' : '' }}>Nasional (INM)</option>
-                        <option value="imprs" {{ $activeType === 'imprs' ? 'selected' : '' }}>Prioritas RS</option>
-                        <option value="unit" {{ $activeType === 'unit' ? 'selected' : '' }}>Prioritas Unit</option>
-                        <option value="kontrak_klinis" {{ $activeType === 'kontrak_klinis' ? 'selected' : '' }}>Mutu Kontrak Klinis</option>
-                        <option value="kontrak_manajemen" {{ $activeType === 'kontrak_manajemen' ? 'selected' : '' }}>Mutu Kontrak Manajemen</option>
-                        <option value="mutu_unit" {{ $activeType === 'mutu_unit' ? 'selected' : '' }}>Mutu Unit</option>
-                        <option value="spm" {{ $activeType === 'spm' ? 'selected' : '' }}>SPM</option>
+                    <select id="jenisFilter" class="form-select form-select-sm filter-select fw-semibold text-primary" style="width: {{ $showUnitCounts ? '215px' : '170px' }};">
+                        @foreach($catOptions as $catKey => $catLabel)
+                            <option value="{{ $catKey }}" {{ $activeType === $catKey ? 'selected' : '' }}>
+                                {{ $catLabel }}@if($showUnitCounts) ({{ (int) ($categoryCounts[$catKey] ?? 0) }})@endif
+                            </option>
+                        @endforeach
                     </select>
 
-                    {{-- Filter Unit (Admin Only) --}}
-                    @if(in_array($roleId, [1, 2]))
-                    <select id="unitFilter" name="unit_id" class="form-select form-select-sm filter-select fw-semibold text-dark" style="width: 138px;">
-                        <option value="">Semua Unit</option>
+                    {{-- Filter Unit (Admin/Tim Mutu atau User Multi-Unit) --}}
+                    @if($showUnitFilter)
+                    <select id="unitFilter" name="unit_id" class="form-select form-select-sm filter-select fw-semibold text-dark" style="width: 155px;">
+                        <option value="">{{ $isAllUnits ? 'Semua Unit' : 'Semua Unit Saya' }}</option>
                         @foreach($units as $u)
                             <option value="{{ $u->id }}">{{ $u->nama_unit }}</option>
                         @endforeach
@@ -173,14 +195,20 @@
     <script src="{{ asset('js/chart.umd.min.js') }}"></script>
     
     {{-- Config Passing --}}
+    @php
+        $unitHasZeroIndicators = empty($canViewAllUnits)
+            && isset($unitDashboard)
+            && ((int) ($unitDashboard['total_all_categories'] ?? 0) === 0);
+    @endphp
     <script>
         window.DashboardChartConfig = {
             chartUrl: "{{ route('dashboard.chart-data') }}",
             exportUrl: "{{ route('export.pdf.chart') }}",
-            kpiStatsUrl: "{{ route('dashboard.kpi-stats') }}",
+            kpiStatsUrl: "{{ !empty($canViewAllUnits) ? route('dashboard.kpi-stats') : '' }}",
             defaultQuarter: "{{ $defaultQuarter ?? 'Tahun' }}",
             defaultType: "{{ $defaultType ?? 'imn' }}",
-            initialMonth: {{ isset($selectedBulanParam) && $selectedBulanParam ? (int) $selectedBulanParam : 'null' }}
+            initialMonth: {{ isset($selectedBulanParam) && $selectedBulanParam ? (int) $selectedBulanParam : 'null' }},
+            emptyMessage: @json($unitHasZeroIndicators ? 'Unit Anda belum memiliki indikator mutu aktif pada periode ini.' : '')
         };
     </script>
 

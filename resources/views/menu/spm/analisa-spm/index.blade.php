@@ -20,11 +20,15 @@
             <div class="row align-items-end">
                 <div class="col">
                     <form method="GET" class="row g-3 align-items-end">
-                        @if (in_array(auth()->user()->unit_id, [1, 2]))
+                        @php
+                            $isAdminMutu = auth()->user()->hasPermission('cap_indikator_semua_unit');
+                            $canSelectUnit = $isAdminMutu || auth()->user()->hasMultipleUnits();
+                        @endphp
+                        @if ($canSelectUnit)
                             <div class="col-md-3">
                                 <label class="filter-label">Unit</label>
                                 <select name="unit_id" class="form-select" onchange="this.form.submit()">
-                                    <option value="">-- Semua Unit --</option>
+                                    <option value="">{{ $isAdminMutu ? '-- Semua Unit --' : '-- Semua Unit Saya --' }}</option>
                                     @foreach ($units as $u)
                                         <option value="{{ $u->id }}"
                                             {{ $selectedUnitId == $u->id ? 'selected' : '' }}>
@@ -70,7 +74,7 @@
                     <div class="card shadow-sm border-0">
                         <div class="card-body">
                             <div>
-                                <table class="table" id="table1">
+                                <table class="table" id="table1" data-empty-text="Belum ada data analisa SPM.">
                                     <thead>
                                         <tr>
                                             <th class="text-center">NO</th>
@@ -82,7 +86,7 @@
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        @forelse($spms as $i => $ind)
+                                        @foreach($spms as $i => $ind)
                                             <tr data-id="{{ $ind->id }}"
                                                 onclick="loadChart({{ $ind->id }}, '{{ addslashes($ind->nama_spm) }}', '{{ addslashes($ind->nama_unit ?? '-') }}', 'SPM', '{{ $ind->unit_id }}')"
                                                 style="cursor: pointer;">
@@ -106,7 +110,12 @@
                                                 <td class="fw-semibold">{{ $ind->nama_spm }}</td>
 
                                                 <td class="text-center">
-                                                    {{ $ind->nama_unit ?? '-' }}
+                                                    <div>{{ $ind->nama_unit ?? '-' }}</div>
+                                                    @if (!empty($ind->sub_unit))
+                                                        <div class="text-muted mt-1" style="font-size: 0.76rem;">
+                                                            {{ $ind->sub_unit }}
+                                                        </div>
+                                                    @endif
                                                 </td>
 
                                                 <td class="text-center">
@@ -117,16 +126,7 @@
                                                     {{ $analisaData[$ind->id]['tindak_lanjut'] ?? '-' }}
                                                 </td>
                                             </tr>
-                                        @empty
-                                            <tr>
-                                                <td class="text-center text-muted">-</td>
-                                                <td class="text-center text-muted">Tidak ada data spm</td>
-                                                <td class="text-center text-muted">-</td>
-                                                <td class="text-center text-muted">-</td>
-                                                <td class="text-center text-muted">-</td>
-                                                <td class="text-center text-muted">-</td>
-                                            </tr>
-                                        @endforelse
+                                        @endforeach
                                     </tbody>
                                 </table>
                             </div>
@@ -212,7 +212,7 @@
 @endsection
 
 @push('js')
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script src="{{ asset('js/chart.umd.min.js') }}?v=4.4.1"></script>
     <script>
         const firstSpm = @json($firstSpm ?? null);
         const csrfToken = "{{ csrf_token() }}";

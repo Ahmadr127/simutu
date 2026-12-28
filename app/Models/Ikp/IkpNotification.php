@@ -4,6 +4,7 @@ namespace App\Models\Ikp;
 
 use App\Models\tbl_unit;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -59,8 +60,46 @@ class IkpNotification extends Model
         return $this->belongsTo(User::class, 'resolved_by');
     }
 
-    public function isOverdue(): bool
+    /**
+     * Status tenggat berbasis tanggal lokal WIB (Asia/Jakarta):
+     * 'overdue' | 'today' | 'upcoming' | 'none'.
+     */
+    public function dueStatus(?Carbon $nowWib = null): string
     {
-        return !$this->is_resolved && $this->tenggat_tanggal && $this->tenggat_tanggal->isPast();
+        if (!$this->tenggat_tanggal) {
+            return 'none';
+        }
+
+        $todayWib = ($nowWib ? $nowWib->copy()->timezone('Asia/Jakarta') : now('Asia/Jakarta'))->startOfDay();
+        $dueDateWib = Carbon::parse($this->tenggat_tanggal->format('Y-m-d'), 'Asia/Jakarta')->startOfDay();
+
+        if ($dueDateWib->lt($todayWib)) {
+            return 'overdue';
+        }
+        if ($dueDateWib->equalTo($todayWib)) {
+            return 'today';
+        }
+
+        return 'upcoming';
+    }
+
+    /**
+     * Jumlah hari keterlambatan berbasis WIB (0 bila tidak terlambat).
+     */
+    public function daysOverdue(?Carbon $nowWib = null): int
+    {
+        if ($this->is_resolved || !$this->tenggat_tanggal) {
+            return 0;
+        }
+
+        $todayWib = ($nowWib ? $nowWib->copy()->timezone('Asia/Jakarta') : now('Asia/Jakarta'))->startOfDay();
+        $dueDateWib = Carbon::parse($this->tenggat_tanggal->format('Y-m-d'), 'Asia/Jakarta')->startOfDay();
+
+        return $dueDateWib->lt($todayWib) ? (int) $dueDateWib->diffInDays($todayWib) : 0;
+    }
+
+    public function isOverdue(?Carbon $nowWib = null): bool
+    {
+        return !$this->is_resolved && $this->dueStatus($nowWib) === 'overdue';
     }
 }

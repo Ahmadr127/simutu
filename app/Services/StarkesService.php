@@ -504,7 +504,7 @@ class StarkesService
     }
 
     /**
-     * Ringkasan ringkas untuk kartu Audit Akreditasi (STARKES) pada Dashboard Overview (/).
+     * Ringkasan ringkas untuk kartu Standar Akreditasi (STARKES) pada Dashboard Overview (/).
      *
      * @return array<string, mixed>
      */

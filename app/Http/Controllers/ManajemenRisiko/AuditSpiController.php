@@ -28,7 +28,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class AuditSpiController extends Controller
 {
     /**
-     * SPI, Direktur, dan Administrator dapat melihat seluruh data & menambah rekomendasi per unit.
+     * Role dengan capability cap_spi_oversight dapat melihat seluruh data & menambah rekomendasi per unit.
      */
     public static function isOversight(?User $user): bool
     {
@@ -36,11 +36,11 @@ class AuditSpiController extends Controller
             return false;
         }
 
-        return (int) $user->role_id === 1 || $user->isSpi() || $user->isDirektur();
+        return $user->hasPermission('cap_spi_oversight');
     }
 
     /**
-     * SPI dan Administrator dapat memverifikasi (Terpenuhi / Tidak Terpenuhi / Revisi) & menghapus.
+     * Role dengan capability cap_spi_verifikasi dapat memverifikasi (Terpenuhi / Tidak Terpenuhi / Revisi) & menghapus.
      */
     public static function canVerify(?User $user): bool
     {
@@ -48,12 +48,12 @@ class AuditSpiController extends Controller
             return false;
         }
 
-        return (int) $user->role_id === 1 || $user->isSpi();
+        return $user->hasPermission('cap_spi_verifikasi');
     }
 
     /**
-     * SPI, Tim Mutu, dan Administrator tetap dapat mengganti atau menghapus file bukti
-     * meskipun status temuan sudah diverifikasi (Terpenuhi / Tidak Terpenuhi).
+     * Hanya pemegang cap_spi_verifikasi (SPI / superadmin Administrator) yang dapat mengganti atau menghapus
+     * file bukti setelah status temuan diverifikasi (Tim Mutu tidak boleh mengakses/mengelola lampiran SPI).
      */
     public static function canManageAttachments(?User $user): bool
     {
@@ -61,7 +61,7 @@ class AuditSpiController extends Controller
             return false;
         }
 
-        return self::canVerify($user) || IkpAksesService::isTimMutu($user);
+        return $user->hasPermission('cap_spi_verifikasi');
     }
 
     private function canAccessAudit(User $user, SpiAudit $audit): bool
@@ -96,12 +96,17 @@ class AuditSpiController extends Controller
             $selectedQuarter = $currentQuarter;
         }
 
+        $canSelectUnit = $isOversight || $user->hasMultipleUnits();
         $selectedUnitId = null;
-        if ($isOversight && $request->filled('unit_id')) {
-            $selectedUnitId = (int) $request->input('unit_id');
+        if ($request->filled('unit_id')) {
+            $reqUid = (int) $request->input('unit_id');
+            if ($isOversight || $user->hasUnit($reqUid)) {
+                $selectedUnitId = $reqUid;
+            }
         }
-        $selectedStatus = $request->filled('status_verifikasi') && array_key_exists((string) $request->input('status_verifikasi'), SpiAudit::STATUS_LABELS)
-            ? (string) $request->input('status_verifikasi')
+        $rawStatus = (string) $request->input('status_verifikasi', '');
+        $selectedStatus = ($rawStatus === 'perlu_tl' || ($rawStatus !== '' && array_key_exists($rawStatus, SpiAudit::STATUS_LABELS)))
+            ? $rawStatus
             : '';
         $q = trim((string) $request->input('q', ''));
 
@@ -142,7 +147,13 @@ class AuditSpiController extends Controller
         $audits = (clone $baseQuery)
             ->with(['unit:id,nama_unit', 'attachments.uploader:id,nama_lengkap,username'])
             ->when($selectedQuarter !== '', fn ($qb) => $qb->where('quarter', $selectedQuarter))
-            ->when($selectedStatus !== '', fn ($qb) => $qb->where('status_verifikasi', $selectedStatus))
+            ->when($selectedStatus !== '', function ($qb) use ($selectedStatus) {
+                if ($selectedStatus === 'perlu_tl') {
+                    $qb->whereIn('status_verifikasi', ['belum_upload', 'revisi']);
+                } else {
+                    $qb->where('status_verifikasi', $selectedStatus);
+                }
+            })
             ->when($q !== '', function ($qb) use ($q) {
                 $like = '%' . $q . '%';
                 $qb->where(function ($sub) use ($like) {
@@ -195,6 +206,9 @@ class AuditSpiController extends Controller
         $units = $isOversight
             ? $allUnits
             : $allUnits->whereIn('id', $user->unitIds())->values();
+        $activeUnits = $units
+            ->filter(fn ($u) => strtolower((string) ($u->status_unit ?? '')) === 'aktif')
+            ->values();
 
         $spiReportsCount = $isOversight
             ? MasterCacheService::spiReportsCount($selectedTahun)
@@ -202,11 +216,13 @@ class AuditSpiController extends Controller
 
         return view('menu.AuditSpi.index', [
             'isOversight' => $isOversight,
+            'canSelectUnit' => $canSelectUnit,
             'canVerify' => $canVerify,
             'canManageAttachments' => self::canManageAttachments($user),
             'audits' => $audits,
             'unitRecap' => $unitRecap,
             'units' => $units,
+            'activeUnits' => $activeUnits,
             'tahunList' => $tahunList,
             'selectedTahun' => $selectedTahun,
             'isPeriodeLocked' => $isPeriodeLocked,
@@ -579,7 +595,15 @@ class AuditSpiController extends Controller
         $tahun = $request->filled('tahun') ? (int) $request->input('tahun') : (int) now()->year;
         $rawQuarter = strtoupper((string) $request->input('quarter', ''));
         $quarter = in_array($rawQuarter, SpiAudit::QUARTERS, true) ? $rawQuarter : '';
-        $unitId = ($isOversight && $request->filled('unit_id')) ? (int) $request->input('unit_id') : null;
+        $unitId = null;
+        if ($request->filled('unit_id')) {
+            $reqUid = (int) $request->input('unit_id');
+            if ($isOversight || $user->hasUnit($reqUid)) {
+                $unitId = $reqUid;
+            } else {
+                abort(403, 'Anda tidak berhak mencetak temuan Audit SPI unit lain.');
+            }
+        }
         $auditId = $request->filled('audit_id') ? (int) $request->input('audit_id') : null;
 
         if ($auditId) {
@@ -622,11 +646,24 @@ class AuditSpiController extends Controller
             ? 'data:image/png;base64,' . base64_encode(file_get_contents($logoPath))
             : null;
 
-        $unitName = $auditId && $audits->first()
-            ? ($audits->first()->unit?->nama_unit ?? '-')
-            : ($unitId
-                ? (tbl_unit::find($unitId)?->nama_unit ?? 'Semua Unit')
-                : ($isOversight ? 'Seluruh Unit' : ($user->unit?->nama_unit ?? '-')));
+        if ($auditId && $audits->first()) {
+            $unitName = $audits->first()->unit?->nama_unit ?? '-';
+        } elseif ($unitId) {
+            $unitName = tbl_unit::find($unitId)?->nama_unit ?? 'Semua Unit';
+        } elseif ($isOversight) {
+            $unitName = 'Seluruh Unit';
+        } elseif ($user->hasMultipleUnits()) {
+            $unitsMap = MasterCacheService::unitsById();
+            $managedNames = array_values(array_filter(array_map(
+                fn (int $uid) => (string) ($unitsMap[$uid]['nama_unit'] ?? ''),
+                $user->unitIds()
+            )));
+            $unitName = !empty($managedNames)
+                ? 'Semua Unit Binaan (' . implode(', ', $managedNames) . ')'
+                : ($user->unit?->nama_unit ?? '-');
+        } else {
+            $unitName = $user->unit?->nama_unit ?? '-';
+        }
 
         $pdf = Pdf::loadView('menu.ExportPdf.audit-spi', [
             'audits' => $audits,

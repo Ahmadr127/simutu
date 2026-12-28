@@ -40,7 +40,14 @@ class IkpAnalitikController extends Controller
             : $tahunBerjalan;
         $months = IkpAnalitikService::parseMonths($request->input('bulan'));
         $unitTerkait = $request->filled('unit_terkait') ? (string) $request->input('unit_terkait') : null;
-        $unitPelapor = $isTimMutu && $request->filled('unit_id') ? (int) $request->input('unit_id') : null;
+        $canSelectUnit = $isTimMutu || $user->hasMultipleUnits();
+        $unitPelapor = null;
+        if ($request->filled('unit_id')) {
+            $reqUid = (int) $request->input('unit_id');
+            if ($isTimMutu || $user->hasUnit($reqUid)) {
+                $unitPelapor = $reqUid;
+            }
+        }
 
         $initialData = $this->analitikService->ringkasanAnalitik(
             $user,
@@ -50,13 +57,20 @@ class IkpAnalitikController extends Controller
             $unitPelapor
         );
 
+        $units = $isTimMutu
+            ? tbl_unit::orderBy('nama_unit')->get()
+            : ($user->hasMultipleUnits()
+                ? tbl_unit::whereIn('id', $user->unitIds())->orderBy('nama_unit')->get()
+                : collect());
+
         return view('menu.Ikp.analitik', [
             'isTimMutu' => $isTimMutu,
+            'canSelectUnit' => $canSelectUnit,
             'tahunList' => $tahunList,
             'selectedTahun' => $tahun,
             'selectedMonths' => $months,
             'unitTerkaitList' => IkpOpsi::kelompok(IkpOpsi::UNIT_TERKAIT)->aktif()->get(),
-            'units' => $isTimMutu ? tbl_unit::orderBy('nama_unit')->get() : collect(),
+            'units' => $units,
             'initialData' => $initialData,
         ]);
     }
@@ -69,7 +83,13 @@ class IkpAnalitikController extends Controller
         $tahun = $request->filled('tahun') ? (int) $request->input('tahun') : null;
         $months = IkpAnalitikService::parseMonths($request->input('bulan'));
         $unitTerkait = $request->filled('unit_terkait') ? (string) $request->input('unit_terkait') : null;
-        $unitPelapor = $isTimMutu && $request->filled('unit_id') ? (int) $request->input('unit_id') : null;
+        $unitPelapor = null;
+        if ($request->filled('unit_id')) {
+            $reqUid = (int) $request->input('unit_id');
+            if ($isTimMutu || $user->hasUnit($reqUid)) {
+                $unitPelapor = $reqUid;
+            }
+        }
 
         $payload = $this->analitikService->ringkasanAnalitik(
             $user,

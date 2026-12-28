@@ -43,7 +43,7 @@
                                                     @csrf
                                                     @method('DELETE')
                                                     <button type="submit" class="btn btn-danger btn-sm"
-                                                        onclick="return confirm('Hapus data ini?')">
+                                                        data-confirm="Hapus data ini?">
                                                         <i class="bi bi-trash"></i>
                                                     </button>
                                                 </form>
