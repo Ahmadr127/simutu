@@ -219,11 +219,12 @@
                                                 @endif
                                             </td>
 
-                                            <td class="text-center text-nowrap">
-                                                <div class="d-inline-flex align-items-center gap-1">
+                                            <td class="text-center text-nowrap" style="white-space: nowrap !important;">
+                                                <div class="d-inline-flex align-items-center justify-content-center flex-nowrap gap-1">
                                                     @if (!empty($row->kamus_id))
                                                         <a href="{{ route('export.profile', $row->kamus_id) }}"
-                                                            class="btn btn-info btn-sm text-white"
+                                                            class="btn btn-info btn-sm text-white d-inline-flex align-items-center justify-content-center flex-shrink-0"
+                                                            style="height: 31px; width: 31px; padding: 0;"
                                                             target="_blank"
                                                             title="Lihat / Cetak PDF Profil Indikator">
                                                             <i class="bi bi-file-earmark-pdf"></i>
@@ -232,18 +233,20 @@
 
                                                     @if (!empty($row->can_edit_profil))
                                                         <a href="{{ route('kamus-indikator.edit', $row->kamus_id) . (!empty($periodeId) ? '?periode_id=' . $periodeId : '') }}"
-                                                            class="btn btn-primary btn-sm"
+                                                            class="btn btn-primary btn-sm d-inline-flex align-items-center justify-content-center text-nowrap flex-shrink-0"
+                                                            style="{{ empty($row->can_edit_master) ? 'height: 31px; padding: 0 10px; font-size: 0.78rem; white-space: nowrap !important;' : 'height: 31px; width: 31px; padding: 0;' }}"
                                                             title="{{ !empty($row->profil_lengkap) ? 'Edit Profil Indikator' : 'Lengkapi Profil Indikator' }}">
                                                             <i class="bi bi-file-earmark-text"></i>
                                                             @if (empty($row->can_edit_master))
-                                                                <span class="ms-1">{{ !empty($row->profil_lengkap) ? 'Edit Profil' : 'Lengkapi Profil' }}</span>
+                                                                <span class="ms-1" style="white-space: nowrap !important;">{{ !empty($row->profil_lengkap) ? 'Edit Profil' : 'Lengkapi Profil' }}</span>
                                                             @endif
                                                         </a>
                                                     @endif
 
                                                     @if (!empty($row->can_edit_master))
                                                         <a href="{{ route('master-indikator.edit', $row->id) . (!empty($periodeId) ? '?periode_id=' . $periodeId : '') }}"
-                                                            class="btn btn-warning btn-sm"
+                                                            class="btn btn-warning btn-sm d-inline-flex align-items-center justify-content-center flex-shrink-0"
+                                                            style="height: 31px; width: 31px; padding: 0;"
                                                             title="Edit Master & Profil Indikator">
                                                             <i class="bi bi-pencil"></i>
                                                         </a>
@@ -252,7 +255,9 @@
                                                             class="d-inline" data-confirm="Yakin ingin menghapus indikator ini?">
                                                             @csrf
                                                             @method('DELETE')
-                                                            <button type="submit" class="btn btn-danger btn-sm" title="Hapus / Nonaktifkan">
+                                                            <button type="submit" class="btn btn-danger btn-sm d-inline-flex align-items-center justify-content-center flex-shrink-0"
+                                                                style="height: 31px; width: 31px; padding: 0;"
+                                                                title="Hapus / Nonaktifkan">
                                                                 <i class="bi bi-trash"></i>
                                                             </button>
                                                         </form>
@@ -260,7 +265,8 @@
                                                         @if($isAdminMutu && $periodeAktif && $periodeDipilih && $periodeDipilih->id != $periodeAktif->id && is_null($row->sudah_di_periode_aktif))
                                                             <form action="{{ route('indikator.active', $row->id) }}" method="POST" class="d-inline">
                                                                 @csrf
-                                                                <button type="submit" class="btn btn-success btn-sm"
+                                                                <button type="submit" class="btn btn-success btn-sm d-inline-flex align-items-center justify-content-center flex-shrink-0"
+                                                                    style="height: 31px; width: 31px; padding: 0;"
                                                                     data-confirm="Masukkan indikator ini ke periode aktif ({{ $periodeAktif->tahun }})?"
                                                                     data-confirm-title="Aktifkan ke Periode Aktif"
                                                                     data-confirm-ok="Ya, Masukkan"
