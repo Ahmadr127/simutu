@@ -452,6 +452,20 @@
         color: #047857;
         border-color: #a7f3d0;
     }
+    .du-cta-link {
+        font-size: 0.78rem;
+        font-weight: 700;
+        color: #007774;
+        text-decoration: none;
+        white-space: nowrap;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.2rem;
+    }
+    .du-cta-link:hover {
+        color: #005c5a;
+        text-decoration: underline;
+    }
 
     .du-check-main {
         flex: 1 1 auto;
@@ -1597,11 +1611,19 @@
                             </span>
                             <span>Pelaporan Bulan {{ $bulanLabel }}</span>
                         </h5>
-                        @if($visibleStagesTotal > 0)
-                            <span class="du-progress-pill {{ $completedStagesCount >= $visibleStagesTotal ? 'is-all-done' : '' }}">
-                                {{ $completedStagesCount }}/{{ $visibleStagesTotal }} Selesai
-                            </span>
-                        @endif
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            @if($visibleStagesTotal > 0)
+                                <span class="du-progress-pill {{ $completedStagesCount >= $visibleStagesTotal ? 'is-all-done' : '' }}">
+                                    {{ $completedStagesCount }}/{{ $visibleStagesTotal }} Selesai
+                                </span>
+                            @endif
+                            @if($user && $user->hasPermission('grafik_indikator'))
+                                <a href="{{ route('dashboard.indikator-mutu', ['tahun' => $tahunLabel]) }}" class="du-cta-link">
+                                    <span>Lihat Grafik &amp; Export</span>
+                                    <i class="bi bi-arrow-right"></i>
+                                </a>
+                            @endif
+                        </div>
                     </div>
                     <div class="du-panel-body">
                         @forelse($checklistItems as $item)

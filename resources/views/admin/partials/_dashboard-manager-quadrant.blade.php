@@ -17,6 +17,8 @@
 
     // Data Q2 IKP (terisolasi khusus unitIds())
     $ikpOverview = $ud['ikp_overview'] ?? null;
+    $ikpRecentList = $ud['ikp_recent_list'] ?? [];
+    $pdsaActionList = $ud['pdsa_action_list'] ?? [];
     $ikpTotal = (int) ($ikpOverview['total'] ?? 0);
     $ikpJenisList = $ikpOverview['jenis_insiden'] ?? [];
     $ikpPetaItems = $ikpOverview['peta_risiko_items'] ?? [];
@@ -35,6 +37,7 @@
     $mrOv = $ud['risiko_overview'] ?? [];
     $mrQuarter = (string) ($mrOv['quarter'] ?? ('Q' . (int) ceil(max(1, min(12, $bulanNum)) / 3)));
     $mrAktif = (int) ($mrOv['risiko_aktif'] ?? ($tanggungan['manajemen_risiko']['total'] ?? 0));
+    $mrTingkatRs = (int) ($mrOv['risiko_tingkat_rs'] ?? 0);
     $mrTerpantau = (int) ($mrOv['terpantau'] ?? 0);
     $mrBelumPantau = (int) ($mrOv['belum_pantau'] ?? ($tanggungan['manajemen_risiko']['pending'] ?? 0));
     $mrPersenPantau = (int) ($mrOv['persen_pantau'] ?? 0);
@@ -862,6 +865,14 @@
                     </div>
                     <div class="d-flex align-items-center gap-2 flex-wrap">
                         <span class="mq-period-tag">{{ $bulanLabel }} {{ $tahunLabel }}</span>
+                        <a href="{{ route('ikp.export.rekap-pdf', ['tahun' => $tahunLabel, 'bulan' => $bulanNum]) }}"
+                           target="_blank"
+                           class="btn btn-sm btn-outline-danger d-inline-flex align-items-center gap-1 fw-semibold"
+                           style="font-size: 0.76rem; padding: 0.28rem 0.6rem;"
+                           title="Export PDF Rekap IKP unit binaan ({{ $bulanLabel }} {{ $tahunLabel }})">
+                            <i class="bi bi-file-earmark-pdf"></i>
+                            <span>PDF Rekap</span>
+                        </a>
                         @if(!$isNonAktif && !$isClosed)
                             <a href="{{ route('ikp.create') }}" class="mq-btn-lapor">
                                 <i class="bi bi-plus-lg"></i>
@@ -978,6 +989,45 @@
                                 @endforeach
                             </div>
                         </div>
+                        {{-- Daftar Ringkas maks. 5 IKP Terbaru Unit Binaan --}}
+                        @if(!empty($ikpRecentList))
+                            <div class="mt-3 pt-2 border-top">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <span class="small fw-semibold text-muted" style="font-size: 0.76rem;">
+                                        IKP Terbaru {{ $tahunLabel }} ({{ count($ikpRecentList) }})
+                                    </span>
+                                    <a href="{{ route('ikp.index', ['tahun' => $tahunLabel]) }}" class="small fw-semibold text-decoration-none" style="font-size: 0.73rem; color: #007774;">
+                                        Lihat Semua &rarr;
+                                    </a>
+                                </div>
+                                <div class="d-flex flex-column gap-1">
+                                    @foreach($ikpRecentList as $rIkp)
+                                        <div class="d-flex align-items-center justify-content-between gap-2 px-2 py-1 rounded border bg-white" style="font-size: 0.76rem;">
+                                            <div class="min-w-0 flex-grow-1">
+                                                <div class="d-flex align-items-center gap-1 flex-wrap">
+                                                    <a href="{{ $rIkp['show_url'] }}" class="fw-bold text-dark text-decoration-none">
+                                                        {{ $rIkp['nomor'] }}
+                                                    </a>
+                                                    <span class="text-muted">· {{ $rIkp['tanggal'] }}</span>
+                                                    <span class="badge" style="background: {{ $rIkp['grade_hex'] }}; color: #ffffff; font-size: 0.65rem; padding: 0.16rem 0.4rem;">
+                                                        {{ $rIkp['grade_label'] }}
+                                                    </span>
+                                                </div>
+                                                <div class="text-muted text-truncate" style="font-size: 0.71rem;" title="{{ $rIkp['unit'] }} — {{ $rIkp['ringkas'] }}">
+                                                    {{ $rIkp['unit'] }} · {{ $rIkp['status_label'] }}
+                                                </div>
+                                            </div>
+                                            <a href="{{ $rIkp['pdf_url'] }}" target="_blank"
+                                               class="btn btn-outline-danger btn-sm flex-shrink-0 d-inline-flex align-items-center gap-1"
+                                               style="font-size: 0.7rem; padding: 0.16rem 0.45rem;"
+                                               title="Cetak PDF {{ $rIkp['nomor'] }}">
+                                                <i class="bi bi-file-earmark-pdf"></i> PDF
+                                            </a>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            </div>
+                        @endif
                     </div>
 
                     {{-- Footer Strip: Status Tugas Tindak Lanjut IKP Aktif --}}
@@ -1161,6 +1211,33 @@
                                 </div>
                             @endif
                         </div>
+
+                        {{-- Blok Ringkas Terpisah: Risiko Tingkat Unit vs Risiko Tingkat RS (Read-Only) --}}
+                        @if($canRisikoPerm)
+                            <div class="row g-2 mt-2">
+                                <div class="col-6">
+                                    <a href="{{ route('manajemen-risiko.index', ['tahun' => $tahunLabel, 'bulan' => $bulanNum]) }}"
+                                       class="d-flex align-items-center justify-content-between gap-2 px-2 py-2 rounded border text-decoration-none bg-white"
+                                       style="font-size: 0.76rem; color: #1e293b;">
+                                        <span class="fw-semibold text-truncate">
+                                            <i class="bi bi-building me-1 text-primary"></i>Risiko Tingkat Unit
+                                        </span>
+                                        <span class="badge bg-primary rounded-pill">{{ $mrAktif }}</span>
+                                    </a>
+                                </div>
+                                <div class="col-6">
+                                    <a href="{{ route('manajemen-risiko.index', ['tahun' => $tahunLabel, 'bulan' => $bulanNum, 'kategori' => 'tingkat_rs']) }}"
+                                       class="d-flex align-items-center justify-content-between gap-2 px-2 py-2 rounded border text-decoration-none bg-white"
+                                       style="font-size: 0.76rem; color: #1e293b;"
+                                       title="Daftar Risiko Tingkat RS (Mode Baca Saja)">
+                                        <span class="fw-semibold text-truncate">
+                                            <i class="bi bi-hospital me-1 text-secondary"></i>Tingkat RS <small class="text-muted fw-normal">(Read-Only)</small>
+                                        </span>
+                                        <span class="badge bg-secondary rounded-pill">{{ $mrTingkatRs }}</span>
+                                    </a>
+                                </div>
+                            </div>
+                        @endif
                     </div>
 
                     {{-- Multi-Unit: Strip Chip Unit dengan Tanggungan Risiko/SPI --}}
@@ -1278,33 +1355,61 @@
                         @endforelse
                     </div>
 
-                    {{-- Sub-Kartu PDSA Triwulanan --}}
+                    {{-- Sub-Kartu PDSA Triwulanan + Daftar Ringkas maks. 5 PDSA Aktif Unit Binaan --}}
                     @if($canPdsa)
-                        <div class="mq-pdsa-box {{ $pdsaPending > 0 ? 'is-pending' : 'is-ok' }}">
-                            <div class="d-flex align-items-center gap-2 min-w-0">
-                                <span class="du-panel-icon" style="background: {{ $pdsaPending > 0 ? '#fde68a' : '#ccfbf1' }}; color: {{ $pdsaPending > 0 ? '#92400e' : '#007774' }};">
-                                    <i class="bi bi-clipboard2-pulse"></i>
-                                </span>
-                                <div class="min-w-0">
-                                    <div class="d-flex align-items-center gap-2 flex-wrap">
-                                        <span class="fw-bold" style="font-size: 0.84rem; color: #0f172a;">PDSA Triwulanan</span>
-                                        <span class="du-cadence-tag" style="{{ $pdsaPending > 0 ? '' : 'background:#ffffff;color:#007774;border-color:#99f6e4;' }}">
-                                            {{ str_replace('•', '·', $pdsaCadence) }}
-                                        </span>
-                                    </div>
-                                    <div class="small mt-1" style="font-size: 0.74rem; color: {{ $pdsaPending > 0 ? '#92400e' : '#047857' }}; font-weight: 600;">
-                                        @if($pdsaPending > 0)
-                                            {{ $pdsaPending }} tugas aktif / revisi (dari {{ $pdsaTotal }} PDSA {{ $tahunLabel }})
-                                        @else
-                                            <i class="bi bi-check2 me-1"></i>Aman · Tidak ada PDSA tertunda
-                                        @endif
+                        <div class="d-flex flex-column gap-2 mt-2">
+                            <div class="mq-pdsa-box {{ $pdsaPending > 0 ? 'is-pending' : 'is-ok' }}">
+                                <div class="d-flex align-items-center gap-2 min-w-0">
+                                    <span class="du-panel-icon" style="background: {{ $pdsaPending > 0 ? '#fde68a' : '#ccfbf1' }}; color: {{ $pdsaPending > 0 ? '#92400e' : '#007774' }};">
+                                        <i class="bi bi-clipboard2-pulse"></i>
+                                    </span>
+                                    <div class="min-w-0">
+                                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                                            <span class="fw-bold" style="font-size: 0.84rem; color: #0f172a;">PDSA Triwulanan</span>
+                                            <span class="du-cadence-tag" style="{{ $pdsaPending > 0 ? '' : 'background:#ffffff;color:#007774;border-color:#99f6e4;' }}">
+                                                {{ str_replace('•', '·', $pdsaCadence) }}
+                                            </span>
+                                        </div>
+                                        <div class="small mt-1" style="font-size: 0.74rem; color: {{ $pdsaPending > 0 ? '#92400e' : '#047857' }}; font-weight: 600;">
+                                            @if($pdsaPending > 0)
+                                                {{ $pdsaPending }} tugas aktif / revisi (dari {{ $pdsaTotal }} PDSA {{ $tahunLabel }})
+                                            @else
+                                                <i class="bi bi-check2 me-1"></i>Aman · Tidak ada PDSA tertunda
+                                            @endif
+                                        </div>
                                     </div>
                                 </div>
+                                <a href="{{ $pdsaUrl }}" class="mq-btn-xs {{ $pdsaPending > 0 ? 'is-primary' : 'is-outline' }}">
+                                    <span>Kelola PDSA</span>
+                                    <i class="bi bi-arrow-right-short"></i>
+                                </a>
                             </div>
-                            <a href="{{ $pdsaUrl }}" class="mq-btn-xs {{ $pdsaPending > 0 ? 'is-primary' : 'is-outline' }}">
-                                <span>Kelola PDSA</span>
-                                <i class="bi bi-arrow-right-short"></i>
-                            </a>
+
+                            @if(!empty($pdsaActionList))
+                                <div class="d-flex flex-column gap-1">
+                                    @foreach($pdsaActionList as $pItem)
+                                        <div class="d-flex align-items-center justify-content-between gap-2 px-2 py-1 rounded border bg-white" style="font-size: 0.76rem;">
+                                            <div class="min-w-0 flex-grow-1">
+                                                <div class="fw-semibold text-dark text-truncate" title="{{ $pItem['indikator'] }}">
+                                                    {{ $pItem['indikator'] }}
+                                                </div>
+                                                <div class="d-flex align-items-center gap-1 flex-wrap text-muted" style="font-size: 0.7rem;">
+                                                    <span>{{ $pItem['unit'] }}</span>
+                                                    <span>· {{ $pItem['quarter'] }} {{ $pItem['tahun'] }}</span>
+                                                    <span class="badge bg-{{ $pItem['status_color'] }}" style="font-size: 0.64rem; padding: 0.14rem 0.38rem;">
+                                                        {{ $pItem['status_label'] }}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <a href="{{ $pItem['action_url'] }}"
+                                               class="btn btn-sm {{ in_array($pItem['status_key'], ['assigned', 'revised'], true) ? 'btn-primary' : 'btn-outline-primary' }} flex-shrink-0 text-nowrap"
+                                               style="font-size: 0.7rem; padding: 0.18rem 0.5rem;">
+                                                {{ $pItem['action_label'] }}
+                                            </a>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            @endif
                         </div>
                     @endif
                 </div>

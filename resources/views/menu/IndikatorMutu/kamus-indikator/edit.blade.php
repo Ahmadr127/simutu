@@ -3,6 +3,90 @@
 @section('title', 'Edit Profil Indikator')
 @section('subtitle', 'Lengkapi atau perbarui narasi dan metodologi pengukuran profil indikator mutu')
 
+@push('css')
+<style>
+    .profil-target-group {
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: stretch;
+        width: 100%;
+        max-width: 460px;
+        margin-bottom: 0 !important;
+    }
+    .profil-target-group .form-select,
+    .profil-target-group .form-control,
+    .profil-target-group .input-group-text {
+        height: 38px;
+        min-height: 38px;
+        padding-top: 0.375rem !important;
+        padding-bottom: 0.375rem !important;
+        margin-bottom: 0 !important;
+        font-size: 1rem !important;
+        line-height: 1.5 !important;
+        border: 1px solid #dce7f1;
+        box-sizing: border-box;
+    }
+    .profil-target-group .form-select {
+        flex: 0 0 auto;
+        width: 158px;
+        max-width: 158px;
+        padding-left: 0.75rem !important;
+        padding-right: 2rem !important;
+        background-color: #f8fafc;
+        color: #1e293b;
+        font-weight: 600;
+    }
+    .profil-target-group input.form-control {
+        flex: 1 1 auto;
+        width: 1% !important;
+        min-width: 80px;
+        padding-left: 0.75rem !important;
+        padding-right: 0.75rem !important;
+        border-radius: 0 !important;
+        color: #607080;
+    }
+    .profil-target-group .input-group-text {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding-left: 0.75rem !important;
+        padding-right: 0.75rem !important;
+        background-color: #f8fafc;
+        color: #475569;
+        font-weight: 600;
+        white-space: nowrap;
+        border-radius: 0 !important;
+    }
+    .profil-target-group > :first-child {
+        border-top-left-radius: 0.25rem !important;
+        border-bottom-left-radius: 0.25rem !important;
+        border-top-right-radius: 0 !important;
+        border-bottom-right-radius: 0 !important;
+    }
+    .profil-target-group > :last-child {
+        border-top-right-radius: 0.25rem !important;
+        border-bottom-right-radius: 0.25rem !important;
+        border-top-left-radius: 0 !important;
+        border-bottom-left-radius: 0 !important;
+    }
+    .profil-target-group > :not(:first-child) {
+        margin-left: -1px;
+    }
+    .profil-target-group .form-select:focus,
+    .profil-target-group .form-control:focus {
+        position: relative;
+        z-index: 3;
+        border-color: #007774;
+        box-shadow: 0 0 0 0.16rem rgba(0, 119, 116, 0.16);
+    }
+    .profil-target-group .form-select:disabled,
+    .profil-target-group .form-control:disabled {
+        background-color: #e9ecef;
+        opacity: 1;
+    }
+</style>
+@endpush
+
 @php
     $dimensiSelected = array_map(
         'strval',
@@ -24,6 +108,17 @@
     $selectedPeriodePengumpulan = old('periode_pengumpulan_data_id', $data->periode_pengumpulan_data_id ?? '');
     $selectedPeriodeAnalisis = old('periode_analisis_data_id', $data->periode_analisis_data_id ?? '');
     $selectedPenyajianData = old('penyajian_data_id', $data->penyajian_data_id ?? '');
+    $isAbsolut = \App\Models\tbl_indikator::isAbsolutRow($data);
+    $isInmProfil = \App\Models\tbl_kamus_indikator::isInmKategori($data->kategori_indikator ?? '');
+    $canEditTarget = !$isInmProfil || !empty($isAdminMutu);
+    $selectedArahTarget = old('arah_target', $data->arah_target ?: ($isAbsolut ? 'lebih_kecil' : 'lebih_besar'));
+    if ($isAbsolut && $selectedArahTarget === 'range') {
+        $selectedArahTarget = 'lebih_kecil';
+    }
+    $targetIndikatorVal = old('target_indikator', $data->target_indikator !== null ? \App\Models\tbl_indikator::formatNumberClean($data->target_indikator) : '');
+    $targetMinVal = old('target_min', $data->target_min !== null ? \App\Models\tbl_indikator::formatNumberClean($data->target_min) : '');
+    $targetMaxVal = old('target_max', $data->target_max !== null ? \App\Models\tbl_indikator::formatNumberClean($data->target_max) : '');
+    $targetPreviewInitial = \App\Models\tbl_indikator::formatTargetRow($data);
 @endphp
 
 @section('content')
@@ -126,7 +221,7 @@
                                         <span class="text-muted">-</span>
                                     @endforelse
                                 </div>
-                                <small class="text-muted">Kategori dan target standar indikator dikelola oleh Tim Mutu pada Master Indikator.</small>
+                                <small class="text-muted">Kategori indikator dikelola oleh Tim Mutu pada Master Indikator.</small>
                             @endif
                         </div>
                     </div>
@@ -260,13 +355,60 @@
                         </div>
                     </div>
 
-                    {{-- 9. Target Pencapaian --}}
+                    {{-- 9. Target Pencapaian (Terstruktur 1 Bar Utuh & Tersinkron ke Master Indikator) --}}
                     <div class="row mb-3 align-items-start">
                         <div class="col-md-3 pt-1">
-                            <label class="form-label fw-semibold mb-0">Target Pencapaian</label>
+                            <label class="form-label fw-semibold mb-0">
+                                Target Pencapaian @if ($canEditTarget)<span class="text-danger">*</span>@endif
+                            </label>
                         </div>
                         <div class="col-md-9">
-                            <textarea name="target_pencapaian" class="form-control" rows="1">{{ old('target_pencapaian', $data->target_pencapaian) }}</textarea>
+                            <div class="input-group profil-target-group">
+                                <select name="arah_target" id="profilArahTarget" class="form-select" {{ $canEditTarget ? 'required' : 'disabled' }}>
+                                    <option value="lebih_besar" {{ $selectedArahTarget === 'lebih_besar' ? 'selected' : '' }}>≥ Minimal</option>
+                                    <option value="lebih_kecil" {{ $selectedArahTarget === 'lebih_kecil' ? 'selected' : '' }}>≤ Maksimal</option>
+                                    @if (!$isAbsolut)
+                                        <option value="range" {{ $selectedArahTarget === 'range' ? 'selected' : '' }}>Rentang</option>
+                                    @endif
+                                </select>
+
+                                <input type="number" step="0.01" min="0" name="target_indikator" id="profilTargetIndikator"
+                                    class="form-control {{ $selectedArahTarget === 'range' ? 'd-none' : '' }}"
+                                    value="{{ $targetIndikatorVal }}"
+                                    placeholder="Angka target..."
+                                    {{ $canEditTarget ? ($selectedArahTarget === 'range' ? 'disabled' : 'required') : 'disabled' }}>
+
+                                @if (!$isAbsolut)
+                                    <input type="number" step="0.01" min="0" name="target_min" id="profilTargetMin"
+                                        class="form-control {{ $selectedArahTarget === 'range' ? '' : 'd-none' }}"
+                                        value="{{ $targetMinVal }}"
+                                        placeholder="Min"
+                                        {{ $canEditTarget ? ($selectedArahTarget === 'range' ? 'required' : 'disabled') : 'disabled' }}>
+                                    <span class="input-group-text {{ $selectedArahTarget === 'range' ? '' : 'd-none' }}" id="profilTargetRangeSep">s/d</span>
+                                    <input type="number" step="0.01" min="0" name="target_max" id="profilTargetMax"
+                                        class="form-control {{ $selectedArahTarget === 'range' ? '' : 'd-none' }}"
+                                        value="{{ $targetMaxVal }}"
+                                        placeholder="Max"
+                                        {{ $canEditTarget ? ($selectedArahTarget === 'range' ? 'required' : 'disabled') : 'disabled' }}>
+                                @endif
+
+                                <span class="input-group-text">{{ $isAbsolut ? 'Absolut' : '%' }}</span>
+                            </div>
+
+                            <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+                                <span class="badge" id="profilTargetPreview"
+                                    style="background: #e6f4f3; color: #007774; border: 1px solid #99f6e4; font-size: 0.8rem; font-weight: 600;">
+                                    Pratinjau Target: {{ $targetPreviewInitial }}
+                                </span>
+                                <small class="text-muted">
+                                    @if ($canEditTarget)
+                                        Nilai target langsung tersinkron ke Master Indikator &amp; perhitungan capaian (masukkan angka murni tanpa simbol %).
+                                    @else
+                                        Target Indikator Nasional Mutu (INM) dikunci khusus Tim Mutu.
+                                    @endif
+                                </small>
+                            </div>
+                            <input type="hidden" name="target_pencapaian" id="profilTargetPencapaianHidden" value="{{ old('target_pencapaian', $data->target_pencapaian) }}">
                         </div>
                     </div>
 
@@ -427,10 +569,88 @@
     </section>
 @endsection
 
-@if ($isAdminMutu)
 @push('js')
     <script>
         document.addEventListener('DOMContentLoaded', function() {
+            const isAbsolut = @json($isAbsolut);
+            const canEditTarget = @json($canEditTarget);
+            const arahSelect = document.getElementById('profilArahTarget');
+            const singleInput = document.getElementById('profilTargetIndikator');
+            const minInput = document.getElementById('profilTargetMin');
+            const rangeSep = document.getElementById('profilTargetRangeSep');
+            const maxInput = document.getElementById('profilTargetMax');
+            const previewBadge = document.getElementById('profilTargetPreview');
+            const hiddenText = document.getElementById('profilTargetPencapaianHidden');
+
+            function cleanNumStr(raw) {
+                if (raw === null || raw === undefined || String(raw).trim() === '') return '';
+                const n = Number(raw);
+                if (!Number.isFinite(n)) return '';
+                if (Math.abs(n - Math.round(n)) < 0.00001) return String(Math.round(n));
+                return n.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
+            }
+
+            function syncTargetUi() {
+                if (!arahSelect) return;
+                const arah = arahSelect.value;
+                const isRange = !isAbsolut && arah === 'range';
+
+                if (singleInput) singleInput.classList.toggle('d-none', isRange);
+                if (minInput) minInput.classList.toggle('d-none', !isRange);
+                if (rangeSep) rangeSep.classList.toggle('d-none', !isRange);
+                if (maxInput) maxInput.classList.toggle('d-none', !isRange);
+
+                if (canEditTarget) {
+                    if (singleInput) {
+                        singleInput.disabled = isRange;
+                        singleInput.required = !isRange;
+                    }
+                    if (minInput) {
+                        minInput.disabled = !isRange;
+                        minInput.required = isRange;
+                    }
+                    if (maxInput) {
+                        maxInput.disabled = !isRange;
+                        maxInput.required = isRange;
+                    }
+                }
+
+                let formatted = '-';
+                if (isRange) {
+                    const mn = cleanNumStr(minInput ? minInput.value : '');
+                    const mx = cleanNumStr(maxInput ? maxInput.value : '');
+                    if (mn !== '' && mx !== '') {
+                        formatted = isAbsolut ? `${mn} - ${mx}` : `${mn}% - ${mx}%`;
+                    }
+                } else {
+                    const v = cleanNumStr(singleInput ? singleInput.value : '');
+                    if (v !== '') {
+                        if (isAbsolut && Math.abs(Number(v)) < 0.00001) {
+                            formatted = '0';
+                        } else {
+                            const sym = arah === 'lebih_kecil' ? '≤' : '≥';
+                            formatted = isAbsolut ? `${sym} ${v}` : `${sym} ${v}%`;
+                        }
+                    }
+                }
+
+                if (previewBadge) {
+                    previewBadge.textContent = 'Pratinjau Target: ' + formatted;
+                }
+                if (hiddenText && formatted !== '-') {
+                    hiddenText.value = formatted;
+                }
+            }
+
+            if (arahSelect) {
+                arahSelect.addEventListener('change', syncTargetUi);
+                if (singleInput) singleInput.addEventListener('input', syncTargetUi);
+                if (minInput) minInput.addEventListener('input', syncTargetUi);
+                if (maxInput) maxInput.addEventListener('input', syncTargetUi);
+                syncTargetUi();
+            }
+
+            @if ($isAdminMutu)
             const indikatorCheckbox = document.querySelectorAll('.kategori-indikator');
             const kategoriWrapper = document.getElementById('kategoriImprsWrapper');
             const imprsSelect = document.getElementById('kategori_id_select');
@@ -442,7 +662,9 @@
                         isPrioritasRS = true;
                     }
                 });
-                kategoriWrapper.classList.toggle('d-none', !isPrioritasRS);
+                if (kategoriWrapper) {
+                    kategoriWrapper.classList.toggle('d-none', !isPrioritasRS);
+                }
                 if (imprsSelect) {
                     if (isPrioritasRS) {
                         imprsSelect.setAttribute('required', 'required');
@@ -457,7 +679,7 @@
             });
 
             toggleKategori();
+            @endif
         });
     </script>
 @endpush
-@endif

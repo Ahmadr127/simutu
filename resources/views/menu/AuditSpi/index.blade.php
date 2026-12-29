@@ -215,17 +215,48 @@
     .spi-modal-scroll .modal-body {
         overflow-y: auto;
         flex: 1 1 auto;
-        max-height: calc(88vh - 135px);
+        min-height: 0;
+    }
+
+    /* Soft Badges (kompatibel Bootstrap 5.0 dengan warna eksplisit) */
+    .spi-badge-soft-primary {
+        background-color: #e6f4f3;
+        color: #007774;
+        border: 1px solid #99f6e4;
+        font-weight: 600;
+    }
+    .spi-badge-soft-danger {
+        background-color: #fef2f2;
+        color: #dc2626;
+        border: 1px solid #fecaca;
+        font-weight: 600;
     }
 
     /* Multi-unit picker & structured points */
     .spi-unit-picker {
-        max-height: 155px;
+        max-height: 190px;
         overflow-y: auto;
         border: 1px solid #cbd5e1;
         border-radius: 10px;
-        padding: 0.5rem 0.7rem;
+        padding: 0.75rem 0.85rem;
         background: #f8fafc;
+    }
+    .spi-unit-option {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.35rem 0.5rem;
+        border-radius: 0.375rem;
+        cursor: pointer;
+        transition: background-color 0.12s ease;
+    }
+    .spi-unit-option:hover {
+        background-color: #e2e8f0;
+    }
+    .spi-unit-option .form-check-input {
+        float: none;
+        margin: 0;
+        flex-shrink: 0;
     }
     .spi-point-num {
         width: 28px;
@@ -275,23 +306,25 @@
 
 @section('content')
 <section class="section">
-    {{-- Navigasi Tab Atas Khusus Oversight (SPI, Direktur, Administrator) --}}
-    @if ($isOversight)
+    {{-- Navigasi Tab Atas Khusus Oversight / Pemilik Akses Laporan Lengkap SPI --}}
+    @if ($isOversight || !empty($canViewFullReports))
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
             <div class="spi-nav-tabs">
                 <a href="{{ route('audit-spi.index', ['tahun' => $selectedTahun]) }}" class="spi-nav-tab is-active">
                     <i class="bi bi-list-check"></i>
                     <span>Temuan &amp; Tindak Lanjut</span>
                 </a>
-                <a href="{{ route('audit-spi.reports.index', ['tahun' => $selectedTahun]) }}" class="spi-nav-tab">
-                    <i class="bi bi-shield-lock-fill text-danger"></i>
-                    <span>Laporan Lengkap Audit SPI</span>
-                    @if ($spiReportsCount > 0)
-                        <span class="badge rounded-pill bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25" style="font-size: 0.68rem;">
-                            {{ $spiReportsCount }}
-                        </span>
-                    @endif
-                </a>
+                @if (!empty($canViewFullReports))
+                    <a href="{{ route('audit-spi.reports.index', ['tahun' => $selectedTahun]) }}" class="spi-nav-tab">
+                        <i class="bi bi-shield-lock-fill text-danger"></i>
+                        <span>Laporan Lengkap Audit SPI</span>
+                        @if ($spiReportsCount > 0)
+                            <span class="badge rounded-pill spi-badge-soft-danger" style="font-size: 0.68rem;">
+                                {{ $spiReportsCount }}
+                            </span>
+                        @endif
+                    </a>
+                @endif
             </div>
         </div>
     @else
@@ -756,10 +789,10 @@
                         </div>
 
                         <div class="col-12">
-                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
-                                <label class="form-label small fw-semibold text-dark mb-0">
-                                    Unit Target Diaudit <span class="text-danger">*</span>
-                                    <span class="badge bg-primary bg-opacity-10 text-primary ms-1" id="createSpiUnitCount">0 unit dipilih</span>
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                <label class="form-label small fw-semibold text-dark mb-0 d-inline-flex align-items-center gap-2">
+                                    <span>Unit Target Diaudit <span class="text-danger">*</span></span>
+                                    <span class="badge rounded-pill spi-badge-soft-primary" id="createSpiUnitCount">0 unit dipilih</span>
                                 </label>
                                 <div class="d-flex align-items-center gap-2">
                                     <input type="text" id="createSpiUnitSearch" class="form-control form-control-sm py-0" style="width: 170px; height: 26px; font-size: 0.76rem;" placeholder="Cari nama unit...">
@@ -768,11 +801,11 @@
                                 </div>
                             </div>
                             <div class="spi-unit-picker" id="createSpiUnitList">
-                                <div class="row g-1">
-                                    @foreach (($activeUnits ?? $units) as $u)
+                                <div class="row g-2">
+                                    @foreach (($auditTargetUnits ?? $activeUnits ?? $units) as $u)
                                         <div class="col-6 col-md-4 spi-unit-item" data-unit-name="{{ strtolower($u->nama_unit) }}">
-                                            <label class="form-check small d-flex align-items-center gap-1 mb-0 py-1 px-1 rounded" style="cursor: pointer;">
-                                                <input type="checkbox" name="unit_ids[]" value="{{ $u->id }}" class="form-check-input mt-0 js-spi-unit-chk">
+                                            <label class="spi-unit-option small mb-0">
+                                                <input type="checkbox" name="unit_ids[]" value="{{ $u->id }}" class="form-check-input m-0 flex-shrink-0 js-spi-unit-chk">
                                                 <span class="text-dark text-truncate" title="{{ $u->nama_unit }}">{{ $u->nama_unit }}</span>
                                             </label>
                                         </div>
@@ -850,7 +883,7 @@
                         <div class="col-md-5">
                             <label class="form-label small fw-semibold text-dark">Unit Target <span class="text-danger">*</span></label>
                             <select name="unit_id" id="editSpiUnit" class="form-select form-select-sm" required>
-                                @foreach ($units as $u)
+                                @foreach (($auditTargetUnits ?? $activeUnits ?? $units) as $u)
                                     <option value="{{ $u->id }}">{{ $u->nama_unit }}</option>
                                 @endforeach
                             </select>
@@ -1234,7 +1267,19 @@ document.addEventListener('DOMContentLoaded', function () {
             f.action = d.update_url || '';
             document.getElementById('editSpiTanggal').value = d.tanggal_audit || '';
             document.getElementById('editSpiQuarter').value = d.quarter || 'Q1';
-            document.getElementById('editSpiUnit').value = d.unit_id || '';
+            const unitSel = document.getElementById('editSpiUnit');
+            if (unitSel) {
+                unitSel.querySelectorAll('option[data-legacy-unit="1"]').forEach(opt => opt.remove());
+                const uidStr = String(d.unit_id || '');
+                if (uidStr && !Array.from(unitSel.options).some(opt => opt.value === uidStr)) {
+                    const fallbackOpt = document.createElement('option');
+                    fallbackOpt.value = uidStr;
+                    fallbackOpt.textContent = (d.unit_nama || 'Unit Lama') + ' (Historis)';
+                    fallbackOpt.setAttribute('data-legacy-unit', '1');
+                    unitSel.appendChild(fallbackOpt);
+                }
+                unitSel.value = uidStr;
+            }
             document.getElementById('editSpiJudul').value = d.judul_temuan || '';
             document.getElementById('editSpiRek').value = d.rekomendasi || '';
             bootstrap.Modal.getOrCreateInstance(document.getElementById('modalEditSpi')).show();

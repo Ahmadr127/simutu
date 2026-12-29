@@ -7,9 +7,9 @@ Dokumen ini menjadi panduan standar bagi tim IT RS Azra untuk melakukan deploy p
 ## Ringkasan Perubahan pada Rilis Ini
 
 1. **Sinkronisasi Struktur Organisasi (SOTK) & RBAC 2026:**
-   - Pembaruan matriks `tbl_hak_akses` dinamis tanpa *hardcode* (termasuk urutan hierarki role berbasis `nama_role`, `Supervisor` setara 17 izin `Manager`, dan isolasi penuh `audit_spi` dari `Tim Mutu`).
-   - Penyelarasan unit kerja (`58` unit: rename `#5 Umum & Perizinan`, penambahan `#56 Direktur`, `#57 SPI`, `#58 PKRS`; penonaktifan **4 unit non-aktif**: `#15 NS 7`, `#19 KTKA`, `#42 Instalasi kamar operasi` setelah 2 user dipindah ke `#27 Kamar operasi`, dan `#55 Ruang Intensif`).
-   - Penambahan akun `Dr. Rukoyatur Rochmah` (`#333`, `Supervisor`), pembaruan role `#249 Rusli` → `Koordinator` (`#47 Legal`), penonaktifan 3 user eks-prod (`#21 Ade Sasmita`, `#39 Anna Suhardining`, `#135 Irene Sri Sumarni` tanpa hard-delete agar histori PDSA utuh), penambahan `#58 PKRS` pada multi-unit `#17 Tumpas Bangkit Prayuda`, serta **100% mempertahankan `#11 Miftahudin` di `#23 IT` dan seluruh password hash user existing**.
+   - Pembaruan matriks `tbl_hak_akses` dinamis tanpa *hardcode* (termasuk urutan hierarki role berbasis `nama_role`, `Supervisor` setara 17 izin `Manager`, `Koordinator` = `12` izin termasuk `analisa_data`, `grafik_indikator`, & `pdsa`, `SPI` = `16` izin termasuk `ikp` & `budaya_keselamatan` tanpa `cap_ikp_semua_unit`, serta **isolasi penuh SPI & penguncian RBAC `Tim Mutu` = 36 izin**: tanpa `audit_spi`, tanpa `hak_akses`, dan tanpa `manage_role`, disertai proteksi role `Administrator`/`Direktur`/`SPI` pada Manajemen User).
+   - Penyelarasan unit kerja (`58` unit: rename `#5 Umum & Perizinan`, **penggabungan `#7 Rawat Jalan dan Hemodialisa`** dengan memindahkan seluruh user, pivot `tbl_user_unit`, dan indikator `IND #156` dari `#33 Hemodialisa` ke `#7`, penambahan `#56 Direktur`, `#57 SPI`, `#58 PKRS`; penonaktifan **5 unit non-aktif** tanpa hard-delete: `#15 NS 7`, `#19 KTKA`, `#33 Hemodialisa`, `#42 Instalasi kamar operasi`, dan `#55 Ruang Intensif`).
+   - Penambahan akun `Dr. Rukoyatur Rochmah` (`#333`, `Supervisor`), pembaruan role `#142 Khairun Nisa` → `SPI` (`#57 SPI`) & `#249 Rusli` → `Koordinator` (`#47 Legal`), penonaktifan 3 user eks-prod (`#21 Ade Sasmita`, `#39 Anna Suhardining`, `#135 Irene Sri Sumarni` tanpa hard-delete agar histori PDSA utuh), penambahan `#58 PKRS` pada multi-unit `#17 Tumpas Bangkit Prayuda`, serta **100% mempertahankan `#11 Miftahudin` di `#23 IT` dan seluruh password hash user existing**.
 2. **Persiapan Master Indikator Periode 2027 (Terisolasi dari 2026):**
    - Penambahan **89 indikator aktif Periode 2027** (13 INM + 1 MKM Gizi + 18 IMP-RS + 59 IMP-Unit dengan PPI tertusuk jarum digabung multi-kategori), termasuk dukungan tipe pengukuran **Absolut** (22 indikator *zero incident*) vs **Persentase (%)**.
    - **Periode 2026 tetap `aktif`** dan **Periode 2027 tetap `non-aktif`** hingga siap diaktifkan oleh Tim Mutu pada awal tahun.
@@ -17,7 +17,8 @@ Dokumen ini menjadi panduan standar bagi tim IT RS Azra untuk melakukan deploy p
 3. **Modul Baru, Data Awal Bersih, & Penguatan Operasional:**
    - Master IKP (ICD-10, matriks grading, opsi, checklist) + **1 laporan IKP asli RS Azra** (kasus terapi TENS, lengkap dengan relasi opsi, faktor, checklist, dan Just Culture).
    - Master **400 EP STARKES**, Audit SPI, Budaya Keselamatan, Dashboard 4 Kuadran + Mode TV, Dashboard Pantauan Multi-Unit, kolom `sub_unit` (free text) pada Master SPM, serta perlindungan **Anti-IDOR** & middleware aksi lintas modul.
-   - Penyatuan menu **Profil Indikator** ke dalam **Master Indikator** (akses read-only `Koordinator`/`Staff`, blokir `403` mutasi master, serta kunci edit Profil **INM / Nasional** khusus Tim Mutu/Direktur/Admin).
+   - Penyatuan menu **Profil Indikator** ke dalam **Master Indikator** (akses read-only `Staff`, input target terstruktur yang tersinkron ke `tbl_indikator` + *copy-on-write* versioning 2027 bagi unit, blokir `403` mutasi master, serta kunci edit Profil **INM / Nasional** khusus Tim Mutu/Direktur/Admin).
+   - Penguatan **Dashboard Manager** (Export PDF Rekap IKP terisolasi unit & bebas Just Culture, daftar ringkas IKP terbaru + tombol PDF per item, daftar ringkas PDSA aktif dengan tombol isi/edit langsung, serta ringkasan terpisah Risiko Tingkat Unit vs Tingkat RS Read-Only), opsi tampilan **Semua** (`data-length-change="true"`) di tabel PDSA, pengamanan alur revisi/middleware PDSA, serta perbaikan modal & filter unit operasional target Audit SPI (`50` unit aktif, tanpa `Administrator`/`Direktur`/`SPI`).
    - Perbaikan bug versioning profil 2027 (edit master/profil indikator & SPM untuk 2027 saat 2026 masih aktif tidak lagi bocor ke 2026).
    - Unit `non-aktif` otomatis tersembunyi pada form tambah/input data baru, tetapi tetap tampil pada histori laporan lama.
    - Pengaman hapus permanen (`ON DELETE RESTRICT` + validasi controller) untuk Unit, User, dan SPM berhistori agar tidak pernah menimbulkan error SQL 500.
@@ -146,8 +147,8 @@ SELECT
 Nilai acuan yang diharapkan (berbasis snapshot production 24 Des 2026):
 - [ ] `tbl_periode`: `2026 = aktif`, `2027 = non-aktif`.
 - [ ] `total_users = 333` (`users_aktif = 324`, `users_nonaktif = 9`, termasuk `#21 Ade Sasmita`, `#39 Anna Suhardining`, `#135 Irene Sri Sumarni`, tanpa akun uji `fathin`).
-- [ ] `tim_mutu_spi_keys = 0` (`Tim Mutu` terisolasi penuh dari menu & lampiran SPI).
-- [ ] `total_units = 58` (`units_nonaktif = 4`, yakni `#15 NS 7`, `#19 KTKA`, `#42 Instalasi kamar operasi`, dan `#55 Ruang Intensif`).
+- [ ] `tim_mutu_spi_keys = 0` dan total izin `Tim Mutu` = **`36`** (tanpa `audit_spi`, tanpa `hak_akses`, tanpa `manage_role`).
+- [ ] `total_units = 58` (`units_nonaktif = 5`, yakni `#15 NS 7`, `#19 KTKA`, `#33 Hemodialisa`, `#42 Instalasi kamar operasi`, dan `#55 Ruang Intensif`; `#7` bernama `Rawat Jalan dan Hemodialisa` mencakup `IND #156` dan seluruh user eks-Hemodialisa).
 - [ ] `total_2027_aktif = 89` (`total_2027_absolut = 22`).
 - [ ] `total_starkes_ep = 400`.
 - [ ] `tbl_ikp = 1` (laporan TENS `IKP-0001/2026`, `opsi = 2`, `faktor = 9`, `checklist = 14`).

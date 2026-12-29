@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="csrf-token" content="r88J9qgLz9f3bQ8nCoFNYUsOnwqINEzcd2MbkElV">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Masuk - SIMMUTU RS AZRA</title>
     <link rel="stylesheet" href="{{ asset('vendor/fonts/nunito/nunito.css') }}?v=1.0">
     <link rel="stylesheet" href="{{ asset('vendor/bootstrap-icons/bootstrap-icons.min.css') }}?v=1.11.3">
@@ -27,19 +27,53 @@
             margin-right: 0.4rem;
             vertical-align: -0.1em;
         }
+        .login-alert-inline {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            padding: 12px 14px;
+            margin-bottom: 18px;
+            border-radius: 10px;
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            color: #991b1b;
+            font-size: 0.88rem;
+            line-height: 1.45;
+            font-weight: 600;
+        }
+        .login-alert-inline i {
+            font-size: 1.1rem;
+            color: #dc2626;
+            flex-shrink: 0;
+            margin-top: 1px;
+        }
     </style>
 </head>
 
 <body>
+    {{-- Notifikasi Toast Global SIMMUTU --}}
+    @include('layouts.includes.alerts')
+
     <div class="login-container">
         <div class="auth-left">
             <form method="POST" action="{{ route('login.process') }}">
                 @csrf
+
+                @php
+                    $loginErrorMessage = session('error') ?: ($errors->any() ? $errors->first() : null);
+                @endphp
+                @if ($loginErrorMessage)
+                    <div class="login-alert-inline" role="alert">
+                        <i class="bi bi-exclamation-circle-fill"></i>
+                        <span>{{ $loginErrorMessage }}</span>
+                    </div>
+                @endif
+
                 <div class="input-group">
                     <label for="username">Nama Pengguna</label>
                     <div class="input-icon-wrapper">
                         <input type="text" name="username" id="username" required autofocus
-                            placeholder="Masukkan nama pengguna" value="">
+                            placeholder="Masukkan nama pengguna" value="{{ old('username') }}">
                         <i class="bi bi-person input-icon"></i>
                     </div>
                 </div>

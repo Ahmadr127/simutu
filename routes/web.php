@@ -154,30 +154,22 @@ Route::middleware('auth')->group(function () {
         ->name('hak-akses.update')
         ->middleware('check.role:hak_akses');
 
-    // PDSA (Plan-Do-Study-Act)
-    Route::get('/pdsa', [PDSAController::class, 'index'])
-        ->name('pdsa.index')
-        ->middleware('check.role:pdsa');
-    Route::get('/pdsa/export-pdf', [ExportPdfController::class, 'exportPdsa'])
-        ->name('pdsa.export.pdf');
-    Route::get('/pdsa/attachment/{id}', [PDSAController::class, 'viewAttachment'])
-        ->name('pdsa.attachment.view');
-    Route::post('/pdsa/assign', [PDSAController::class, 'assign'])->name('pdsa.assign');
-    Route::post('/pdsa/assign-all', [PDSAController::class, 'assignAll'])->name('pdsa.assign.all');
-    Route::get('/pdsa/{id}', [PDSAController::class, 'show'])
-        ->name('pdsa.show')
-        ->middleware('check.role:pdsa');
-    Route::get('/pdsa/{id}/submit', [PDSAController::class, 'formSubmit'])->name('pdsa.submit.form');
-    Route::post('/pdsa/{id}/submit', [PDSAController::class, 'submit'])->name('pdsa.submit');
-    Route::get('/pdsa/{id}/edit', [PDSAController::class, 'edit'])->name('pdsa.edit');
-    Route::put('/pdsa/{id}', [PDSAController::class, 'update'])->name('pdsa.update');
-    Route::post('/pdsa/{id}/revisi', [PDSAController::class, 'revise'])
-        ->name('pdsa.revise');
-    Route::post('/pdsa/{id}/update-catatan', [PDSAController::class, 'updateCatatan'])
-        ->name('pdsa.update.catatan');
-    Route::post('/pdsa/{id}/approve', [PDSAController::class, 'approve'])
-        ->name('pdsa.approve')
-        ->middleware('check.role:pdsa');
+    // PDSA (Plan-Do-Study-Act) — seluruh route dilindungi middleware check.role:pdsa
+    Route::middleware('check.role:pdsa')->group(function () {
+        Route::get('/pdsa', [PDSAController::class, 'index'])->name('pdsa.index');
+        Route::get('/pdsa/export-pdf', [ExportPdfController::class, 'exportPdsa'])->name('pdsa.export.pdf');
+        Route::get('/pdsa/attachment/{id}', [PDSAController::class, 'viewAttachment'])->name('pdsa.attachment.view');
+        Route::post('/pdsa/assign', [PDSAController::class, 'assign'])->name('pdsa.assign');
+        Route::post('/pdsa/assign-all', [PDSAController::class, 'assignAll'])->name('pdsa.assign.all');
+        Route::get('/pdsa/{id}', [PDSAController::class, 'show'])->name('pdsa.show');
+        Route::get('/pdsa/{id}/submit', [PDSAController::class, 'formSubmit'])->name('pdsa.submit.form');
+        Route::post('/pdsa/{id}/submit', [PDSAController::class, 'submit'])->name('pdsa.submit');
+        Route::get('/pdsa/{id}/edit', [PDSAController::class, 'edit'])->name('pdsa.edit');
+        Route::put('/pdsa/{id}', [PDSAController::class, 'update'])->name('pdsa.update');
+        Route::post('/pdsa/{id}/revisi', [PDSAController::class, 'revise'])->name('pdsa.revise');
+        Route::post('/pdsa/{id}/update-catatan', [PDSAController::class, 'updateCatatan'])->name('pdsa.update.catatan');
+        Route::post('/pdsa/{id}/approve', [PDSAController::class, 'approve'])->name('pdsa.approve');
+    });
 
     // Audit Akreditasi (STARKES - 16 Bab Kemenkes: 3 Halaman Mandiri)
     Route::prefix('starkes')->name('starkes.')->group(function () {
@@ -233,6 +225,7 @@ Route::middleware('auth')->group(function () {
         Route::delete('/autosave', [IkpController::class, 'clearAutosave'])->name('autosave.clear');
 
         Route::get('/', [IkpController::class, 'index'])->name('index');
+        Route::get('/export/rekap-pdf', [IkpExportController::class, 'rekapPdf'])->name('export.rekap-pdf');
         Route::get('/analitik', [IkpAnalitikController::class, 'index'])->name('analitik');
         Route::get('/analitik/data', [IkpAnalitikController::class, 'data'])->name('analitik.data');
         Route::get('/create', [IkpController::class, 'create'])->name('create');

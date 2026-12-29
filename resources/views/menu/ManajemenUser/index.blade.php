@@ -233,7 +233,7 @@
                                                     <fieldset class="form-group">
                                                         <select class="form-select" id="role_id" name="role_id" required>
                                                             <option value="" disabled selected>Pilih Role / Jabatan</option>
-                                                            @foreach ($roles as $r)
+                                                            @foreach ($assignableRoles ?? $roles as $r)
                                                                 <option value="{{ $r->id }}">{{ $r->nama_role }}
                                                                 </option>
                                                             @endforeach
@@ -388,18 +388,25 @@
                                             </td>
 
                                             <td class="text-center align-middle">
-                                                <div class="d-flex justify-content-center gap-2">
-                                                    <button class="btn btn-warning btn-sm" onclick='openEditModal(@json($u))'>
-                                                        <i class="bi bi-pencil"></i>
-                                                    </button>
-                                                    <form action="{{ route('manajemen-user.destroy', $u->id) }}" method="POST" class="d-inline" data-confirm="Hapus user ini?">
-                                                        @csrf
-                                                        @method('DELETE')
-                                                        <button class="btn btn-danger btn-sm">
-                                                            <i class="bi bi-trash"></i>
+                                                @if (!empty($u->can_manage))
+                                                    <div class="d-flex justify-content-center gap-2">
+                                                        <button class="btn btn-warning btn-sm" onclick='openEditModal(@json($u))'>
+                                                            <i class="bi bi-pencil"></i>
                                                         </button>
-                                                    </form>
-                                                </div>
+                                                        <form action="{{ route('manajemen-user.destroy', $u->id) }}" method="POST" class="d-inline" data-confirm="Hapus user ini?">
+                                                            @csrf
+                                                            @method('DELETE')
+                                                            <button class="btn btn-danger btn-sm">
+                                                                <i class="bi bi-trash"></i>
+                                                            </button>
+                                                        </form>
+                                                    </div>
+                                                @else
+                                                    <span class="badge bg-light text-secondary border px-2 py-1" style="font-size: 11px; font-weight: 600;"
+                                                        title="Akun dengan role Administrator, Direktur, atau SPI hanya dapat dikelola oleh Administrator">
+                                                        <i class="bi bi-lock-fill me-1"></i>Khusus Administrator
+                                                    </span>
+                                                @endif
                                             </td>
                                         </tr>
                                     @endforeach
@@ -479,7 +486,7 @@
                                     <label class="form-label">Role</label>
                                     <select name="role_id" id="eRole" class="form-control" required>
                                         <option value="" disabled selected>Pilih Role</option>
-                                        @foreach ($roles as $r)
+                                        @foreach ($assignableRoles ?? $roles as $r)
                                             <option value="{{ $r->id }}">{{ $r->nama_role }}</option>
                                         @endforeach
                                     </select>

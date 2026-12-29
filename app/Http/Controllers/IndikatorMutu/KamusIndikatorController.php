@@ -169,6 +169,11 @@ class KamusIndikatorController extends Controller
             abort(403, 'Profil Indikator Nasional Mutu (INM) hanya dapat dikelola oleh Tim Mutu, Direktur, atau Administrator.');
         }
 
+        $isInm = tbl_kamus_indikator::isInmKategori($oldKamus->kategori_indikator);
+        $canEditTarget = !$isInm || $isAdminMutu;
+        $tipePengukuran = (string) ($oldIndikator->tipe_pengukuran ?? tbl_indikator::TIPE_PERSENTASE);
+        $isAbsolut = strtolower(trim($tipePengukuran)) === tbl_indikator::TIPE_ABSOLUT;
+
         $rules = [
             'dimensi_mutu_id' => ['nullable', 'array'],
             'dimensi_mutu_id.*' => ['integer', 'exists:tbl_dimensi_mutu,id'],
@@ -194,13 +199,53 @@ class KamusIndikatorController extends Controller
             'penanggung_jawab' => ['nullable', 'string'],
         ];
 
+        $hasStructuredTargetInput = $canEditTarget
+            && ($request->has('arah_target') || $request->has('target_indikator') || $request->has('target_min') || $request->has('target_max'));
+
+        if ($hasStructuredTargetInput) {
+            $rules['arah_target'] = ['required', Rule::in($isAbsolut ? ['lebih_kecil', 'lebih_besar'] : ['lebih_besar', 'lebih_kecil', 'range'])];
+            $rules['target_indikator'] = $isAbsolut ? ['nullable', 'numeric', 'min:0'] : ['nullable', 'numeric'];
+            $rules['target_min'] = ['nullable', 'numeric'];
+            $rules['target_max'] = ['nullable', 'numeric'];
+        }
+
         if ($isAdminMutu) {
             $rules['kategori_indikator'] = ['required', 'array', 'min:1'];
             $rules['kategori_indikator.*'] = ['string', Rule::in(tbl_kamus_indikator::KATEGORI_LIST)];
             $rules['kategori_id'] = ['nullable', 'integer', 'exists:tbl_kategori_imprs,id'];
         }
 
-        $request->validate($rules);
+        $request->validate($rules, [
+            'arah_target.required' => 'Operator arah target wajib dipilih.',
+            'arah_target.in' => 'Operator arah target tidak sesuai dengan tipe pengukuran indikator.',
+            'target_indikator.numeric' => 'Nilai target pencapaian harus berupa angka tanpa simbol %.',
+            'target_indikator.min' => 'Nilai target absolut tidak boleh negatif.',
+            'target_min.numeric' => 'Batas bawah (Min) target harus berupa angka.',
+            'target_max.numeric' => 'Batas atas (Max) target harus berupa angka.',
+        ]);
+
+        if ($hasStructuredTargetInput) {
+            $reqArah = (string) $request->input('arah_target');
+            if ($reqArah === 'range') {
+                if ($request->input('target_min') === null || $request->input('target_min') === ''
+                    || $request->input('target_max') === null || $request->input('target_max') === '') {
+                    return back()->withInput()->withErrors([
+                        'target_min' => 'Target batas bawah (Min) dan batas atas (Max) wajib diisi untuk tipe Range.',
+                    ]);
+                }
+                if ((float) $request->input('target_min') > (float) $request->input('target_max')) {
+                    return back()->withInput()->withErrors([
+                        'target_min' => 'Target batas bawah (Min) tidak boleh lebih besar dari batas atas (Max).',
+                    ]);
+                }
+            } else {
+                if ($request->input('target_indikator') === null || $request->input('target_indikator') === '') {
+                    return back()->withInput()->withErrors([
+                        'target_indikator' => 'Nilai angka target pencapaian wajib diisi.',
+                    ]);
+                }
+            }
+        }
 
         if ($isAdminMutu && in_array('Prioritas RS', (array) $request->input('kategori_indikator', []), true)) {
             $request->validate([
@@ -228,18 +273,47 @@ class KamusIndikatorController extends Controller
                 : null)
             : $oldKamus->kategori_id;
 
-        $tipePengukuran = (string) ($oldIndikator->tipe_pengukuran ?? tbl_indikator::TIPE_PERSENTASE);
         $satuanSynced = tbl_indikator::satuanLabelFromType($tipePengukuran);
 
-        $targetPencapaian = $cleanStr($request->input('target_pencapaian'));
-        if ($targetPencapaian === null || ($tipePengukuran === tbl_indikator::TIPE_ABSOLUT && str_contains($targetPencapaian, '%'))) {
+        $masterOverrides = [];
+        if ($hasStructuredTargetInput) {
+            $newArah = (string) $request->input('arah_target');
+            $newTargetInd = $newArah !== 'range' ? (float) $request->input('target_indikator') : null;
+            $newTargetMin = $newArah === 'range' ? (float) $request->input('target_min') : null;
+            $newTargetMax = $newArah === 'range' ? (float) $request->input('target_max') : null;
+
+            $masterOverrides['arah_target'] = $newArah;
+            $masterOverrides['target_indikator'] = $newTargetInd;
+            $masterOverrides['target_min'] = $newTargetMin;
+            $masterOverrides['target_max'] = $newTargetMax;
+
+            $targetPencapaian = tbl_kamus_indikator::formatDefaultTargetPencapaian(
+                $newArah,
+                $newTargetInd,
+                $newTargetMin,
+                $newTargetMax,
+                $tipePengukuran
+            );
+        } elseif ($canEditTarget) {
+            $targetPencapaian = $cleanStr($request->input('target_pencapaian'));
+            if ($targetPencapaian === null) {
+                $targetPencapaian = tbl_kamus_indikator::formatDefaultTargetPencapaian(
+                    (string) ($oldIndikator->arah_target ?? 'lebih_besar'),
+                    $oldIndikator->target_indikator,
+                    $oldIndikator->target_min,
+                    $oldIndikator->target_max,
+                    $tipePengukuran
+                );
+            }
+        } else {
+            // INM non-Tim Mutu: kunci target tetap sesuai tbl_indikator
             $targetPencapaian = tbl_kamus_indikator::formatDefaultTargetPencapaian(
                 (string) ($oldIndikator->arah_target ?? 'lebih_besar'),
                 $oldIndikator->target_indikator,
                 $oldIndikator->target_min,
                 $oldIndikator->target_max,
                 $tipePengukuran
-            );
+            ) ?? $oldKamus->target_pencapaian;
         }
 
         $newKamusData = [
@@ -268,7 +342,6 @@ class KamusIndikatorController extends Controller
             'penanggung_jawab' => $cleanStr($request->input('penanggung_jawab')),
         ];
 
-        $masterOverrides = [];
         if ($isAdminMutu && !tbl_kamus_indikator::isKontrakKategori($kategoriString)) {
             $masterOverrides['nama_spk_mou'] = null;
         }
@@ -283,10 +356,16 @@ class KamusIndikatorController extends Controller
             $periodeAktif
         );
 
+        $masterChanged = !empty($masterOverrides) && $this->versioningService->masterFieldsChanged(
+            $oldIndikator,
+            array_merge((array) $oldIndikator, $masterOverrides)
+        );
+        $kamusChanged = $this->versioningService->kamusFieldsChanged($oldKamus, $newKamusData);
+
         if (
             $targetPeriode
             && $this->versioningService->hasHistoryInOtherPeriod((int) $oldIndikator->id, $targetPeriode)
-            && $this->versioningService->kamusFieldsChanged($oldKamus, $newKamusData)
+            && ($kamusChanged || $masterChanged)
         ) {
             $this->versioningService->cloneForNewPeriod(
                 $oldIndikator,

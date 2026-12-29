@@ -487,6 +487,11 @@ class PDSAController extends Controller
      */
     public function assign(Request $request)
     {
+        $user = Auth::user();
+        if (!$user || !$user->hasPermission('cap_indikator_semua_unit')) {
+            abort(403, 'Hanya Komite Mutu / Admin yang dapat menugaskan PDSA.');
+        }
+
         $validated = $request->validate([
             'indikator_id' => 'required|integer',
             'unit_id' => 'required|integer',
@@ -799,7 +804,14 @@ class PDSAController extends Controller
 
         if (!$isMutu) {
             if ($isDraft) {
-                $newStatus = ($assignment->status_pdsa === 'revised') ? 'revised' : 'proses';
+                if ($assignment->status_pdsa === 'submitted') {
+                    // Cegah simpan draf menurunkan status 'submitted' keluar dari antrean review Tim Mutu
+                    $newStatus = 'submitted';
+                } elseif ($assignment->status_pdsa === 'revised') {
+                    $newStatus = 'revised';
+                } else {
+                    $newStatus = 'proses';
+                }
             } else {
                 $newStatus = 'submitted';
             }
@@ -819,9 +831,13 @@ class PDSAController extends Controller
             $this->clearPdsaCache($assignment->unit_id ?? null);
 
             if ($isDraft) {
-                $pesan = ($assignment->status_pdsa === 'revised')
-                    ? 'Draf perbaikan revisi berhasil disimpan. Anda dapat melanjutkannya kembali nanti.'
-                    : 'Draf PDSA berhasil disimpan.';
+                if ($assignment->status_pdsa === 'submitted') {
+                    $pesan = 'Perubahan PDSA berhasil disimpan (status tetap Menunggu Review Tim Mutu).';
+                } elseif ($assignment->status_pdsa === 'revised') {
+                    $pesan = 'Draf perbaikan revisi berhasil disimpan. Anda dapat melanjutkannya kembali nanti.';
+                } else {
+                    $pesan = 'Draf PDSA berhasil disimpan.';
+                }
                 return back()->with('success', $pesan);
             }
 

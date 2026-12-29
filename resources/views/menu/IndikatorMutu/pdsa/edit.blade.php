@@ -153,12 +153,18 @@
                                 <i class="bi bi-save me-1"></i> Simpan
                             </button>
                         @else
-                            <button type="submit" name="action_type" value="draft" class="btn btn-amber" formnovalidate title="Simpan sebagai draf untuk dilanjutkan nanti">
-                                <i class="bi bi-save me-1"></i> Simpan Draf
-                            </button>
-                            <button type="submit" name="action_type" value="submit" class="btn btn-primary" title="Kirim formulir PDSA">
-                                <i class="bi bi-send me-1"></i> Kirim PDSA
-                            </button>
+                            @if (in_array((string) ($pdsa->status_pdsa ?? ''), ['assigned', 'proses', 'revised'], true))
+                                <button type="submit" name="action_type" value="draft" class="btn btn-amber" formnovalidate title="Simpan sebagai draf untuk dilanjutkan nanti">
+                                    <i class="bi bi-save me-1"></i> Simpan Draf
+                                </button>
+                                <button type="submit" name="action_type" value="submit" class="btn btn-primary" title="Kirim formulir PDSA">
+                                    <i class="bi bi-send me-1"></i> Kirim PDSA
+                                </button>
+                            @else
+                                <button type="submit" name="action_type" value="submit" class="btn btn-primary" title="Simpan perubahan (status tetap Menunggu Review Tim Mutu)">
+                                    <i class="bi bi-save me-1"></i> Simpan Perubahan
+                                </button>
+                            @endif
                         @endif
                     </div>
                 </div>

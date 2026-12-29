@@ -35,17 +35,21 @@ class DashboardController extends Controller
         $tahun = (int) request('tahun', $this->getTahunPeriodeAktif());
         $reqUnitId = request('unit_id');
 
-        // Cek filter unit jika bukan admin/mutu (mendukung Multi-Unit)
+        // Cek filter unit jika bukan admin/mutu (mendukung Multi-Unit + Anti-IDOR)
         $user = Auth::user();
         $isTimMutu = $user->hasPermission('cap_indikator_semua_unit');
         if ($isTimMutu) {
             $unitId = $reqUnitId ?: null;
-        } elseif ($user->hasMultipleUnits()) {
-            $unitId = ($reqUnitId && $user->hasUnit((int) $reqUnitId))
-                ? (int) $reqUnitId
-                : $user->unitIds();
         } else {
-            $unitId = $user->unit_id;
+            if ($reqUnitId !== null && $reqUnitId !== '' && !$user->hasUnit((int) $reqUnitId)) {
+                return response()->json([
+                    'message' => 'Anda tidak memiliki akses ke grafik indikator unit lain.',
+                    'error_code' => 'ERR-ACC-403',
+                ], 403);
+            }
+            $unitId = ($reqUnitId !== null && $reqUnitId !== '')
+                ? (int) $reqUnitId
+                : ($user->hasMultipleUnits() ? $user->unitIds() : $user->unit_id);
         }
 
         return match ($type) {
@@ -137,6 +141,10 @@ class DashboardController extends Controller
         $user = Auth::user();
         $roleId = $user->role_id;
         $canViewAllUnits = $user->hasPermission('cap_indikator_semua_unit');
+
+        if (!$canViewAllUnits && request()->filled('unit_id') && !$user->hasUnit((int) request('unit_id'))) {
+            abort(403, 'Anda tidak memiliki akses ke grafik indikator unit lain.');
+        }
 
         $validTypes = ['imn', 'imprs', 'unit', 'kontrak_klinis', 'kontrak_manajemen', 'mutu_unit', 'spm'];
         $hasExplicitType = request()->filled('type') && in_array((string) request('type'), $validTypes, true);
@@ -1067,45 +1075,77 @@ class DashboardController extends Controller
         }
 
         // 3. Get PDSA per Quarter (TW1 = Q1, TW2 = Q2, etc.)
-        $pdsaAssignments = DB::table('tbl_pdsa_assignments as a')
-            ->leftJoin('tbl_pdsa as p', 'a.id', '=', 'p.assignment_id')
-            ->where('a.indikator_id', $id)
-            ->where('a.tahun', $tahun)
-            ->select('a.quarter', 'a.status_pdsa', 'p.plan', 'p.do', 'p.study', 'p.action')
-            ->get()
-            ->keyBy('quarter');
+        $isMutu = $user && $user->hasPermission('cap_indikator_semua_unit');
+        $canAccessPdsa = ($type !== 'spm') && $user && $user->hasPermission('pdsa');
+
+        $pdsaAssignments = ($type === 'spm')
+            ? collect()
+            : DB::table('tbl_pdsa_assignments as a')
+                ->leftJoin('tbl_pdsa as p', 'a.id', '=', 'p.assignment_id')
+                ->where('a.indikator_id', $id)
+                ->where('a.tahun', $tahun)
+                ->select('a.id as assignment_id', 'a.unit_id', 'a.quarter', 'a.status_pdsa', 'p.plan', 'p.do', 'p.study', 'p.action')
+                ->get()
+                ->keyBy('quarter');
 
         $pdsaData = [];
         foreach (['Q1', 'Q2', 'Q3', 'Q4'] as $idx => $q) {
             $assignment = $pdsaAssignments->get($q);
             $twName = $q;
-            
+
             if (!$assignment) {
                 $pdsaData[$twName] = [
+                    'assignment_id' => null,
+                    'raw_status' => null,
                     'status' => 'Belum Ada',
                     'plan' => '-',
                     'do' => '-',
                     'study' => '-',
                     'action' => '-',
-                    'color' => 'secondary'
+                    'color' => 'secondary',
+                    'can_edit' => false,
+                    'edit_url' => null,
+                    'action_label' => null,
                 ];
             } else {
                 $statusMap = [
-                    'assigned' => ['label' => 'Perlu Diisi', 'color' => 'warning'],
-                    'submitted' => ['label' => 'Menunggu Review', 'color' => 'info'],
-                    'revised' => ['label' => 'Perlu Revisi', 'color' => 'danger'],
-                    'approved' => ['label' => 'Disetujui', 'color' => 'success']
+                    'assigned' => ['label' => 'Perlu Diisi', 'color' => 'warning', 'action' => 'Isi PDSA'],
+                    'proses' => ['label' => 'Draf / Proses', 'color' => 'primary', 'action' => 'Lanjutkan Draf'],
+                    'submitted' => ['label' => 'Menunggu Review', 'color' => 'info', 'action' => 'Edit PDSA'],
+                    'revised' => ['label' => 'Perlu Revisi', 'color' => 'danger', 'action' => 'Perbaiki Revisi'],
+                    'approved' => ['label' => 'Disetujui', 'color' => 'success', 'action' => 'Edit PDSA'],
                 ];
-                
-                $sd = $statusMap[$assignment->status_pdsa] ?? ['label' => 'Unknown', 'color' => 'dark'];
-                
+
+                $rawStatus = (string) ($assignment->status_pdsa ?? '');
+                $sd = $statusMap[$rawStatus] ?? ['label' => 'Unknown', 'color' => 'dark', 'action' => 'Edit PDSA'];
+
+                $ownsUnit = $user && $user->hasUnit((int) ($assignment->unit_id ?? 0));
+                $canEdit = $canAccessPdsa && (
+                    $isMutu
+                    || ($ownsUnit && $rawStatus !== 'approved')
+                );
+
+                $editUrl = null;
+                if ($canEdit) {
+                    if (in_array($rawStatus, ['assigned', 'proses'], true) && $ownsUnit) {
+                        $editUrl = route('pdsa.submit.form', $assignment->assignment_id);
+                    } else {
+                        $editUrl = route('pdsa.edit', $assignment->assignment_id);
+                    }
+                }
+
                 $pdsaData[$twName] = [
+                    'assignment_id' => (int) $assignment->assignment_id,
+                    'raw_status' => $rawStatus,
                     'status' => $sd['label'],
                     'plan' => $assignment->plan ?? '',
                     'do' => $assignment->do ?? '',
                     'study' => $assignment->study ?? '',
                     'action' => $assignment->action ?? '',
-                    'color' => $sd['color']
+                    'color' => $sd['color'],
+                    'can_edit' => $canEdit,
+                    'edit_url' => $editUrl,
+                    'action_label' => $sd['action'],
                 ];
             }
         }
@@ -1114,7 +1154,8 @@ class DashboardController extends Controller
             'meta' => $indicator,
             'monthly' => $monthlyData,
             'hasil' => $hasil, // For re-rendering chart if needed
-            'pdsa' => $pdsaData
+            'pdsa' => $pdsaData,
+            'can_access_pdsa' => $canAccessPdsa,
         ]);
     }
 }

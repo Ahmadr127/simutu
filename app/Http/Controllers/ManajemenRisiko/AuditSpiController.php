@@ -28,6 +28,22 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class AuditSpiController extends Controller
 {
     /**
+     * Nama unit sistem / jabatan / auditor yang tidak relevan dipilih sebagai target objek Audit SPI.
+     *
+     * @var array<int, string>
+     */
+    private const EXCLUDED_TARGET_UNIT_NAMES = ['administrator', 'direktur', 'spi'];
+
+    private static function isExcludedTargetUnit(?tbl_unit $unit): bool
+    {
+        if (!$unit) {
+            return true;
+        }
+
+        return in_array(strtolower(trim((string) $unit->nama_unit)), self::EXCLUDED_TARGET_UNIT_NAMES, true);
+    }
+
+    /**
      * Role dengan capability cap_spi_oversight dapat melihat seluruh data & menambah rekomendasi per unit.
      */
     public static function isOversight(?User $user): bool
@@ -209,8 +225,12 @@ class AuditSpiController extends Controller
         $activeUnits = $units
             ->filter(fn ($u) => strtolower((string) ($u->status_unit ?? '')) === 'aktif')
             ->values();
+        $auditTargetUnits = $activeUnits
+            ->filter(fn ($u) => !self::isExcludedTargetUnit($u))
+            ->values();
 
-        $spiReportsCount = $isOversight
+        $canViewFullReports = (bool) $user->hasPermission('cap_spi_laporan_lengkap');
+        $spiReportsCount = $canViewFullReports
             ? MasterCacheService::spiReportsCount($selectedTahun)
             : 0;
 
@@ -218,11 +238,13 @@ class AuditSpiController extends Controller
             'isOversight' => $isOversight,
             'canSelectUnit' => $canSelectUnit,
             'canVerify' => $canVerify,
+            'canViewFullReports' => $canViewFullReports,
             'canManageAttachments' => self::canManageAttachments($user),
             'audits' => $audits,
             'unitRecap' => $unitRecap,
             'units' => $units,
             'activeUnits' => $activeUnits,
+            'auditTargetUnits' => $auditTargetUnits,
             'tahunList' => $tahunList,
             'selectedTahun' => $selectedTahun,
             'isPeriodeLocked' => $isPeriodeLocked,
@@ -291,6 +313,19 @@ class AuditSpiController extends Controller
             '_unit_ids.required' => 'Pilih minimal 1 unit target yang diaudit.',
             '_points.required' => 'Tambahkan minimal 1 poin rekomendasi SPI.',
         ]);
+
+        // Pastikan seluruh unit target aktif dan bukan unit sistem/jabatan (Administrator, Direktur, SPI)
+        $selectedUnits = tbl_unit::query()
+            ->whereIn('id', $unitIds)
+            ->get(['id', 'nama_unit', 'status_unit']);
+        $invalidUnits = $selectedUnits->filter(function (tbl_unit $u) {
+            return strtolower((string) ($u->status_unit ?? '')) !== 'aktif' || self::isExcludedTargetUnit($u);
+        });
+        if ($selectedUnits->count() !== count($unitIds) || $invalidUnits->isNotEmpty()) {
+            return back()
+                ->withInput()
+                ->with('error', 'Unit target audit tidak valid. Pastikan hanya memilih unit operasional yang berstatus aktif (bukan unit non-aktif, Administrator, Direktur, atau SPI).');
+        }
 
         $tahun = (int) Carbon::parse($validated['tanggal_audit'])->year;
         $judulTemuan = trim($validated['judul_temuan']);

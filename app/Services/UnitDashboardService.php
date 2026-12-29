@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\Ikp\Ikp;
 use App\Models\ManajemenRisiko\RiskMonitoring;
 use App\Models\ManajemenRisiko\RiskProposal;
+use App\Models\ManajemenRisiko\RiskRegister;
 use App\Models\User;
 use App\Services\Ikp\IkpDashboardService;
 use Illuminate\Support\Facades\DB;
@@ -670,13 +672,131 @@ class UnitDashboardService
         // 5. Data tambahan khusus Dashboard 4 Kuadran Manager/Validator (0 overhead bagi Koordinator/Staff)
         $isManagerQuadrant = $canValidasi;
         $ikpOverview = null;
+        $ikpRecentList = [];
+        $pdsaActionList = [];
         $indikatorByCategory = [];
         $risikoOverview = null;
 
         if ($isManagerQuadrant) {
-            // 5a. IKP Overview terisolasi khusus unit binaan
+            // 5a. IKP Overview + Daftar Ringkas maks. 5 IKP terbaru unit binaan (1 batch query, bebas N+1)
             if ($user->hasPermission('ikp')) {
                 $ikpOverview = app(IkpDashboardService::class)->ringkasan($tahun, $bulan, $unitIds);
+
+                if (!empty($unitIds) && Schema::hasTable('tbl_ikp')) {
+                    $ikpStatusLabels = [
+                        Ikp::STATUS_DRAFT => 'Draf',
+                        Ikp::STATUS_DILAPORKAN => 'Dilaporkan',
+                        Ikp::STATUS_INVESTIGASI => 'Investigasi',
+                        Ikp::STATUS_DITUGASKAN => 'Ditugaskan',
+                        Ikp::STATUS_SELESAI => 'Selesai',
+                    ];
+
+                    $recentIkpRows = Ikp::query()
+                        ->select([
+                            'id',
+                            'unit_id',
+                            'tgl_waktu_insiden',
+                            'insiden',
+                            'jenis_insiden_kode',
+                            'grade_risiko',
+                            'grade_label_snapshot',
+                            'grade_warna_snapshot',
+                            'status_laporan',
+                        ])
+                        ->with([
+                            'unit:id,nama_unit',
+                            'jenisInsiden:kode,nama',
+                            'gradeRisiko:grade,label,warna_hex',
+                        ])
+                        ->whereIn('unit_id', $unitIds)
+                        ->whereRaw('EXTRACT(YEAR FROM tgl_waktu_insiden) = ?', [$tahun])
+                        ->orderByDesc('tgl_waktu_insiden')
+                        ->orderByDesc('id')
+                        ->limit(5)
+                        ->get();
+
+                    foreach ($recentIkpRows as $rIkp) {
+                        $gradeCode = strtoupper((string) ($rIkp->grade_risiko ?? ''));
+                        $gradeLabel = $rIkp->resolvedGradeLabel('Belum Grade');
+                        $gradeHex = $rIkp->resolvedGradeHex('#64748b');
+                        $stKey = (string) ($rIkp->status_laporan ?? 'dilaporkan');
+                        $ikpRecentList[] = [
+                            'id'            => (int) $rIkp->id,
+                            'nomor'         => $rIkp->nomorLaporan(),
+                            'tanggal'       => $rIkp->tgl_waktu_insiden ? $rIkp->tgl_waktu_insiden->format('d/m/Y') : '-',
+                            'unit'          => (string) ($rIkp->unit->nama_unit ?? '-'),
+                            'jenis'         => (string) ($rIkp->jenis_insiden_kode ?? '-'),
+                            'ringkas'       => (string) ($rIkp->insiden ?? '-'),
+                            'grade_code'    => $gradeCode,
+                            'grade_label'   => $gradeLabel,
+                            'grade_hex'     => $gradeHex,
+                            'status_key'    => $stKey,
+                            'status_label'  => $ikpStatusLabels[$stKey] ?? ucfirst($stKey),
+                            'show_url'      => route('ikp.show', $rIkp->id),
+                            'pdf_url'       => route('ikp.pdf', $rIkp->id),
+                        ];
+                    }
+                }
+            }
+
+            // 5a2. Daftar Ringkas maks. 5 PDSA aktif non-approved unit binaan (1 batch query, bebas N+1)
+            if ($user->hasPermission('pdsa') && !empty($unitIds) && Schema::hasTable('tbl_pdsa_assignments')) {
+                $pdsaStatusMeta = [
+                    'revised'   => ['label' => 'Perlu Revisi', 'color' => 'danger', 'action' => 'Perbaiki'],
+                    'assigned'  => ['label' => 'Perlu Diisi', 'color' => 'warning', 'action' => 'Isi PDSA'],
+                    'proses'    => ['label' => 'Draf', 'color' => 'primary', 'action' => 'Edit PDSA'],
+                    'submitted' => ['label' => 'Menunggu Review', 'color' => 'info', 'action' => 'Edit PDSA'],
+                ];
+
+                $recentPdsaRows = DB::table('tbl_pdsa_assignments as a')
+                    ->leftJoin('tbl_indikator as i', 'i.id', '=', 'a.indikator_id')
+                    ->leftJoin('tbl_unit as u', 'u.id', '=', 'a.unit_id')
+                    ->whereIn('a.unit_id', $unitIds)
+                    ->where('a.tahun', $tahun)
+                    ->whereIn('a.status_pdsa', ['revised', 'assigned', 'proses', 'submitted'])
+                    ->select([
+                        'a.id',
+                        'a.unit_id',
+                        'a.quarter',
+                        'a.tahun',
+                        'a.status_pdsa',
+                        'a.deadline',
+                        'i.nama_indikator',
+                        'u.nama_unit',
+                    ])
+                    ->orderByRaw("
+                        CASE
+                            WHEN a.status_pdsa = 'revised' THEN 1
+                            WHEN a.status_pdsa = 'assigned' THEN 2
+                            WHEN a.status_pdsa = 'proses' THEN 3
+                            WHEN a.status_pdsa = 'submitted' THEN 4
+                            ELSE 5
+                        END ASC
+                    ")
+                    ->orderByRaw('a.deadline ASC NULLS LAST')
+                    ->orderByDesc('a.id')
+                    ->limit(5)
+                    ->get();
+
+                foreach ($recentPdsaRows as $rp) {
+                    $st = (string) $rp->status_pdsa;
+                    $meta = $pdsaStatusMeta[$st] ?? ['label' => ucfirst($st), 'color' => 'secondary', 'action' => 'Edit PDSA'];
+                    $actionUrl = ($st === 'assigned')
+                        ? route('pdsa.submit.form', $rp->id)
+                        : route('pdsa.edit', $rp->id);
+                    $pdsaActionList[] = [
+                        'id'           => (int) $rp->id,
+                        'indikator'    => (string) ($rp->nama_indikator ?? 'Indikator Mutu'),
+                        'unit'         => (string) ($rp->nama_unit ?? '-'),
+                        'quarter'      => (string) ($rp->quarter ?? '-'),
+                        'tahun'        => (int) $rp->tahun,
+                        'status_key'   => $st,
+                        'status_label' => $meta['label'],
+                        'status_color' => $meta['color'],
+                        'action_label' => $meta['action'],
+                        'action_url'   => $actionUrl,
+                    ];
+                }
             }
 
             // 5b. Ringkasan Indikator per Kategori (0 query baru — hitung di PHP)
@@ -721,12 +841,20 @@ class UnitDashboardService
                 ];
             }
 
-            // 5c. Risiko & Audit SPI Overview untuk unit binaan
+            // 5c. Risiko & Audit SPI Overview untuk unit binaan (+ hitungan terpisah Risiko Tingkat RS Read-Only)
             $usulanPending = 0;
+            $risikoTingkatRsTotal = 0;
             if ($user->hasPermission('manajemen_risiko') && !empty($unitIds) && Schema::hasTable('tbl_risk_proposals')) {
                 $usulanPending = (int) DB::table('tbl_risk_proposals')
                     ->whereIn('unit_id', $unitIds)
                     ->where('status_usulan', RiskProposal::STATUS_DIAJUKAN)
+                    ->count();
+            }
+            if ($user->hasPermission('manajemen_risiko') && Schema::hasTable('tbl_risk_registers')) {
+                $risikoTingkatRsTotal = (int) DB::table('tbl_risk_registers')
+                    ->where('tahun', $tahun)
+                    ->where('status_aktif', true)
+                    ->where('kategori', RiskRegister::KATEGORI_TINGKAT_RS)
                     ->count();
             }
 
@@ -764,27 +892,30 @@ class UnitDashboardService
             }
 
             $risikoOverview = [
-                'risiko_aktif'     => $totalRisiko,
-                'terpantau'        => $sudahPantau,
-                'belum_pantau'     => $belumPantau,
-                'persen_pantau'    => $totalRisiko > 0 ? (int) round(($sudahPantau / $totalRisiko) * 100) : 0,
-                'ada_kejadian'     => $adaKejadianCount,
-                'usulan_pending'   => $usulanPending,
-                'quarter'          => 'Q' . $quarterNum,
-                'spi_total'        => $spiTotalTahun,
-                'spi_terpenuhi'    => $spiTerpenuhi,
-                'spi_menunggu'     => $spiMenunggu,
-                'spi_revisi'       => $spiRevisi,
-                'spi_belum_upload' => $spiBelumUpload,
-                'spi_pending'      => $spiPending,
-                'spi_persen'       => $spiTotalTahun > 0 ? (int) round(($spiTerpenuhi / $spiTotalTahun) * 100) : 0,
-                'unit_tanggungan'  => $unitTanggunganRisikoSpi,
+                'risiko_aktif'          => $totalRisiko,
+                'risiko_tingkat_rs'     => $risikoTingkatRsTotal,
+                'terpantau'             => $sudahPantau,
+                'belum_pantau'          => $belumPantau,
+                'persen_pantau'         => $totalRisiko > 0 ? (int) round(($sudahPantau / $totalRisiko) * 100) : 0,
+                'ada_kejadian'          => $adaKejadianCount,
+                'usulan_pending'        => $usulanPending,
+                'quarter'               => 'Q' . $quarterNum,
+                'spi_total'             => $spiTotalTahun,
+                'spi_terpenuhi'         => $spiTerpenuhi,
+                'spi_menunggu'          => $spiMenunggu,
+                'spi_revisi'            => $spiRevisi,
+                'spi_belum_upload'      => $spiBelumUpload,
+                'spi_pending'           => $spiPending,
+                'spi_persen'            => $spiTotalTahun > 0 ? (int) round(($spiTerpenuhi / $spiTotalTahun) * 100) : 0,
+                'unit_tanggungan'       => $unitTanggunganRisikoSpi,
             ];
         }
 
         return [
             'is_manager_quadrant'   => $isManagerQuadrant,
             'ikp_overview'          => $ikpOverview,
+            'ikp_recent_list'       => $ikpRecentList,
+            'pdsa_action_list'      => $pdsaActionList,
             'indikator_by_category' => $indikatorByCategory,
             'risiko_overview'       => $risikoOverview,
             'is_multi_unit'         => $isMultiUnit,

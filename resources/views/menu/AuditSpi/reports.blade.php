@@ -86,6 +86,12 @@
         color: #007774;
         border-color: #99f6e4;
     }
+    .spi-badge-soft-danger {
+        background-color: #fef2f2;
+        color: #dc2626;
+        border: 1px solid #fecaca;
+        font-weight: 600;
+    }
 </style>
 @endpush
 
@@ -101,7 +107,7 @@
             <a href="{{ route('audit-spi.reports.index', ['tahun' => $selectedTahun]) }}" class="spi-nav-tab is-active">
                 <i class="bi bi-shield-lock-fill text-danger"></i>
                 <span>Laporan Lengkap Audit SPI</span>
-                <span class="badge rounded-pill bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25" style="font-size: 0.68rem;">
+                <span class="badge rounded-pill spi-badge-soft-danger" style="font-size: 0.68rem;">
                     {{ $totalTahunIni }}
                 </span>
             </a>

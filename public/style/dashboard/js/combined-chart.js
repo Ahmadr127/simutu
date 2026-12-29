@@ -1533,7 +1533,9 @@
             const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
             modal.show();
 
-            // Reset UI
+            // Reset UI & scroll posisi modal ke atas
+            const mdBody = modalEl.querySelector('.modal-body');
+            if (mdBody) mdBody.scrollTop = 0;
             document.getElementById('mdLoader').classList.remove('d-none');
             document.getElementById('mdLoader').innerHTML = `
                 <div class="spinner-border text-primary" role="status">
@@ -1570,6 +1572,8 @@
 
             // Populate Meta
             document.getElementById('mdIndikatorTitle').textContent = data.meta.nama_indikator;
+            const mdTitleBody = document.getElementById('mdIndikatorTitleBody');
+            if (mdTitleBody) mdTitleBody.textContent = data.meta.nama_indikator;
             document.getElementById('mdIndikatorUnit').innerHTML = `<i class="bi bi-hospital me-1"></i> ${data.meta.nama_unit ?? 'Seluruh Rumah Sakit'}`;
             document.getElementById('mdIndikatorKategori').innerHTML = `<i class="bi bi-tags me-1"></i> ${data.meta.kategori_indikator}`;
             document.getElementById('mdIndikatorStandar').innerHTML = `<i class="bi bi-bullseye me-1"></i> Standar: ${escHtml(formatTargetDisplay(data.meta))}`;
@@ -1611,7 +1615,7 @@
                         achieved = parseFloat(m.pencapaian) >= target;
                     }
                 }
-                const colorClass = !hasPencapaian ? 'text-muted' : (achieved ? 'text-success' : 'text-danger');
+                const colorClass = !hasPencapaian ? 'text-secondary' : (achieved ? 'md-val-ok' : 'md-val-fail');
 
                 const pencapaianVal = hasPencapaian
                     ? (Number(m.pencapaian).toLocaleString('id-ID', { maximumFractionDigits: 2 }) + (isAbsolut ? '' : '%'))
@@ -1620,10 +1624,10 @@
 
                 tbodyBulanan.innerHTML += `
                     <tr>
-                        <td class="fw-bold bg-light py-1">${activeMonths[idx]}</td>
-                        <td class="py-1">${hasPencapaian ? m.numerator.toLocaleString('id-ID') : '-'}</td>
-                        <td class="py-1">${hasPencapaian ? denCellText : '-'}</td>
-                        <td class="fw-bold ${colorClass} py-1">${pencapaianVal}</td>
+                        <td class="fw-bold bg-light">${activeMonths[idx]}</td>
+                        <td>${hasPencapaian ? m.numerator.toLocaleString('id-ID') : '-'}</td>
+                        <td>${hasPencapaian ? denCellText : '-'}</td>
+                        <td class="fw-bold ${colorClass}">${pencapaianVal}</td>
                     </tr>
                 `;
 
@@ -1655,7 +1659,7 @@
                     }
                 }
                 
-                const avgColorClass = avgPencapaian === null ? 'text-muted' : (avgAchieved ? 'text-success' : 'text-danger');
+                const avgColorClass = avgPencapaian === null ? 'text-secondary' : (avgAchieved ? 'md-val-ok' : 'md-val-fail');
                 const avgLabel = avgPencapaian === null ? 'Belum Ada Data' : (avgAchieved ? 'Tercapai' : 'Tidak Tercapai');
                 const avgPencapaianVal = avgPencapaian !== null
                     ? (Number(avgPencapaian).toLocaleString('id-ID', { maximumFractionDigits: 2 }) + (isAbsolut ? '' : '%'))
@@ -1673,12 +1677,13 @@
                 `;
             }
 
-            // Populate PDSA Table
+            // Populate PDSA Table & Dropdown Edit PDSA (hanya sesuai PDSA yang ada / sudah ditugaskan)
             const tbodyPdsa = document.getElementById('mdTbodyPdsa');
             tbodyPdsa.innerHTML = '';
             let hasPdsa = false;
+            const existingPdsaList = [];
             
-            let pdsaKeys = Object.keys(data.pdsa);
+            let pdsaKeys = Object.keys(data.pdsa || {});
             if (currentModalQuarter !== 'Tahun') {
                 if (currentModalQuarter === 'custom') {
                     const includedQuarters = new Set();
@@ -1700,14 +1705,19 @@
                 const p = data.pdsa[qName];
                 if (p && p.status !== 'Belum Ada') {
                     hasPdsa = true;
+                    existingPdsaList.push({ quarter: qName, ...p });
+                    const textOrDash = (val) => {
+                        const s = (val ?? '').toString().trim();
+                        return s !== '' ? escHtml(s) : '<span class="text-muted">-</span>';
+                    };
                     tbodyPdsa.innerHTML += `
                         <tr>
-                            <td class="fw-bold align-middle text-center py-1">${qName}</td>
-                            <td class="align-middle text-center py-1"><span class="badge bg-${p.color}">${p.status}</span></td>
-                            <td class="text-start align-top py-1" style="font-size: 0.8rem; white-space: pre-wrap;"><small>${escHtml(p.plan)}</small></td>
-                            <td class="text-start align-top py-1" style="font-size: 0.8rem; white-space: pre-wrap;"><small>${escHtml(p.do)}</small></td>
-                            <td class="text-start align-top py-1" style="font-size: 0.8rem; white-space: pre-wrap;"><small>${escHtml(p.study)}</small></td>
-                            <td class="text-start align-top py-1" style="font-size: 0.8rem; white-space: pre-wrap;"><small>${escHtml(p.action)}</small></td>
+                            <td class="fw-bold align-middle text-center">${qName}</td>
+                            <td class="align-middle text-center"><span class="badge bg-${p.color}">${escHtml(p.status)}</span></td>
+                            <td class="text-start align-top" style="font-size: 0.94rem; white-space: pre-wrap;">${textOrDash(p.plan)}</td>
+                            <td class="text-start align-top" style="font-size: 0.94rem; white-space: pre-wrap;">${textOrDash(p.do)}</td>
+                            <td class="text-start align-top" style="font-size: 0.94rem; white-space: pre-wrap;">${textOrDash(p.study)}</td>
+                            <td class="text-start align-top" style="font-size: 0.94rem; white-space: pre-wrap;">${textOrDash(p.action)}</td>
                         </tr>
                     `;
                 }
@@ -1715,7 +1725,64 @@
 
             if (!hasPdsa) {
                 const emptyMessage = currentModalQuarter !== 'Tahun' ? `Tidak ada penugasan PDSA untuk ${currentModalQuarter}.` : `Tidak ada penugasan PDSA untuk tahun ini.`;
-                tbodyPdsa.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-3">${emptyMessage}</td></tr>`;
+                tbodyPdsa.innerHTML = `<tr><td colspan="6" class="text-center text-secondary py-4" style="font-size: 0.96rem;">${emptyMessage}</td></tr>`;
+            }
+
+            // Update tombol dropdown "Edit PDSA" di ujung kanan atas tabel Status PDSA
+            const editPdsaWrap = document.getElementById('mdEditPdsaWrapper');
+            const editPdsaBtn = document.getElementById('mdBtnEditPdsa');
+            const editPdsaMenu = document.getElementById('mdEditPdsaMenu');
+            if (editPdsaWrap && editPdsaBtn && editPdsaMenu) {
+                if (!data.can_access_pdsa) {
+                    editPdsaWrap.classList.add('d-none');
+                } else {
+                    editPdsaWrap.classList.remove('d-none');
+                    const editableItems = existingPdsaList.filter(item => item.can_edit && item.edit_url);
+                    if (existingPdsaList.length === 0) {
+                        editPdsaBtn.disabled = true;
+                        editPdsaBtn.classList.add('opacity-50');
+                        editPdsaBtn.title = 'Belum ada penugasan PDSA pada periode ini';
+                        editPdsaMenu.innerHTML = '<li><span class="dropdown-item-text text-muted small">Belum ada PDSA untuk periode ini.</span></li>';
+                    } else if (editableItems.length === 0) {
+                        editPdsaBtn.disabled = false;
+                        editPdsaBtn.classList.remove('opacity-50');
+                        editPdsaBtn.title = 'Lihat status PDSA yang tersedia';
+                        editPdsaMenu.innerHTML = `<li class="dropdown-header fw-bold text-dark" style="font-size: 0.85rem;">Pilih PDSA (${existingPdsaList.length} tersedia)</li>`
+                            + existingPdsaList.map(item => `
+                                <li>
+                                    <span class="dropdown-item disabled d-flex justify-content-between align-items-center gap-2">
+                                        <span><strong>${escHtml(item.quarter)}</strong> <span class="badge bg-${item.color} ms-1">${escHtml(item.status)}</span></span>
+                                        <small class="text-muted">Terkunci</small>
+                                    </span>
+                                </li>
+                            `).join('');
+                    } else {
+                        editPdsaBtn.disabled = false;
+                        editPdsaBtn.classList.remove('opacity-50');
+                        editPdsaBtn.title = 'Pilih quarter PDSA yang ingin diisi atau diedit';
+                        editPdsaMenu.innerHTML = `<li class="dropdown-header fw-bold text-dark" style="font-size: 0.85rem;">Pilih PDSA yang ingin diisi / diedit</li>`
+                            + existingPdsaList.map(item => {
+                                if (item.can_edit && item.edit_url) {
+                                    return `
+                                        <li>
+                                            <a class="dropdown-item d-flex justify-content-between align-items-center gap-2" href="${item.edit_url}">
+                                                <span><strong>${escHtml(item.quarter)}</strong> <span class="badge bg-${item.color} ms-1">${escHtml(item.status)}</span></span>
+                                                <span class="text-primary fw-semibold" style="font-size: 0.85rem;">${escHtml(item.action_label || 'Edit PDSA')} &rarr;</span>
+                                            </a>
+                                        </li>
+                                    `;
+                                }
+                                return `
+                                    <li>
+                                        <span class="dropdown-item disabled d-flex justify-content-between align-items-center gap-2">
+                                            <span><strong>${escHtml(item.quarter)}</strong> <span class="badge bg-${item.color} ms-1">${escHtml(item.status)}</span></span>
+                                            <small class="text-muted">Terkunci</small>
+                                        </span>
+                                    </li>
+                                `;
+                            }).join('');
+                    }
+                }
             }
 
         // Configure Chart
@@ -1741,13 +1808,13 @@
                         data: activeHasilData,
                         borderColor: chartColor,
                         backgroundColor: bgColor,
-                        borderWidth: 2.5,
+                        borderWidth: 3,
                         tension: 0.35,
                         fill: modalChartType === 'line',
-                        pointRadius: 4,
+                        pointRadius: 5,
                         pointBackgroundColor: chartColor,
                         pointBorderColor: '#fff',
-                        pointBorderWidth: 1.5,
+                        pointBorderWidth: 2,
                         order: 0
                     },
                     {
@@ -1785,18 +1852,18 @@
                 layout: { padding: { bottom: 45 } },
                 scales: {
                     y: buildYScaleConfig(data.meta, activeHasilData, {
-                        fontSize: 10,
-                        fontWeight: '500',
-                        color: '#748194',
-                        padding: 6,
+                        fontSize: 12.5,
+                        fontWeight: '600',
+                        color: '#334155',
+                        padding: 8,
                         grid: { borderDash: [4, 4] }
                     }),
                     x: {
                         grid: { display: false },
                         ticks: {
-                            font: { size: 10 },
-                            color: '#748194',
-                            padding: 5
+                            font: { size: 12.5, weight: '600' },
+                            color: '#334155',
+                            padding: 6
                         }
                     }
                 }

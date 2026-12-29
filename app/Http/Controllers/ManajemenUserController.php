@@ -13,6 +13,32 @@ use Illuminate\Validation\Rule;
 class ManajemenUserController extends Controller
 {
     /**
+     * Daftar nama role terproteksi yang HANYA boleh ditetapkan/dikelola oleh Administrator (role_id === 1)
+     * agar isolasi SPI, Direktur, dan superadmin tidak dapat ditembus melalui Manajemen User.
+     */
+    public const PROTECTED_ROLE_NAMES = ['administrator', 'direktur', 'spi'];
+
+    private function isSuperAdmin(): bool
+    {
+        return (int) (Auth::user()?->role_id ?? 0) === 1;
+    }
+
+    /**
+     * Ambil daftar ID role terproteksi secara dinamis berdasarkan LOWER(TRIM(nama_role)).
+     *
+     * @return array<int, int>
+     */
+    private function protectedRoleIds(): array
+    {
+        return DB::table('tbl_role')
+            ->whereIn(DB::raw('LOWER(TRIM(nama_role))'), self::PROTECTED_ROLE_NAMES)
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->values()
+            ->all();
+    }
+
+    /**
      * Cek apakah user ini adalah satu-satunya akun Administrator yang masih aktif.
      */
     private function isOnlyActiveAdmin(User $user): bool
@@ -37,7 +63,13 @@ class ManajemenUserController extends Controller
             ? (int) $request->get('role_id')
             : null;
 
+        $isSuperAdmin = $this->isSuperAdmin();
+        $protectedRoleIds = $this->protectedRoleIds();
+
         $roles = DB::table('tbl_role')->orderByRaw(tbl_role::hierarchyOrderSql('nama_role'))->get();
+        $assignableRoles = $isSuperAdmin
+            ? $roles
+            : $roles->reject(fn ($r) => in_array((int) $r->id, $protectedRoleIds, true))->values();
         $units = DB::table('tbl_unit')->where('status_unit', 'aktif')->orderBy('nama_unit')->get();
 
         $query = DB::table('users')
@@ -86,6 +118,8 @@ class ManajemenUserController extends Controller
                 $u->unit_ids = $assigned->pluck('unit_id')->map(fn ($id) => (int) $id)->unique()->values()->all();
                 $u->unit_names = $assigned->pluck('nama_unit')->unique()->values()->all();
             }
+            $u->is_protected_role = in_array((int) $u->role_id, $protectedRoleIds, true);
+            $u->can_manage = $isSuperAdmin || !$u->is_protected_role;
         }
 
         $totalUser = DB::table('users')->count();
@@ -95,6 +129,8 @@ class ManajemenUserController extends Controller
         return view('menu.ManajemenUser.index', compact(
             'users',
             'roles',
+            'assignableRoles',
+            'isSuperAdmin',
             'units',
             'totalUser',
             'totalAktif',
@@ -145,6 +181,10 @@ class ManajemenUserController extends Controller
             'status_user'     => ['nullable', Rule::in(['aktif', 'non-aktif', 'pending'])],
         ], $this->validationMessages());
 
+        if (!$this->isSuperAdmin() && in_array((int) $request->role_id, $this->protectedRoleIds(), true)) {
+            abort(403, 'Hanya Administrator yang berhak menetapkan role Administrator, Direktur, atau SPI.');
+        }
+
         $unitIds = collect($request->input('unit_ids', []))
             ->when(empty($request->input('unit_ids')) && $request->filled('unit_id'), fn ($c) => $c->push($request->unit_id))
             ->map(fn ($id) => (int) $id)
@@ -182,6 +222,16 @@ class ManajemenUserController extends Controller
     public function update(Request $request, $id)
     {
         $user = User::findOrFail($id);
+
+        if (!$this->isSuperAdmin()) {
+            $protectedIds = $this->protectedRoleIds();
+            if (in_array((int) $user->role_id, $protectedIds, true)) {
+                abort(403, 'Akun dengan role Administrator, Direktur, atau SPI hanya dapat diubah oleh Administrator.');
+            }
+            if ($request->filled('role_id') && in_array((int) $request->role_id, $protectedIds, true)) {
+                abort(403, 'Hanya Administrator yang berhak menetapkan role Administrator, Direktur, atau SPI.');
+            }
+        }
 
         $request->validate([
             'nama_lengkap'    => ['required', 'string', 'max:255'],
@@ -246,6 +296,10 @@ class ManajemenUserController extends Controller
     {
         $user = User::findOrFail($id);
         $userId = (int) $user->id;
+
+        if (!$this->isSuperAdmin() && in_array((int) $user->role_id, $this->protectedRoleIds(), true)) {
+            abort(403, 'Akun dengan role Administrator, Direktur, atau SPI hanya dapat dihapus oleh Administrator.');
+        }
 
         if ((int) Auth::id() === $userId) {
             return redirect()->back()->with('error', 'Anda tidak dapat menghapus akun Anda sendiri.');

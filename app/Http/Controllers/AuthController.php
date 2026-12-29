@@ -20,20 +20,36 @@ class AuthController extends Controller
     public function login(Request $request)
     {
         $request->validate([
-            'username' => 'required',
-            'password' => 'required|min:5',
+            'username' => 'required|string',
+            'password' => 'required|string|min:5',
+        ], [
+            'username.required' => 'Nama pengguna wajib diisi.',
+            'password.required' => 'Kata sandi wajib diisi.',
+            'password.min' => 'Kata sandi minimal terdiri dari :min karakter.',
         ]);
 
-        if (
-            !Auth::attempt([
-                'username' => $request->username,
-                'password' => $request->password,
-                'status_user' => 'aktif'
-            ])
-        ) {
-            return back()->withErrors([
-                'username' => 'Username, password, atau akun belum aktif.'
-            ]);
+        $username = trim((string) $request->input('username'));
+        $password = (string) $request->input('password');
+
+        if (!Auth::attempt([
+            'username' => $username,
+            'password' => $password,
+            'status_user' => 'aktif',
+        ])) {
+            $existingUser = User::where('username', $username)->first();
+            if (
+                $existingUser
+                && Hash::check($password, (string) $existingUser->password)
+                && strtolower(trim((string) ($existingUser->status_user ?? ''))) !== 'aktif'
+            ) {
+                return back()
+                    ->withInput($request->only('username'))
+                    ->with('error', 'Akun Anda belum aktif atau telah dinonaktifkan. Silakan hubungi Administrator / Tim Mutu.');
+            }
+
+            return back()
+                ->withInput($request->only('username'))
+                ->with('error', 'Nama pengguna atau kata sandi salah. Silakan periksa kembali.');
         }
 
         $request->session()->regenerate();
@@ -94,6 +110,6 @@ class AuthController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route('login');
+        return redirect()->route('login')->with('success', 'Anda telah berhasil keluar dari SIMMUTU.');
     }
 }

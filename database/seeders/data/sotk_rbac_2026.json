@@ -3,6 +3,10 @@
         {
             "from_name": "Umum & Outsource",
             "to_name": "Umum & Perizinan"
+        },
+        {
+            "from_name": "Rawat jalan",
+            "to_name": "Rawat Jalan dan Hemodialisa"
         }
     ],
     "new_units": [
@@ -33,6 +37,10 @@
         {
             "from_unit_name": "Instalasi kamar operasi",
             "to_unit_name": "Kamar operasi"
+        },
+        {
+            "from_unit_name": "Hemodialisa",
+            "to_unit_name": "Rawat Jalan dan Hemodialisa"
         }
     ],
     "deactivate_units": [
@@ -74,15 +82,18 @@
             "starkes_dashboard"
         ],
         "Koordinator": [
+            "analisa_data",
             "analisa_spm",
             "audit_spi",
             "budaya_keselamatan",
             "dashboard",
+            "grafik_indikator",
             "ikp",
             "kamus_indikator",
             "laporan_analis",
             "laporan_spm",
-            "manajemen_risiko"
+            "manajemen_risiko",
+            "pdsa"
         ],
         "Manager": [
             "analisa_data",
@@ -105,6 +116,7 @@
         ],
         "SPI": [
             "audit_spi",
+            "budaya_keselamatan",
             "cap_dashboard_overview",
             "cap_spi_laporan_kelola",
             "cap_spi_laporan_lengkap",
@@ -113,6 +125,7 @@
             "cap_starkes_kelola",
             "dashboard",
             "grafik_indikator",
+            "ikp",
             "manajemen_risiko",
             "pelaporan_eksternal",
             "starkes_capaian",
@@ -144,7 +157,6 @@
             "dashboard",
             "dimensi_mutu",
             "grafik_indikator",
-            "hak_akses",
             "ikp",
             "jenis_indikator",
             "kamus_indikator",
@@ -152,7 +164,6 @@
             "laporan_analis",
             "laporan_spm",
             "laporan_validator",
-            "manage_role",
             "manajemen_risiko",
             "manajemen_unit",
             "manajemen_user",
@@ -196,21 +207,20 @@
             "nip": null,
             "username": "rukoyatur.rochmah",
             "email": "aiko@gmail.com",
-            "password": "$2y$12$\/ZyJ42cl0nN55Vn2LjyeKeY4mRXAgUMjVVxH4sqp5wf\/PsbWxVGSm",
+            "password": "$2y$12$/ZyJ42cl0nN55Vn2LjyeKeY4mRXAgUMjVVxH4sqp5wf/PsbWxVGSm",
             "profesi": "Medis",
             "atasan_langsung": null,
             "status_user": "aktif",
             "role_name": "Supervisor",
-            "primary_unit_name": "Hemodialisa",
+            "primary_unit_name": "Rawat Jalan dan Hemodialisa",
             "unit_names": [
-                "Hemodialisa",
+                "Rawat Jalan dan Hemodialisa",
                 "ICU",
                 "Instalasi gawat darurat",
                 "Kamar bersalin",
                 "Kamar operasi",
                 "NICU & PICU",
-                "Rawat inap",
-                "Rawat jalan"
+                "Rawat inap"
             ]
         }
     ],
@@ -300,7 +310,7 @@
             "email": "seni.maulida@rsazra.co.id",
             "nama_lengkap": "SENI MAULIDA FITALOKA, S.KEP., NERS, M.KEP",
             "role_name": "Manager",
-            "primary_unit_name": "Hemodialisa",
+            "primary_unit_name": "Rawat Jalan dan Hemodialisa",
             "status_user": "aktif"
         },
         {
@@ -324,7 +334,7 @@
             "email": "agus.darajat@rsazra.co.id",
             "nama_lengkap": "AGUS DARAJAT, Dr, Sp.A, M.Kes",
             "role_name": "Staff",
-            "primary_unit_name": "Rawat jalan",
+            "primary_unit_name": "Rawat Jalan dan Hemodialisa",
             "status_user": "aktif"
         },
         {
@@ -348,7 +358,7 @@
             "email": "beni.yulia@rsazra.co.id",
             "nama_lengkap": "BENI YULIA, AMK",
             "role_name": "Staff",
-            "primary_unit_name": "Rawat jalan",
+            "primary_unit_name": "Rawat Jalan dan Hemodialisa",
             "status_user": "aktif"
         },
         {
@@ -380,7 +390,7 @@
             "email": "dian.yustinanda@rsazra.co.id",
             "nama_lengkap": "DIAN YUSTINANDA, DR",
             "role_name": "Koordinator",
-            "primary_unit_name": "Hemodialisa",
+            "primary_unit_name": "Rawat Jalan dan Hemodialisa",
             "status_user": "aktif"
         },
         {
@@ -459,7 +469,7 @@
             "username": "khairun.nisa",
             "email": "khairun.nisa@rsazra.co.id",
             "nama_lengkap": "KHAIRUN NISA NURAKHYATI, S.Kep., Ns, MARS",
-            "role_name": "Koordinator",
+            "role_name": "SPI",
             "primary_unit_name": "SPI",
             "status_user": "aktif"
         },
@@ -636,7 +646,7 @@
             "email": "wita.rostania@rsazra.co.id",
             "nama_lengkap": "WITA ROSTANIA, DR., SP.A",
             "role_name": "Staff",
-            "primary_unit_name": "Rawat jalan",
+            "primary_unit_name": "Rawat Jalan dan Hemodialisa",
             "status_user": "aktif"
         },
         {
@@ -652,7 +662,7 @@
             "email": "yuliana@rsazra.co.id",
             "nama_lengkap": "YULIANA, AMK",
             "role_name": "Koordinator",
-            "primary_unit_name": "Hemodialisa",
+            "primary_unit_name": "Rawat Jalan dan Hemodialisa",
             "status_user": "aktif"
         },
         {
@@ -703,10 +713,9 @@
                 "Kamar bersalin",
                 "Kamar operasi",
                 "Rawat inap",
-                "Rawat jalan",
+                "Rawat Jalan dan Hemodialisa",
                 "ICU",
                 "NICU & PICU",
-                "Hemodialisa",
                 "Casemix"
             ]
         },
@@ -731,14 +740,13 @@
         {
             "username": "seni.maulida",
             "nama_lengkap": "SENI MAULIDA FITALOKA, S.KEP., NERS, M.KEP",
-            "primary_unit_name": "Hemodialisa",
+            "primary_unit_name": "Rawat Jalan dan Hemodialisa",
             "unit_names": [
                 "Keperawatan",
                 "Instalasi gawat darurat",
                 "Kamar operasi",
                 "Rawat inap",
-                "Rawat jalan",
-                "Hemodialisa",
+                "Rawat Jalan dan Hemodialisa",
                 "ICU",
                 "Kamar bersalin",
                 "NICU & PICU"
@@ -767,10 +775,9 @@
         {
             "username": "dian.yustinanda",
             "nama_lengkap": "DIAN YUSTINANDA, DR",
-            "primary_unit_name": "Hemodialisa",
+            "primary_unit_name": "Rawat Jalan dan Hemodialisa",
             "unit_names": [
-                "Hemodialisa",
-                "Rawat jalan"
+                "Rawat Jalan dan Hemodialisa"
             ]
         },
         {
@@ -785,10 +792,9 @@
         {
             "username": "yuliana",
             "nama_lengkap": "YULIANA, AMK",
-            "primary_unit_name": "Hemodialisa",
+            "primary_unit_name": "Rawat Jalan dan Hemodialisa",
             "unit_names": [
-                "Rawat jalan",
-                "Hemodialisa"
+                "Rawat Jalan dan Hemodialisa"
             ]
         },
         {

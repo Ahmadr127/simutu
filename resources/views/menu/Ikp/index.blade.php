@@ -325,9 +325,17 @@
                             <i class="bi bi-arrow-counterclockwise me-1"></i> Reset
                         </a>
                     </div>
-                    <a href="{{ route('ikp.create') }}" class="btn btn-sm btn-success fw-semibold px-3">
-                        <i class="bi bi-plus-lg me-1"></i> Buat Laporan IKP
-                    </a>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <a href="{{ route('ikp.export.rekap-pdf', request()->query()) }}"
+                           target="_blank"
+                           class="btn btn-sm btn-outline-danger fw-semibold px-3"
+                           title="Cetak PDF Rekap IKP sesuai filter aktif">
+                            <i class="bi bi-file-earmark-pdf me-1"></i> Export PDF Rekap
+                        </a>
+                        <a href="{{ route('ikp.create') }}" class="btn btn-sm btn-success fw-semibold px-3">
+                            <i class="bi bi-plus-lg me-1"></i> Buat Laporan IKP
+                        </a>
+                    </div>
                 </div>
             </form>
         </div>

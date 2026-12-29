@@ -156,14 +156,17 @@ class AnalisaController extends Controller
         $tanggalAnalisa = Carbon::createFromDate($tahun, $bulan, 1);
 
         $indikatorOwnerUnitId = DB::table('tbl_indikator')->where('id', $request->indikator_id)->value('unit_id');
+        if (!$indikatorOwnerUnitId) {
+            return response()->json(['success' => false, 'message' => 'Indikator tidak ditemukan.'], 404);
+        }
+
         if ($user->hasPermission('cap_indikator_semua_unit')) {
             $unitId = $request->unit_id ?? $indikatorOwnerUnitId ?? $user->unit_id;
         } else {
-            $candidateUnitId = (int) ($request->unit_id ?: ($indikatorOwnerUnitId ?: $user->unit_id));
-            if (!$user->hasUnit($candidateUnitId)) {
+            if (!$user->hasUnit((int) $indikatorOwnerUnitId)) {
                 return response()->json(['success' => false, 'message' => 'Akses unit ditolak.'], 403);
             }
-            $unitId = $candidateUnitId;
+            $unitId = (int) $indikatorOwnerUnitId;
         }
 
         DB::table('tbl_hasil_analisa')->updateOrInsert(

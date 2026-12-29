@@ -31,15 +31,18 @@ class SyncSotkAndRbac2026Seeder extends Seeder
 
         $now = now();
         $stats = [
-            'units_renamed'       => 0,
-            'units_created'       => 0,
-            'units_deactivated'   => 0,
-            'unit_users_moved'    => 0,
-            'roles_created'       => 0,
-            'roles_rbac_synced'   => 0,
-            'users_updated'       => 0,
-            'users_created'       => 0,
-            'multi_unit_synced'   => 0,
+            'units_renamed'         => 0,
+            'units_created'         => 0,
+            'units_deactivated'     => 0,
+            'unit_users_moved'      => 0,
+            'unit_indikators_moved' => 0,
+            'unit_spms_moved'       => 0,
+            'unit_pdsas_moved'      => 0,
+            'roles_created'         => 0,
+            'roles_rbac_synced'     => 0,
+            'users_updated'         => 0,
+            'users_created'         => 0,
+            'multi_unit_synced'     => 0,
         ];
 
         $touchedUserIds = [];
@@ -184,6 +187,19 @@ class SyncSotkAndRbac2026Seeder extends Seeder
                     }
 
                     DB::table('tbl_user_unit')->where('unit_id', $fromId)->delete();
+
+                    // Pindahkan master indikator, SPM, & penugasan PDSA (bila ada) dari unit lama ke unit tujuan
+                    $stats['unit_indikators_moved'] += DB::table('tbl_indikator')
+                        ->where('unit_id', $fromId)
+                        ->update(['unit_id' => $toId, 'updated_at' => $now]);
+
+                    $stats['unit_spms_moved'] += DB::table('tbl_spm')
+                        ->where('unit_id', $fromId)
+                        ->update(['unit_id' => $toId, 'updated_at' => $now]);
+
+                    $stats['unit_pdsas_moved'] += DB::table('tbl_pdsa_assignments')
+                        ->where('unit_id', $fromId)
+                        ->update(['unit_id' => $toId, 'updated_at' => $now]);
 
                     $deactivated = DB::table('tbl_unit')
                         ->where('id', $fromId)
@@ -404,6 +420,8 @@ class SyncSotkAndRbac2026Seeder extends Seeder
             $clean = trim((string) $name);
             if (strtolower($clean) === 'ns 7') {
                 $clean = 'Rawat inap';
+            } elseif (in_array(strtolower($clean), ['rawat jalan', 'hemodialisa'], true)) {
+                $clean = 'Rawat Jalan dan Hemodialisa';
             }
             $id = $unitIdByName[strtolower($clean)] ?? null;
             if ($id && !in_array($id, $orderedIds, true)) {

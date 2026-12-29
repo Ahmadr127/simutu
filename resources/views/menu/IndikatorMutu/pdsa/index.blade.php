@@ -250,7 +250,7 @@
                         </div>
                     </div>
 
-                    <table class="table table-striped" id="table1" data-empty-text="Belum ada data PDSA untuk filter ini.">
+                    <table class="table table-striped" id="table1" data-length-change="true" data-empty-text="Belum ada data PDSA untuk filter ini.">
                             <thead>
                                 <tr>
                                     <th class="text-center">NO</th>
@@ -419,7 +419,7 @@
                         </a>
                     </div>
 
-                    <table class="table table-striped" id="table1" data-empty-text="Belum ada data PDSA untuk filter ini.">
+                    <table class="table table-striped" id="table1" data-length-change="true" data-empty-text="Belum ada data PDSA untuk filter ini.">
                             <thead>
                                 <tr>
                                     <th class="text-center">NO</th>

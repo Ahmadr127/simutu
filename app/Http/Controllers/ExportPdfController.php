@@ -449,6 +449,12 @@ class ExportPdfController extends Controller
 
     public function exportCapaianTable(Request $request)
     {
+        $user = Auth::user();
+        $canAllUnits = $user && $user->hasPermission('cap_indikator_semua_unit');
+        if (!$canAllUnits && $request->filled('unit_id') && (!$user || !$user->hasUnit((int) $request->input('unit_id')))) {
+            abort(403, 'Anda tidak memiliki akses untuk mengekspor capaian unit lain.');
+        }
+
         $title = $request->input('title', 'CAPAIAN INDIKATOR MUTU');
         $tahun = $request->input('tahun', date('Y'));
         $unitName = $request->input('unit_name', '');
@@ -456,8 +462,6 @@ class ExportPdfController extends Controller
         $rows = json_decode($request->input('rows', '[]'), true) ?: [];
 
         // Enrich nama_spk_mou otomatis untuk indikator yang memiliki SPK/MoU (terisolasi per unit untuk non-Tim Mutu)
-        $user = Auth::user();
-        $canAllUnits = $user && $user->hasPermission('cap_indikator_semua_unit');
         if (!empty($rows)) {
             $names = array_values(array_unique(array_filter(array_column($rows, 'nama'))));
             if (!empty($names)) {
