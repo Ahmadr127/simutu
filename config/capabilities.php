@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Daftar 13 Capability Dinamis (izin fitur / ruang lingkup akses) yang disimpan
+ * Daftar 14 Capability Dinamis (izin fitur / ruang lingkup akses) yang disimpan
  * pada tbl_hak_akses bersama menu_key dan dikelola dari /hak-akses.
  *
  * Sengaja dipisahkan dari config/menu.php agar sidebar.blade.php hanya merender
@@ -31,6 +31,12 @@ return [
         'deskripsi' => 'Melihat seluruh insiden lintas unit, tab Just Culture, Master Pita/Matriks Risiko, dan Master Referensi',
         'grup'      => 'IKP & Manajemen Risiko',
         'sensitif'  => false,
+    ],
+    'cap_ikp_just_culture' => [
+        'label'     => 'Evaluasi & Cetak Formulir Just Culture IKP',
+        'deskripsi' => 'Mengisi, menyimpan, dan mencetak PDF Formulir Just Culture (Tab 5) untuk laporan IKP pada unit binaannya',
+        'grup'      => 'IKP & Manajemen Risiko',
+        'sensitif'  => true,
     ],
     'cap_mr_kelola_semua_unit' => [
         'label'     => 'Kelola Manajemen Risiko & Pelaporan Eksternal Lintas Unit',

@@ -451,7 +451,7 @@
         </a>
 
         <div class="d-flex flex-wrap gap-2">
-            @if ($isTimMutu)
+            @if (!empty($canJustCulture) || $isTimMutu)
                 <div class="btn-group">
                     <a href="{{ route('ikp.pdf', $ikp) }}" target="_blank" class="btn btn-sm btn-primary">
                         <i class="bi bi-file-earmark-pdf me-1"></i> Cetak PDF
@@ -625,7 +625,7 @@
                 <i class="bi bi-journal-check me-1"></i> Rekomendasi &amp; Tindak Lanjut
             </button>
         </li>
-        @if ($isTimMutu)
+        @if (!empty($canJustCulture) || $isTimMutu)
             <li class="nav-item" role="presentation">
                 <button class="nav-link" id="show-tab-e-btn" data-bs-toggle="tab" data-bs-target="#bagian-e" type="button" role="tab">
                     <i class="bi bi-diagram-3 me-1"></i> Just Culture
@@ -1022,8 +1022,8 @@
             </div>
         </div>
 
-        @if ($isTimMutu)
-            {{-- TAB 5: JUST CULTURE (KHUSUS TIM MUTU) --}}
+        @if (!empty($canJustCulture) || $isTimMutu)
+            {{-- TAB 5: JUST CULTURE (TIM MUTU & MANAGER UNIT BINAAN) --}}
             <div class="tab-pane fade" id="bagian-e" role="tabpanel">
                 <div class="card ikp-card mb-4">
                     <div class="card-body p-4">

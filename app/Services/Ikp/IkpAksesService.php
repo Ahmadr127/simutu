@@ -28,6 +28,32 @@ class IkpAksesService
         return $user !== null;
     }
 
+    /**
+     * Akses Tab 5 Evaluasi & Cetak PDF Just Culture:
+     * - Pemilik cap_ikp_semua_unit (Tim Mutu / Direktur / Administrator): semua unit.
+     * - Pemilik cap_ikp_just_culture (mis. Manager): hanya laporan IKP milik unit binaannya (Anti-IDOR).
+     */
+    public static function bisaJustCulture(?User $user, ?Ikp $ikp = null): bool
+    {
+        if (!$user) {
+            return false;
+        }
+
+        if (self::isTimMutu($user)) {
+            return true;
+        }
+
+        if (!$user->hasPermission('cap_ikp_just_culture')) {
+            return false;
+        }
+
+        if ($ikp === null) {
+            return true;
+        }
+
+        return $user->hasUnit((int) $ikp->unit_id);
+    }
+
     public static function bisaLihat(?User $user, Ikp $ikp): bool
     {
         return $user !== null

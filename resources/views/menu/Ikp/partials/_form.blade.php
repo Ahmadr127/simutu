@@ -405,7 +405,7 @@
                 <i class="bi bi-journal-check me-1"></i> Rekomendasi &amp; Tindak Lanjut
             </button>
         </li>
-        @if ($isTimMutu)
+        @if (!empty($canJustCulture) || $isTimMutu)
             <li class="nav-item" role="presentation">
                 <button class="nav-link" id="tab-e-btn" data-bs-toggle="tab" data-bs-target="#bagian-e" data-step-label="Just Culture" type="button" role="tab">
                     <i class="bi bi-diagram-3 me-1"></i> Just Culture
@@ -1153,9 +1153,9 @@
                         @include('menu.Ikp.partials._tab_rekomendasi', ['standaloneForm' => false])
                     </div>
 
-                    @if ($isTimMutu)
+                    @if (!empty($canJustCulture) || $isTimMutu)
                         {{-- ============================================================
-                             TAB 5: JUST CULTURE (KHUSUS TIM MUTU)
+                             TAB 5: JUST CULTURE (TIM MUTU & MANAGER UNIT BINAAN)
                         ============================================================ --}}
                         <div class="tab-pane fade" id="bagian-e" role="tabpanel">
                             @include('menu.Ikp.partials._tab_just_culture', ['standaloneForm' => false])

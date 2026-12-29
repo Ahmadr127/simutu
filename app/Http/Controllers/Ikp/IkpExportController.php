@@ -215,8 +215,8 @@ class IkpExportController extends Controller
             abort(403, 'Anda tidak berhak mencetak laporan IKP ini.');
         }
 
-        $isTimMutu = IkpAksesService::isTimMutu($user);
-        $includeJustCulture = $isTimMutu && $request->boolean('include_just_culture');
+        $canJustCulture = IkpAksesService::bisaJustCulture($user, $ikp);
+        $includeJustCulture = $canJustCulture && $request->boolean('include_just_culture');
 
         $ikp->load([
             'unit', 'pembuat', 'rekomendasiPengubah', 'justCulturePengubah', 'attachments.uploader',
@@ -282,8 +282,8 @@ class IkpExportController extends Controller
     public function justCulturePdf(Ikp $ikp): Response
     {
         $user = Auth::user();
-        if (!IkpAksesService::isTimMutu($user)) {
-            abort(403, 'Hanya Tim Mutu yang berhak mencetak Formulir Evaluasi Just Culture.');
+        if (!IkpAksesService::bisaJustCulture($user, $ikp)) {
+            abort(403, 'Anda tidak berhak mencetak Formulir Evaluasi Just Culture untuk laporan IKP ini.');
         }
 
         $ikp->load(['unit', 'pembuat', 'justCulturePengubah', 'jenisInsiden', 'unitTerkait']);

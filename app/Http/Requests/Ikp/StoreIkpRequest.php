@@ -162,11 +162,15 @@ class StoreIkpRequest extends FormRequest
                 $rules[$field . '.*'] = ['string', 'exists:tbl_ikp_checklist_tindakan,kode'];
             }
 
-        // Tab 4 & Tab 5 (khusus Tim Mutu)
+        // Tab 4 (khusus Tim Mutu)
         if ($isTimMutu) {
             $rules['skp_kode'] = ['nullable', 'string', Rule::in(['SKP 1', 'SKP 2', 'SKP 3', 'SKP 4', 'SKP 5', 'SKP 6', 'NON_SKP'])];
             $rules['rekomendasi_mutu'] = ['nullable', 'string'];
             $rules['tindak_lanjut_mutu'] = ['nullable', 'string'];
+        }
+
+        // Tab 5 — Just Culture (Tim Mutu & pemilik cap_ikp_just_culture seperti Manager)
+        if ($isTimMutu || IkpAksesService::bisaJustCulture($this->user())) {
             $rules['just_culture_data'] = ['nullable', 'array'];
             $rules['just_culture_kategori'] = ['nullable', 'string', Rule::in(['human_error', 'at_risk', 'reckless'])];
             $rules['just_culture_kesimpulan'] = ['nullable', 'string'];

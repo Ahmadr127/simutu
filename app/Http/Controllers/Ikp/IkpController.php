@@ -368,6 +368,7 @@ class IkpController extends Controller
         return view('menu.Ikp.show', [
             'ikp' => $ikp,
             'isTimMutu' => IkpAksesService::isTimMutu($user),
+            'canJustCulture' => IkpAksesService::bisaJustCulture($user, $ikp),
             'bisaUbah' => IkpAksesService::bisaUbah($user, $ikp) && !$isPeriodeLocked,
             'bisaHapus' => IkpAksesService::bisaHapus($user, $ikp) && !$isPeriodeLocked,
             'isPeriodeLocked' => $isPeriodeLocked,
@@ -401,6 +402,7 @@ class IkpController extends Controller
             [
                 'ikp' => $ikp,
                 'isTimMutu' => $isTimMutu,
+                'canJustCulture' => IkpAksesService::bisaJustCulture($user, $ikp),
                 'selectedPivots' => $this->extractSelectedPivots($ikp),
                 'mode' => 'edit',
                 'skpList' => config('ikp.skp', []),
@@ -502,13 +504,23 @@ class IkpController extends Controller
     }
 
     /**
-     * Simpan Evaluasi Just Culture RS Azra (Bagian I–VI) oleh Tim Mutu (Tab 5).
+     * Simpan Evaluasi Just Culture RS Azra (Bagian I–VI) oleh Tim Mutu atau Manager unit binaan (Tab 5).
      */
     public function saveJustCulture(Request $request, Ikp $ikp): RedirectResponse
     {
         $user = Auth::user();
-        if (!IkpAksesService::isTimMutu($user)) {
-            abort(403, 'Hanya Tim Mutu yang berhak mengakses formulir Just Culture.');
+        if (!IkpAksesService::bisaJustCulture($user, $ikp)) {
+            abort(403, 'Anda tidak memiliki akses ke formulir Just Culture untuk laporan IKP ini.');
+        }
+
+        $isTimMutu = IkpAksesService::isTimMutu($user);
+        if (!$isTimMutu) {
+            if ($ikp->status_laporan === Ikp::STATUS_SELESAI) {
+                abort(403, 'Laporan IKP sudah berstatus Selesai. Formulir Just Culture terkunci untuk akun unit.');
+            }
+            if ($ikp->tgl_waktu_insiden) {
+                PeriodeLockService::abortIfLocked((int) $ikp->tgl_waktu_insiden->year, (int) $ikp->tgl_waktu_insiden->month, $user);
+            }
         }
 
         $validated = $request->validate([
@@ -533,8 +545,8 @@ class IkpController extends Controller
         $ikp->just_culture_kesimpulan = $ringkasan !== '' ? $ringkasan : null;
         $ikp->just_culture_updated_by = $user->id;
         $ikp->just_culture_updated_at = now();
-        // Otomatis naik ke tahap Investigasi saat Tim Mutu mulai mengisi Tab 5
-        if (in_array($ikp->status_laporan, [Ikp::STATUS_DRAFT, Ikp::STATUS_DILAPORKAN], true)) {
+        // Otomatis naik ke tahap Investigasi hanya saat Tim Mutu mulai mengisi Tab 5
+        if ($isTimMutu && in_array($ikp->status_laporan, [Ikp::STATUS_DRAFT, Ikp::STATUS_DILAPORKAN], true)) {
             $ikp->status_laporan = Ikp::STATUS_INVESTIGASI;
         }
         $ikp->updated_by = $user->id;
@@ -898,7 +910,7 @@ class IkpController extends Controller
             $payload[$field] = ($val === '') ? null : $val;
         }
 
-        // Tab 4 & Tab 5 — khusus Tim Mutu saat edit (Unit tidak dapat mengubah kolom ini)
+        // Tab 4 — khusus Tim Mutu saat edit
         if ($isTimMutu && $existing) {
             if ($request->has('skp_kode') || $request->has('rekomendasi_mutu') || $request->has('tindak_lanjut_mutu')) {
                 $newSkp = ($validated['skp_kode'] ?? '') !== '' ? $validated['skp_kode'] : null;
@@ -918,7 +930,10 @@ class IkpController extends Controller
                     $payload['rekomendasi_updated_at'] = now();
                 }
             }
+        }
 
+        // Tab 5 — Just Culture (Tim Mutu & pemilik cap_ikp_just_culture untuk unit binaan)
+        if ($existing && IkpAksesService::bisaJustCulture($user, $existing)) {
             if ($request->has('just_culture_data') || $request->has('just_culture_kategori') || $request->has('just_culture_kesimpulan')) {
                 $jcData = $this->sanitizeJustCultureData($validated['just_culture_data'] ?? []);
                 $kategori = $validated['just_culture_kategori'] ?? ($jcData['kategori_perilaku'] ?? null);
