@@ -357,13 +357,15 @@
                                     @forelse ($spms as $spm)
                                         @php
                                             $isChecked = $spm->status_di_periode === 'aktif';
-                                            $targetText = $spm->arah_target === 'range'
-                                                ? rtrim(rtrim((string) $spm->target_min, '0'), '.') . ' - ' . rtrim(rtrim((string) $spm->target_max, '0'), '.') . '%'
-                                                : (($spm->arah_target === 'lebih_kecil' ? '≤ ' : '≥ ') . rtrim(rtrim((string) $spm->target_spm, '0'), '.') . '%');
+                                            $targetText = \App\Models\Spm::formatTargetRow($spm);
+                                            $spmUnitIdsList = $spm->unit_ids ?? [$spm->unit_id];
+                                            $spmUnitLabel = $spm->unit_label ?? ($spm->nama_unit ?? '-');
+                                            $spmIsMulti = !empty($spm->is_multi_unit);
                                         @endphp
                                         <tr class="row-item-spm"
                                             data-unit="{{ $spm->unit_id }}"
-                                            data-search="{{ strtolower($spm->nama_spm . ' ' . ($spm->nama_unit ?? '') . ' ' . ($spm->sub_unit ?? '')) }}">
+                                            data-units=",{{ implode(',', $spmUnitIdsList) }},"
+                                            data-search="{{ strtolower($spm->nama_spm . ' ' . $spmUnitLabel . ' ' . ($spm->sub_unit ?? '')) }}">
                                             <td class="text-center">
                                                 <input type="checkbox"
                                                     class="form-check-input item-check-spm"
@@ -383,7 +385,17 @@
                                                 @endif
                                             </td>
                                             <td class="small">
-                                                <div>{{ $spm->nama_unit ?? '-' }}</div>
+                                                @if ($spmIsMulti)
+                                                    <div class="d-flex flex-wrap gap-1">
+                                                        @foreach ($spm->units_list as $uRow)
+                                                            <span class="badge bg-light text-dark border fw-normal" style="font-size:0.7rem;">
+                                                                {{ $uRow['nama_unit'] }}
+                                                            </span>
+                                                        @endforeach
+                                                    </div>
+                                                @else
+                                                    <div>{{ $spmUnitLabel }}</div>
+                                                @endif
                                                 @if (!empty($spm->sub_unit))
                                                     <div class="text-muted" style="font-size: 0.72rem;">{{ $spm->sub_unit }}</div>
                                                 @endif
@@ -440,7 +452,8 @@ document.addEventListener('DOMContentLoaded', function () {
             const qVal = searchEl ? searchEl.value.trim().toLowerCase() : '';
 
             rows.forEach(function (tr) {
-                const matchUnit = !uVal || tr.dataset.unit === uVal;
+                const matchUnit = !uVal
+                    || (tr.dataset.units ? tr.dataset.units.includes(',' + uVal + ',') : tr.dataset.unit === uVal);
                 const matchKat = !kVal || (tr.dataset.kategori || '').includes(kVal);
                 const matchSearch = !qVal || (tr.dataset.search || '').includes(qVal);
                 tr.style.display = (matchUnit && matchKat && matchSearch) ? '' : 'none';

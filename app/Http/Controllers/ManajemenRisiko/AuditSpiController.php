@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -80,6 +81,125 @@ class AuditSpiController extends Controller
         return $user->hasPermission('cap_spi_verifikasi');
     }
 
+    /**
+     * Hak unggah & kelola bukti tindak lanjut Audit SPI untuk unit sendiri:
+     * Koordinator / Supervisor / Manager (cap_spi_upload) atau SPI/Admin (cap_spi_verifikasi).
+     * Role Staff tanpa cap_spi_upload bersifat read-only.
+     */
+    public static function canUploadEvidence(?User $user): bool
+    {
+        if (!$user) {
+            return false;
+        }
+
+        return $user->hasPermission('cap_spi_upload') || $user->hasPermission('cap_spi_verifikasi');
+    }
+
+    /**
+     * Hak verifikasi Tahap 1 oleh Manager/Supervisor unit terkait (berbasis izin dinamis laporan_validator).
+     */
+    public static function canManagerVerify(?User $user, ?SpiAudit $audit = null): bool
+    {
+        if (!$user) {
+            return false;
+        }
+
+        if ((int) $user->role_id === 1) {
+            return true;
+        }
+
+        if (!$user->hasPermission('laporan_validator')) {
+            return false;
+        }
+
+        if ($audit === null) {
+            return true;
+        }
+
+        return $user->hasUnit((int) $audit->unit_id);
+    }
+
+    /**
+     * Cek apakah suatu unit memiliki minimal 1 user aktif ber-izin laporan_validator (Manager / Supervisor,
+     * tidak menghitung Administrator #1) pada users.unit_id maupun tbl_user_unit agar alur 2 tahap tidak macet.
+     */
+    private function unitHasActiveValidator(int $unitId): bool
+    {
+        $validatorRoleIds = DB::table('tbl_hak_akses')
+            ->where('menu_key', 'laporan_validator')
+            ->where('role_id', '!=', 1)
+            ->pluck('role_id')
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        if (empty($validatorRoleIds)) {
+            return false;
+        }
+
+        $hasPrimary = DB::table('users')
+            ->where('status_user', 'aktif')
+            ->whereIn('role_id', $validatorRoleIds)
+            ->where('unit_id', $unitId)
+            ->exists();
+
+        if ($hasPrimary) {
+            return true;
+        }
+
+        return DB::table('tbl_user_unit as uu')
+            ->join('users as u', 'u.id', '=', 'uu.user_id')
+            ->where('u.status_user', 'aktif')
+            ->whereIn('u.role_id', $validatorRoleIds)
+            ->where('uu.unit_id', $unitId)
+            ->exists();
+    }
+
+    /**
+     * Kelompokkan daftar baris poin SpiAudit menjadi 1 grup per (Temuan/Batch + Unit) tanpa rowspan.
+     *
+     * @param  \Illuminate\Support\Collection<int, SpiAudit>  $audits
+     * @return array<int, array<string, mixed>>
+     */
+    private function groupAudits($audits): array
+    {
+        $groups = [];
+        foreach ($audits as $audit) {
+            $key = $audit->resolvedGroupKey();
+            if (!isset($groups[$key])) {
+                $tglDate = $audit->tanggal_audit ?? $audit->created_at;
+                $groups[$key] = [
+                    'group_key' => $key,
+                    'temuan_group_id' => $audit->temuan_group_id,
+                    'tahun' => (int) $audit->tahun,
+                    'quarter' => (string) $audit->quarter,
+                    'tanggal_audit_iso' => $tglDate ? $tglDate->format('Y-m-d') : '',
+                    'tanggal_audit_label' => $tglDate ? $tglDate->format('d/m/Y') : '-',
+                    'unit_id' => (int) $audit->unit_id,
+                    'nama_unit' => $audit->unit?->nama_unit ?? '-',
+                    'judul_temuan' => (string) $audit->judul_temuan,
+                    'items' => [],
+                ];
+            }
+            $groups[$key]['items'][] = $audit;
+        }
+
+        $result = [];
+        foreach ($groups as $g) {
+            usort($g['items'], fn (SpiAudit $a, SpiAudit $b) => (($a->nomor_poin ?? 9999) <=> ($b->nomor_poin ?? 9999)) ?: ($a->id <=> $b->id));
+            $tot = count($g['items']);
+            $ter = count(array_filter($g['items'], fn (SpiAudit $a) => $a->status_verifikasi === SpiAudit::STATUS_TERPENUHI));
+            $g['total'] = $tot;
+            $g['terpenuhi'] = $ter;
+            $g['persen'] = $tot > 0 ? (int) round(($ter / $tot) * 100) : 0;
+            $g['audit_ids'] = array_map(fn (SpiAudit $a) => (int) $a->id, $g['items']);
+            $result[] = $g;
+        }
+
+        return $result;
+    }
+
     private function canAccessAudit(User $user, SpiAudit $audit): bool
     {
         if (self::isOversight($user)) {
@@ -94,9 +214,14 @@ class AuditSpiController extends Controller
         $user = Auth::user();
         $isOversight = self::isOversight($user);
         $canVerify = self::canVerify($user);
+        $canUpload = self::canUploadEvidence($user);
+        $canManagerVerify = self::canManagerVerify($user);
 
         $tahunBerjalan = PeriodeLockService::getActiveYear();
         $currentQuarter = 'Q' . (int) ceil(now()->month / 3);
+        $defaultAuditDate = ((int) now()->year === $tahunBerjalan)
+            ? now()->format('Y-m-d')
+            : sprintf('%04d-01-01', $tahunBerjalan);
 
         $selectedTahun = $request->filled('tahun') ? (int) $request->input('tahun') : $tahunBerjalan;
         $isPeriodeLocked = PeriodeLockService::isYearLocked($selectedTahun, $user);
@@ -161,11 +286,19 @@ class AuditSpiController extends Controller
 
         // Daftar temuan terfilter — hanya eager load relasi yang dipakai tabel & modal
         $audits = (clone $baseQuery)
-            ->with(['unit:id,nama_unit', 'attachments.uploader:id,nama_lengkap,username'])
+            ->with([
+                'unit:id,nama_unit',
+                'attachments.uploader:id,nama_lengkap,username',
+                'managerVerifier:id,nama_lengkap,username',
+                'verifier:id,nama_lengkap,username',
+            ])
             ->when($selectedQuarter !== '', fn ($qb) => $qb->where('quarter', $selectedQuarter))
-            ->when($selectedStatus !== '', function ($qb) use ($selectedStatus) {
+            ->when($selectedStatus !== '', function ($qb) use ($selectedStatus, $canManagerVerify) {
                 if ($selectedStatus === 'perlu_tl') {
-                    $qb->whereIn('status_verifikasi', ['belum_upload', 'revisi']);
+                    $statuses = $canManagerVerify
+                        ? [SpiAudit::STATUS_BELUM_UPLOAD, SpiAudit::STATUS_REVISI, SpiAudit::STATUS_MENUNGGU_MANAGER]
+                        : [SpiAudit::STATUS_BELUM_UPLOAD, SpiAudit::STATUS_REVISI];
+                    $qb->whereIn('status_verifikasi', $statuses);
                 } else {
                     $qb->where('status_verifikasi', $selectedStatus);
                 }
@@ -179,28 +312,34 @@ class AuditSpiController extends Controller
             })
             ->orderByRaw("CASE
                 WHEN status_verifikasi = 'revisi' THEN 1
-                WHEN status_verifikasi = 'menunggu_verifikasi' THEN 2
-                WHEN status_verifikasi = 'belum_upload' THEN 3
-                WHEN status_verifikasi = 'tidak_terpenuhi' THEN 4
-                WHEN status_verifikasi = 'terpenuhi' THEN 5
-                ELSE 6 END ASC")
+                WHEN status_verifikasi = 'menunggu_verifikasi_manager' THEN 2
+                WHEN status_verifikasi = 'menunggu_verifikasi' THEN 3
+                WHEN status_verifikasi = 'belum_upload' THEN 4
+                WHEN status_verifikasi = 'tidak_terpenuhi' THEN 5
+                WHEN status_verifikasi = 'terpenuhi' THEN 6
+                ELSE 7 END ASC")
             ->orderBy('quarter')
-            ->orderByDesc('id')
+            ->orderByRaw('COALESCE(nomor_poin, 9999) ASC')
+            ->orderBy('id')
             ->get();
 
         $totalTemuan = $audits->count();
         $terpenuhiCount = $audits->where('status_verifikasi', SpiAudit::STATUS_TERPENUHI)->count();
+        $menungguManagerCount = $audits->where('status_verifikasi', SpiAudit::STATUS_MENUNGGU_MANAGER)->count();
         $menungguCount = $audits->where('status_verifikasi', SpiAudit::STATUS_MENUNGGU)->count();
         $revisiCount = $audits->where('status_verifikasi', SpiAudit::STATUS_REVISI)->count();
         $belumUploadCount = $audits->where('status_verifikasi', SpiAudit::STATUS_BELUM_UPLOAD)->count();
         $tidakTerpenuhiCount = $audits->where('status_verifikasi', SpiAudit::STATUS_TIDAK_TERPENUHI)->count();
         $persenCapaian = $totalTemuan > 0 ? (int) round(($terpenuhiCount / $totalTemuan) * 100) : 0;
 
+        $auditGroups = $this->groupAudits($audits);
+
         // Rekap per Unit (Total Poin Rekomendasi, Terpenuhi, %) + Total Keseluruhan
         $unitRecap = $audits->groupBy('unit_id')->map(function ($items) {
             $tot = $items->count();
             $ter = $items->where('status_verifikasi', SpiAudit::STATUS_TERPENUHI)->count();
             $tid = $items->where('status_verifikasi', SpiAudit::STATUS_TIDAK_TERPENUHI)->count();
+            $menMgr = $items->where('status_verifikasi', SpiAudit::STATUS_MENUNGGU_MANAGER)->count();
             $men = $items->where('status_verifikasi', SpiAudit::STATUS_MENUNGGU)->count();
             $rev = $items->where('status_verifikasi', SpiAudit::STATUS_REVISI)->count();
             $bel = $items->where('status_verifikasi', SpiAudit::STATUS_BELUM_UPLOAD)->count();
@@ -211,6 +350,7 @@ class AuditSpiController extends Controller
                 'total' => $tot,
                 'terpenuhi' => $ter,
                 'tidak_terpenuhi' => $tid,
+                'menunggu_manager' => $menMgr,
                 'menunggu' => $men,
                 'revisi' => $rev,
                 'belum_upload' => $bel,
@@ -234,18 +374,26 @@ class AuditSpiController extends Controller
             ? MasterCacheService::spiReportsCount($selectedTahun)
             : 0;
 
+        $lockedYears = array_values(array_filter($tahunList, fn ($y) => PeriodeLockService::isYearNonAktif((int) $y)));
+
         return view('menu.AuditSpi.index', [
             'isOversight' => $isOversight,
             'canSelectUnit' => $canSelectUnit,
             'canVerify' => $canVerify,
+            'canUpload' => $canUpload,
+            'canManagerVerify' => $canManagerVerify,
             'canViewFullReports' => $canViewFullReports,
             'canManageAttachments' => self::canManageAttachments($user),
             'audits' => $audits,
+            'auditGroups' => $auditGroups,
             'unitRecap' => $unitRecap,
             'units' => $units,
             'activeUnits' => $activeUnits,
             'auditTargetUnits' => $auditTargetUnits,
             'tahunList' => $tahunList,
+            'activePeriodYear' => $tahunBerjalan,
+            'defaultAuditDate' => $defaultAuditDate,
+            'lockedYears' => $lockedYears,
             'selectedTahun' => $selectedTahun,
             'isPeriodeLocked' => $isPeriodeLocked,
             'lockBanner' => $lockBanner,
@@ -260,6 +408,7 @@ class AuditSpiController extends Controller
                 'total' => $totalTemuan,
                 'terpenuhi' => $terpenuhiCount,
                 'tidak_terpenuhi' => $tidakTerpenuhiCount,
+                'menunggu_manager' => $menungguManagerCount,
                 'menunggu' => $menungguCount,
                 'revisi' => $revisiCount,
                 'belum_upload' => $belumUploadCount,
@@ -331,22 +480,23 @@ class AuditSpiController extends Controller
         $judulTemuan = trim($validated['judul_temuan']);
         $totalPoints = count($points);
         $createdCount = 0;
+        $temuanGroupId = (string) Str::uuid();
 
-        DB::transaction(function () use ($unitIds, $points, $totalPoints, $tahun, $validated, $judulTemuan, $user, &$createdCount) {
+        DB::transaction(function () use ($temuanGroupId, $unitIds, $points, $tahun, $validated, $judulTemuan, $user, &$createdCount) {
             foreach ($unitIds as $uId) {
                 foreach ($points as $idx => $pt) {
                     $num = $idx + 1;
-                    $formattedRek = $totalPoints > 1
-                        ? (preg_match('/^(poin\s+)?\d+[\.\):]\s*/i', $pt) ? $pt : "Poin {$num}. {$pt}")
-                        : $pt;
+                    $cleanPt = trim((string) preg_replace('/^Poin\s+\d+\.\s*/iu', '', $pt));
 
                     SpiAudit::create([
+                        'temuan_group_id' => $temuanGroupId,
+                        'nomor_poin' => $num,
                         'tahun' => $tahun,
                         'quarter' => $validated['quarter'],
                         'tanggal_audit' => $validated['tanggal_audit'],
                         'unit_id' => $uId,
                         'judul_temuan' => $judulTemuan,
-                        'rekomendasi' => $formattedRek,
+                        'rekomendasi' => $cleanPt !== '' ? $cleanPt : $pt,
                         'status_verifikasi' => SpiAudit::STATUS_BELUM_UPLOAD,
                         'created_by' => $user->id,
                     ]);
@@ -408,15 +558,55 @@ class AuditSpiController extends Controller
         }
         $audit->delete();
 
-        return back()->with('success', 'Temuan Audit SPI berhasil dihapus.');
+        return back()->with('success', 'Poin temuan Audit SPI berhasil dihapus.');
     }
 
     /**
-     * Upload / Tambah Bukti Dokumen oleh Unit (saat belum_upload / menunggu_verifikasi / revisi) atau SPI / Tim Mutu / Admin.
+     * Hapus seluruh poin dalam 1 grup temuan + unit sekaligus (khusus SPI / Administrator).
+     */
+    public function destroyGroup(Request $request): RedirectResponse
+    {
+        $user = Auth::user();
+        if (!self::canVerify($user)) {
+            abort(403, 'Hanya SPI atau Administrator yang dapat menghapus temuan Audit SPI.');
+        }
+
+        $validated = $request->validate([
+            'audit_ids' => ['required', 'array', 'min:1'],
+            'audit_ids.*' => ['integer', 'exists:tbl_spi_audits,id'],
+        ]);
+
+        $audits = SpiAudit::with('attachments')->whereIn('id', $validated['audit_ids'])->get();
+        $deletedCount = 0;
+
+        DB::transaction(function () use ($audits, &$deletedCount) {
+            foreach ($audits as $audit) {
+                foreach ($audit->attachments as $att) {
+                    if ($att->file_path && Storage::disk('local')->exists($att->file_path)) {
+                        Storage::disk('local')->delete($att->file_path);
+                    }
+                }
+                $audit->delete();
+                $deletedCount++;
+            }
+        });
+
+        return back()->with('success', "Temuan Audit SPI ({$deletedCount} poin rekomendasi) berhasil dihapus.");
+    }
+
+    /**
+     * Upload / Tambah Bukti Dokumen oleh Unit (Koordinator/Supervisor/Manager dengan cap_spi_upload) atau SPI/Admin.
+     * Alur 2 Tahap:
+     * - Upload oleh Manager/Supervisor (laporan_validator) atau SPI/Admin -> langsung Menunggu Verifikasi SPI.
+     * - Upload oleh Koordinator -> Menunggu Verifikasi Manager bila unit punya validator aktif; bypass ke SPI bila tidak ada Manager.
      */
     public function uploadBukti(Request $request, SpiAudit $audit): RedirectResponse
     {
         $user = Auth::user();
+        if (!self::canUploadEvidence($user)) {
+            abort(403, 'Role Anda tidak memiliki izin untuk mengunggah bukti tindak lanjut Audit SPI.');
+        }
+
         $canManage = self::canManageAttachments($user);
 
         if (!$canManage) {
@@ -424,8 +614,11 @@ class AuditSpiController extends Controller
                 abort(403, 'Anda tidak berhak mengunggah bukti untuk unit lain.');
             }
             PeriodeLockService::abortIfLocked((int) $audit->tahun, $audit->tanggal_audit ? (int) $audit->tanggal_audit->month : null, $user);
-            if (!$audit->unitBisaKelolaBukti()) {
-                abort(403, 'Unggah bukti terkunci karena status temuan Audit SPI sudah diverifikasi.');
+            if (!$audit->bisaKelolaBuktiOleh($user)) {
+                $reason = ($audit->status_verifikasi === SpiAudit::STATUS_MENUNGGU && $audit->manager_verified_by !== null)
+                    ? 'Bukti terkunci karena sudah diverifikasi Manager — hubungi Manager/SPI jika perlu revisi.'
+                    : 'Unggah bukti terkunci karena status temuan Audit SPI sudah diverifikasi final.';
+                abort(403, $reason);
             }
         }
 
@@ -439,7 +632,38 @@ class AuditSpiController extends Controller
             'lampiran.*.max' => 'Ukuran setiap file maksimal 5 MB.',
         ]);
 
-        DB::transaction(function () use ($audit, $request, $user, $canManage) {
+        $isValidator = $user->hasPermission('laporan_validator');
+        $targetStatus = SpiAudit::STATUS_MENUNGGU;
+        $statusPayload = [];
+
+        if ($canManage || $isValidator) {
+            $targetStatus = SpiAudit::STATUS_MENUNGGU;
+            $statusPayload = [
+                'status_verifikasi' => $targetStatus,
+                'manager_verified_by' => $user->id,
+                'manager_verified_at' => now(),
+                'manager_catatan' => null,
+            ];
+        } elseif ($this->unitHasActiveValidator((int) $audit->unit_id)) {
+            $targetStatus = SpiAudit::STATUS_MENUNGGU_MANAGER;
+            $statusPayload = [
+                'status_verifikasi' => $targetStatus,
+                'manager_verified_by' => null,
+                'manager_verified_at' => null,
+                'manager_catatan' => null,
+            ];
+        } else {
+            // Bypass aman untuk unit tanpa Manager/Supervisor aktif agar tidak macet
+            $targetStatus = SpiAudit::STATUS_MENUNGGU;
+            $statusPayload = [
+                'status_verifikasi' => $targetStatus,
+                'manager_verified_by' => null,
+                'manager_verified_at' => null,
+                'manager_catatan' => null,
+            ];
+        }
+
+        DB::transaction(function () use ($audit, $request, $user, $canManage, $statusPayload) {
             foreach ($request->file('lampiran', []) as $file) {
                 if (!$file || !$file->isValid()) {
                     continue;
@@ -455,22 +679,28 @@ class AuditSpiController extends Controller
             }
 
             if (!$canManage || in_array($audit->status_verifikasi, [SpiAudit::STATUS_BELUM_UPLOAD, SpiAudit::STATUS_REVISI], true)) {
-                $audit->update([
-                    'status_verifikasi' => SpiAudit::STATUS_MENUNGGU,
-                ]);
+                $audit->update($statusPayload);
             }
         });
 
-        return back()->with('success', 'Dokumen bukti tindak lanjut berhasil diunggah dan menunggu verifikasi SPI.');
+        $msg = $targetStatus === SpiAudit::STATUS_MENUNGGU_MANAGER
+            ? 'Dokumen bukti tindak lanjut berhasil diunggah dan menunggu verifikasi Manager unit.'
+            : 'Dokumen bukti tindak lanjut berhasil diunggah dan diteruskan ke antrean verifikasi SPI.';
+
+        return back()->with('success', $msg);
     }
 
     /**
      * Ganti dokumen bukti yang sudah terunggah jika terjadi salah upload
-     * (Unit saat menunggu_verifikasi / revisi / belum_upload, atau SPI / Tim Mutu / Admin kapan saja).
+     * (Unit dengan cap_spi_upload saat belum_upload / revisi, atau SPI / Admin kapan saja).
      */
     public function replaceAttachment(Request $request, SpiAttachment $attachment): RedirectResponse
     {
         $user = Auth::user();
+        if (!self::canUploadEvidence($user)) {
+            abort(403, 'Role Anda tidak memiliki izin untuk mengelola dokumen bukti Audit SPI.');
+        }
+
         $audit = $attachment->audit;
         $canManage = self::canManageAttachments($user);
 
@@ -481,8 +711,11 @@ class AuditSpiController extends Controller
         if (!$canManage) {
             PeriodeLockService::abortIfLocked((int) $audit->tahun, $audit->tanggal_audit ? (int) $audit->tanggal_audit->month : null, $user);
         }
-        if (!$canManage && (!$user->hasUnit((int) $audit->unit_id) || !$audit->unitBisaKelolaBukti())) {
-            abort(403, 'Penggantian dokumen bukti terkunci karena status temuan sudah diverifikasi atau bukan milik unit Anda.');
+        if (!$canManage && !$audit->bisaKelolaBuktiOleh($user)) {
+            $reason = ($audit->status_verifikasi === SpiAudit::STATUS_MENUNGGU && $audit->manager_verified_by !== null)
+                ? 'Penggantian dokumen bukti terkunci karena sudah diverifikasi Manager — hubungi Manager/SPI jika perlu revisi.'
+                : 'Penggantian dokumen bukti terkunci karena status temuan sudah diverifikasi atau bukan milik unit Anda.';
+            abort(403, $reason);
         }
 
         $request->validate([
@@ -512,8 +745,62 @@ class AuditSpiController extends Controller
     }
 
     /**
-     * Verifikasi oleh SPI (Terpenuhi, Tidak Terpenuhi, atau Revisi wajib catatan_revisi).
-     * Status dapat diubah ulang kapan saja oleh SPI / Administrator.
+     * Verifikasi Tahap 1 oleh Manager / Supervisor unit terkait:
+     * - setujui: teruskan ke antrean verifikasi SPI (menunggu_verifikasi)
+     * - revisi: kembalikan ke unit (revisi) disertai catatan wajib.
+     */
+    public function managerVerify(Request $request, SpiAudit $audit): RedirectResponse
+    {
+        $user = Auth::user();
+        if (!self::canManagerVerify($user, $audit)) {
+            abort(403, 'Hanya Manager/Supervisor unit terkait yang berhak melakukan verifikasi tahap 1 Audit SPI.');
+        }
+
+        if ((int) $user->role_id !== 1) {
+            PeriodeLockService::abortIfLocked((int) $audit->tahun, $audit->tanggal_audit ? (int) $audit->tanggal_audit->month : null, $user);
+        }
+
+        if ($audit->status_verifikasi !== SpiAudit::STATUS_MENUNGGU_MANAGER) {
+            return back()->with('error', 'Poin temuan ini tidak berada pada status Menunggu Verifikasi Manager.');
+        }
+
+        $validated = $request->validate([
+            'keputusan' => ['required', Rule::in(['setujui', 'revisi'])],
+            'manager_catatan' => ['nullable', 'string'],
+        ]);
+
+        $keputusan = $validated['keputusan'];
+        $catatan = trim((string) ($validated['manager_catatan'] ?? ''));
+
+        if ($keputusan === 'revisi' && $catatan === '') {
+            return back()->with('error', 'Catatan revisi wajib diisi saat mengembalikan bukti tindak lanjut ke unit.');
+        }
+
+        if ($keputusan === 'setujui') {
+            $audit->update([
+                'status_verifikasi' => SpiAudit::STATUS_MENUNGGU,
+                'manager_verified_by' => $user->id,
+                'manager_verified_at' => now(),
+                'manager_catatan' => $catatan !== '' ? $catatan : null,
+            ]);
+
+            return back()->with('success', 'Bukti tindak lanjut diverifikasi Manager dan diteruskan ke antrean verifikasi SPI.');
+        }
+
+        $audit->update([
+            'status_verifikasi' => SpiAudit::STATUS_REVISI,
+            'catatan_revisi' => $catatan,
+            'manager_verified_by' => $user->id,
+            'manager_verified_at' => now(),
+            'manager_catatan' => $catatan,
+        ]);
+
+        return back()->with('success', 'Bukti tindak lanjut dikembalikan oleh Manager ke unit untuk direvisi.');
+    }
+
+    /**
+     * Verifikasi Tahap 2 (Final) oleh SPI (Terpenuhi, Tidak Terpenuhi, atau Revisi wajib catatan_revisi).
+     * Keputusan final (Terpenuhi / Tidak Terpenuhi) dikunci selama status masih Menunggu Verifikasi Manager.
      */
     public function verify(Request $request, SpiAudit $audit): RedirectResponse
     {
@@ -529,6 +816,13 @@ class AuditSpiController extends Controller
 
         $newStatus = $validated['status_verifikasi'];
         $catatan = trim((string) ($validated['catatan_revisi'] ?? ''));
+
+        if (
+            $audit->status_verifikasi === SpiAudit::STATUS_MENUNGGU_MANAGER
+            && in_array($newStatus, [SpiAudit::STATUS_TERPENUHI, SpiAudit::STATUS_TIDAK_TERPENUHI], true)
+        ) {
+            return back()->with('error', 'Menunggu verifikasi Manager unit terlebih dahulu sebelum keputusan final SPI dapat diberikan.');
+        }
 
         if ($newStatus === SpiAudit::STATUS_REVISI && $catatan === '') {
             return back()->with('error', 'Catatan revisi wajib diisi saat mengembalikan temuan untuk revisi.');
@@ -578,6 +872,10 @@ class AuditSpiController extends Controller
     public function destroyAttachment(SpiAttachment $attachment): RedirectResponse
     {
         $user = Auth::user();
+        if (!self::canUploadEvidence($user)) {
+            abort(403, 'Role Anda tidak memiliki izin untuk menghapus dokumen bukti Audit SPI.');
+        }
+
         $audit = $attachment->audit;
         $canManage = self::canManageAttachments($user);
 
@@ -588,8 +886,11 @@ class AuditSpiController extends Controller
         if (!$canManage) {
             PeriodeLockService::abortIfLocked((int) $audit->tahun, $audit->tanggal_audit ? (int) $audit->tanggal_audit->month : null, $user);
         }
-        if (!$canManage && (!$user->hasUnit((int) $audit->unit_id) || !$audit->unitBisaKelolaBukti())) {
-            abort(403, 'Penghapusan dokumen bukti terkunci karena status temuan sudah diverifikasi atau bukan milik unit Anda.');
+        if (!$canManage && !$audit->bisaKelolaBuktiOleh($user)) {
+            $reason = ($audit->status_verifikasi === SpiAudit::STATUS_MENUNGGU && $audit->manager_verified_by !== null)
+                ? 'Penghapusan dokumen bukti terkunci karena sudah diverifikasi Manager — hubungi Manager/SPI jika perlu revisi.'
+                : 'Penghapusan dokumen bukti terkunci karena status temuan sudah diverifikasi atau bukan milik unit Anda.';
+            abort(403, $reason);
         }
 
         $filePath = $attachment->file_path;
@@ -598,12 +899,17 @@ class AuditSpiController extends Controller
         DB::transaction(function () use ($attachment, $audit, &$revertedStatusLabel) {
             $attachment->delete();
 
-            // Jika seluruh file bukti dihapus saat status Menunggu Verifikasi, kembalikan otomatis ke Revisi / Belum Upload
-            if ($audit->status_verifikasi === SpiAudit::STATUS_MENUNGGU && $audit->attachments()->count() === 0) {
+            // Jika seluruh file bukti dihapus saat status Menunggu Verifikasi Manager/SPI, kembalikan otomatis ke Revisi / Belum Upload
+            if (in_array($audit->status_verifikasi, [SpiAudit::STATUS_MENUNGGU, SpiAudit::STATUS_MENUNGGU_MANAGER], true) && $audit->attachments()->count() === 0) {
                 $nextStatus = trim((string) $audit->catatan_revisi) !== ''
                     ? SpiAudit::STATUS_REVISI
                     : SpiAudit::STATUS_BELUM_UPLOAD;
-                $audit->update(['status_verifikasi' => $nextStatus]);
+                $audit->update([
+                    'status_verifikasi' => $nextStatus,
+                    'manager_verified_by' => null,
+                    'manager_verified_at' => null,
+                    'manager_catatan' => null,
+                ]);
                 $revertedStatusLabel = $audit->statusLabel();
             }
         });
@@ -649,7 +955,7 @@ class AuditSpiController extends Controller
         }
 
         $audits = SpiAudit::query()
-            ->with(['unit', 'attachments', 'verifier'])
+            ->with(['unit', 'attachments', 'verifier', 'managerVerifier'])
             ->when($auditId, fn ($qb) => $qb->where('id', $auditId))
             ->when(!$auditId, fn ($qb) => $qb->where('tahun', $tahun))
             ->when(!$isOversight, fn ($qb) => $qb->whereIn('unit_id', $user->unitIds()))
@@ -657,8 +963,11 @@ class AuditSpiController extends Controller
             ->when(!$auditId && $unitId, fn ($qb) => $qb->where('unit_id', $unitId))
             ->orderBy('quarter')
             ->orderBy('unit_id')
+            ->orderByRaw('COALESCE(nomor_poin, 9999) ASC')
             ->orderBy('id')
             ->get();
+
+        $auditGroups = $this->groupAudits($audits);
 
         $total = $audits->count();
         $terpenuhi = $audits->where('status_verifikasi', SpiAudit::STATUS_TERPENUHI)->count();
@@ -702,6 +1011,7 @@ class AuditSpiController extends Controller
 
         $pdf = Pdf::loadView('menu.ExportPdf.audit-spi', [
             'audits' => $audits,
+            'auditGroups' => $auditGroups,
             'unitRecap' => $unitRecap,
             'isSingle' => (bool) $auditId,
             'tahun' => $tahun,

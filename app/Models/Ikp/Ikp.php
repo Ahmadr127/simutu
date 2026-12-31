@@ -59,11 +59,23 @@ class Ikp extends Model
         self::FIELD_RISIKO_FAKTOR => 'CK03.04',
     ];
 
+    // 7 kelompok umur resmi Formulir Laporan Insiden Internal RS Azra
+    public const KELOMPOK_UMUR_BRACKETS = [
+        '0-1 bulan',
+        '> 1 bulan - 1 tahun',
+        '> 1 tahun – 5 tahun',
+        '> 5 tahun – 15 tahun',
+        '> 15 tahun – 30 tahun',
+        '> 30 tahun – 65 tahun',
+        '> 65 tahun',
+    ];
+
     protected $table = 'tbl_ikp';
 
     protected $fillable = [
         'status_laporan', 'unit_id', 'created_by', 'updated_by',
         // A. Data pasien
+        'nama_pasien', 'no_rm', 'ruang',
         'umur_hari', 'umur_bulan', 'umur_tahun', 'penanggung_biaya_kode', 'jenis_kelamin_kode', 'tgl_pelayanan',
         // B. Rincian kejadian
         'tgl_waktu_insiden', 'waktu_submit', 'response_time_hours', 'response_time_category',
@@ -232,6 +244,51 @@ class Ikp extends Model
     }
 
     /**
+     * Petakan umur eksak (tahun, bulan, hari) ke 7 kelompok umur resmi formulir RS Azra.
+     */
+    public function kelompokUmurLabel(): ?string
+    {
+        if ($this->umur_tahun === null && $this->umur_bulan === null && $this->umur_hari === null) {
+            return null;
+        }
+
+        $y = max(0, (int) ($this->umur_tahun ?? 0));
+        $m = max(0, (int) ($this->umur_bulan ?? 0));
+        $d = max(0, (int) ($this->umur_hari ?? 0));
+
+        if ($y === 0 && ($m === 0 || ($m === 1 && $d === 0))) {
+            return '0-1 bulan';
+        }
+        if ($y === 0 || ($y === 1 && $m === 0 && $d === 0)) {
+            return '> 1 bulan - 1 tahun';
+        }
+        if ($y < 5 || ($y === 5 && $m === 0 && $d === 0)) {
+            return '> 1 tahun – 5 tahun';
+        }
+        if ($y < 15 || ($y === 15 && $m === 0 && $d === 0)) {
+            return '> 5 tahun – 15 tahun';
+        }
+        if ($y < 30 || ($y === 30 && $m === 0 && $d === 0)) {
+            return '> 15 tahun – 30 tahun';
+        }
+        if ($y < 65 || ($y === 65 && $m === 0 && $d === 0)) {
+            return '> 30 tahun – 65 tahun';
+        }
+
+        return '> 65 tahun';
+    }
+
+    /**
+     * True bila laporan masih berada pada tahap Lapor Awal (status dilaporkan & Bagian C belum dilengkapi).
+     */
+    public function isLaporAwalBelumInvestigasi(): bool
+    {
+        return $this->status_laporan === self::STATUS_DILAPORKAN
+            && trim((string) ($this->tipe_insiden_kode ?? '')) === ''
+            && trim((string) ($this->masalah ?? '')) === '';
+    }
+
+    /**
      * Metadata ringkas untuk badge Respon Time pada daftar & detail IKP.
      *
      * @return array{label:string, short:string, badge_style:string, title:string}
@@ -244,22 +301,22 @@ class Ikp extends Model
 
         return match ($cat) {
             self::RT_LT_24H => [
-                'label' => '< 1x24 Jam',
-                'short' => '< 1x24j',
+                'label' => '≤ 1x24 Jam',
+                'short' => '≤ 1x24j',
                 'badge_style' => 'background:#ecfdf5; color:#047857; border:1px solid #a7f3d0;',
-                'title' => "Dilaporkan dalam {$hrsText} (<= 24 jam — kandidat champion)",
+                'title' => "Dilaporkan dalam {$hrsText} (≤ 1x24 jam — kandidat champion)",
             ],
             self::RT_24_48H => [
                 'label' => '1–2x24 Jam',
                 'short' => '1–2x24j',
                 'badge_style' => 'background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe;',
-                'title' => "Dilaporkan dalam {$hrsText} (tepat waktu <= 2x24 jam)",
+                'title' => "Dilaporkan dalam {$hrsText} (tepat waktu ≤ 2x24 jam)",
             ],
             self::RT_GT_48H => [
                 'label' => '> 2x24 Jam',
                 'short' => '> 2x24j',
                 'badge_style' => 'background:#fef3c7; color:#b45309; border:1px solid #fde68a;',
-                'title' => "Dilaporkan dalam {$hrsText} (> 48 jam — terlambat lapor)",
+                'title' => "Dilaporkan dalam {$hrsText} (> 2x24 jam — terlambat lapor)",
             ],
             default => [
                 'label' => '-',

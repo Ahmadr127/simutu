@@ -5,6 +5,7 @@ let chartType = 'line';
 let currentCategory = 'Nasional'; // State to store current category
 let isSpmMode = false; // State to store if we are in SPM mode
 let currentIsAbsolut = false;
+let currentBreakdownPerUnit = null;
 
 function getIndicatorColors(category, type = 'line') {
     let color = '#e63757'; // Default Red (Nasional)
@@ -156,7 +157,7 @@ function renderChart(targetData = [], realisasiData = []) {
                 legend: {
                     display: false
                 },
-                // Tooltip saat hover — tampilkan 2 desimal (tanpa % untuk absolut)
+                // Tooltip saat hover — tampilkan 2 desimal (tanpa % untuk absolut) + rincian unit untuk SPM Multi-Unit
                 tooltip: {
                     callbacks: {
                         label: function (context) {
@@ -164,6 +165,27 @@ function renderChart(targetData = [], realisasiData = []) {
                             if (value === null || value === undefined) return '-';
                             const suffix = currentIsAbsolut ? '' : '%';
                             return ` ${context.dataset.label.trim()}: ${formatNumberDetail(value)}${suffix}`;
+                        },
+                        afterBody: function (items) {
+                            if (!isSpmMode || !Array.isArray(currentBreakdownPerUnit) || !items || !items.length) {
+                                return [];
+                            }
+                            const monthIdx = items[0].dataIndex;
+                            const unitsData = currentBreakdownPerUnit[monthIdx];
+                            if (!Array.isArray(unitsData) || unitsData.length === 0) {
+                                return [];
+                            }
+                            const lines = ['', 'Rincian Unit:'];
+                            unitsData.forEach(u => {
+                                if (!u.sudah_isi) {
+                                    lines.push(` - ${u.nama_unit}: Belum diisi`);
+                                } else if (u.nilai === null || u.nilai === undefined) {
+                                    lines.push(` - ${u.nama_unit}: N/A (${formatNumberDetail(u.numerator)}/${formatNumberDetail(u.denominator)})`);
+                                } else {
+                                    lines.push(` - ${u.nama_unit}: ${formatNumberDetail(u.nilai)}% (${formatNumberDetail(u.numerator)}/${formatNumberDetail(u.denominator)})`);
+                                }
+                            });
+                            return lines;
                         }
                     }
                 },
@@ -220,6 +242,7 @@ window.loadChart = function (indikatorId, namaIndikator, namaUnit, kategori, uni
         })
         .then(res => {
             currentIsAbsolut = Boolean(res.is_absolut || res.tipe_pengukuran === 'absolut');
+            currentBreakdownPerUnit = Array.isArray(res.breakdown_per_unit) ? res.breakdown_per_unit : null;
             renderChart(res.target, res.realisasi);
         })
         .catch(err => {
@@ -230,15 +253,29 @@ window.loadChart = function (indikatorId, namaIndikator, namaUnit, kategori, uni
         });
 };
 
-window.openModal = function (id, nama, analisa = '', tindakLanjut = '', unitId = null) {
+window.openModal = function (id, nama, analisa = '', tindakLanjut = '', unitId = null, unitLabel = '') {
     const idInput = document.getElementById('indikator_id') || document.getElementById('spm_id');
     if (idInput) idInput.value = id;
 
     // Store unitId for saveAnalysis
     const modal = document.getElementById('analysisModal');
-    if (unitId) modal.setAttribute('data-unit-id', unitId);
+    if (unitId) {
+        modal.setAttribute('data-unit-id', unitId);
+    } else {
+        modal.removeAttribute('data-unit-id');
+    }
 
     document.getElementById('analysisModalLabel').textContent = `Edit Analisa untuk ${nama}`;
+    const unitBadge = document.getElementById('analysisModalUnitBadge');
+    if (unitBadge) {
+        if (unitLabel) {
+            unitBadge.textContent = `Unit: ${unitLabel}`;
+            unitBadge.classList.remove('d-none');
+        } else {
+            unitBadge.textContent = '';
+            unitBadge.classList.add('d-none');
+        }
+    }
     document.getElementById('analisa').value = analisa;
     document.getElementById('tindak_lanjut').value = tindakLanjut;
 
@@ -307,7 +344,7 @@ document.addEventListener('DOMContentLoaded', function () {
         loadChart(
             firstSpm.id,
             firstSpm.nama_spm,
-            firstSpm.nama_unit,
+            firstSpm.unit_label || firstSpm.nama_unit,
             "SPM",
             firstSpm.unit_id
         );

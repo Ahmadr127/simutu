@@ -296,7 +296,14 @@
 
     $tglPelayananVal = old('tgl_pelayanan', $ikp->tgl_pelayanan ? $ikp->tgl_pelayanan->format('Y-m-d') : '');
     $tglWaktuVal = old('tgl_waktu_insiden', $ikp->tgl_waktu_insiden ? $ikp->tgl_waktu_insiden->format('Y-m-d\TH:i') : '');
+    $tglInsidenDateVal = '';
+    $waktuInsidenTimeVal = '';
+    if (is_string($tglWaktuVal) && preg_match('/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/', $tglWaktuVal, $mTgl)) {
+        $tglInsidenDateVal = $mTgl[1];
+        $waktuInsidenTimeVal = $mTgl[2];
+    }
     $statusVal = old('status_laporan', $ikp->status_laporan ?: 'dilaporkan');
+    $bisaInvestigasi = $bisaInvestigasi ?? \App\Services\Ikp\IkpAksesService::bisaInvestigasi(Auth::user());
 @endphp
 
 {{-- Tombol Kembali & Indikator Auto-Save --}}
@@ -394,11 +401,13 @@
             <i class="bi bi-exclamation-octagon me-1"></i> Rincian Kejadian
         </button>
     </li>
-    <li class="nav-item" role="presentation">
-        <button class="nav-link" id="tab-c-btn" data-bs-toggle="tab" data-bs-target="#bagian-c" data-step-label="Hasil Investigasi & Analisa" type="button" role="tab">
-            <i class="bi bi-clipboard2-check me-1"></i> Hasil Investigasi &amp; Analisa
-        </button>
-    </li>
+    @if ($bisaInvestigasi)
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="tab-c-btn" data-bs-toggle="tab" data-bs-target="#bagian-c" data-step-label="Hasil Investigasi & Analisa" type="button" role="tab">
+                <i class="bi bi-clipboard2-check me-1"></i> Hasil Investigasi &amp; Analisa
+            </button>
+        </li>
+    @endif
     @if ($mode === 'edit')
         <li class="nav-item" role="presentation">
             <button class="nav-link" id="tab-d-btn" data-bs-toggle="tab" data-bs-target="#bagian-d" data-step-label="Rekomendasi & Tindak Lanjut" type="button" role="tab">
@@ -432,9 +441,40 @@
             ============================================================ --}}
             <div class="tab-pane fade show active" id="bagian-a" role="tabpanel">
                 <h5 class="fw-bold text-dark mb-1">Data Pasien</h5>
-                <p class="text-muted small mb-4">Seluruh kolom bertanda <span class="text-danger">*</span> wajib diisi. Jangan mencantumkan nama lengkap pasien.</p>
+                <p class="text-muted small mb-4">Seluruh kolom bertanda <span class="text-danger">*</span> wajib diisi.</p>
 
                 <div class="row g-3">
+                    <div class="col-md-4">
+                        <label class="ikp-field-label">Nama Pasien <span class="text-danger">*</span></label>
+                        <input type="text" name="nama_pasien" id="nama_pasien" maxlength="150"
+                               value="{{ old('nama_pasien', $ikp->nama_pasien) }}"
+                               placeholder="Contoh: Tn. A.S. / Ny. R.P."
+                               class="form-control @error('nama_pasien') is-invalid @enderror" required>
+                        @error('nama_pasien')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    </div>
+                    <div class="col-md-4">
+                        <label class="ikp-field-label">No. RM <span class="text-danger">*</span></label>
+                        <input type="text" name="no_rm" id="no_rm" maxlength="50"
+                               value="{{ old('no_rm', $ikp->no_rm) }}"
+                               placeholder="Contoh: 00-12-34-56"
+                               class="form-control @error('no_rm') is-invalid @enderror" required>
+                        @error('no_rm')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    </div>
+                    <div class="col-md-4">
+                        <label class="ikp-field-label">Ruang <span class="text-danger">*</span></label>
+                        <input type="text" name="ruang" id="ruang" maxlength="150"
+                               value="{{ old('ruang', $ikp->ruang) }}"
+                               placeholder="Contoh: Rawat Inap Lt. 3 / ICU / IGD"
+                               class="form-control @error('ruang') is-invalid @enderror" required>
+                        @error('ruang')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    </div>
+                    <div class="col-12 mt-2">
+                        <div class="alert alert-warning py-1 px-3 small mb-0 d-inline-flex align-items-center gap-1">
+                            <i class="bi bi-shield-lock flex-shrink-0"></i>
+                            <span>Pastikan mengisi menggunakan <strong>inisial</strong>, bukan nama lengkap</span>
+                        </div>
+                    </div>
+
                     <div class="col-md-4">
                         <label class="ikp-field-label">Umur — Tahun <span class="text-danger">*</span></label>
                         <input type="number" name="umur_tahun" id="umur_tahun" min="0" max="150" inputmode="numeric"
@@ -487,7 +527,7 @@
                     </div>
 
                     <div class="col-md-4">
-                        <label class="ikp-field-label">Tanggal Mendapatkan Pelayanan <span class="text-danger">*</span></label>
+                        <label class="ikp-field-label">Tanggal Masuk RS / Pelayanan <span class="text-danger">*</span></label>
                         <input type="date" name="tgl_pelayanan" id="tgl_pelayanan"
                                value="{{ $tglPelayananVal }}"
                                class="form-control @error('tgl_pelayanan') is-invalid @enderror" required>
@@ -504,16 +544,25 @@
                 <p class="text-muted small mb-4">Lengkapi detail insiden, kronologis, penilaian dampak & probabilitas, serta tindak lanjut segera.</p>
 
                 <div class="row g-3">
-                    <div class="col-md-4">
-                        <label class="ikp-field-label">Tanggal dan Waktu Insiden <span class="text-danger">*</span></label>
-                        <input type="datetime-local" name="tgl_waktu_insiden" id="tgl_waktu_insiden"
-                               value="{{ $tglWaktuVal }}"
+                    <div class="col-md-3">
+                        <label class="ikp-field-label">Tanggal Insiden <span class="text-danger">*</span></label>
+                        <input type="hidden" name="tgl_waktu_insiden" id="tgl_waktu_insiden" value="{{ $tglWaktuVal }}">
+                        <input type="date" id="tgl_insiden_date"
+                               value="{{ $tglInsidenDateVal }}"
                                class="form-control @error('tgl_waktu_insiden') is-invalid @enderror" required>
-                        <div class="form-text small">Tidak boleh lebih awal dari tanggal pelayanan.</div>
+                        <div class="form-text small">Pilih tanggal kejadian dulu, lalu lanjut pilih jam.</div>
                         @error('tgl_waktu_insiden')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
 
-                    <div class="col-md-8">
+                    <div class="col-md-3">
+                        <label class="ikp-field-label">Waktu / Jam Insiden (WIB) <span class="text-danger">*</span></label>
+                        <input type="time" id="waktu_insiden_time"
+                               value="{{ $waktuInsidenTimeVal }}"
+                               class="form-control @error('tgl_waktu_insiden') is-invalid @enderror" required>
+                        <div class="form-text small">Format 24 jam (contoh: 14:30).</div>
+                    </div>
+
+                    <div class="col-md-6">
                         <label class="ikp-field-label">Insiden <span class="text-danger">*</span></label>
                         <input type="text" name="insiden" value="{{ old('insiden', $ikp->insiden) }}"
                                placeholder="Contoh: Pasien Jatuh, Salah Pemberian Obat"
@@ -525,7 +574,7 @@
                         <label class="ikp-field-label">Kronologis Insiden <span class="text-danger">*</span></label>
                         <div class="alert alert-warning py-2 px-3 small mb-2">
                             <i class="bi bi-shield-lock me-1"></i>
-                            <strong>Perhatian Kerahasiaan:</strong> Nama pasien, dokter, perawat, petugas, dan fasyankes wajib ditulis menggunakan <strong>INISIAL</strong> (contoh: Tn. A, dr. CA, Ns. R).
+                            <strong>Perhatian Kerahasiaan:</strong> Pada narasi kronologis, nama pasien, dokter, perawat, petugas, dan pihak terkait wajib ditulis menggunakan <strong>INISIAL</strong> (contoh: Tn. A.S., dr. CA, Ns. R).
                         </div>
                         <textarea name="kronologis" rows="5"
                                   class="form-control @error('kronologis') is-invalid @enderror"
@@ -736,12 +785,21 @@
                         </div>
                         @error('insiden_sama_pelayanan_lain_kode')<div class="text-danger small mt-1">{{ $message }}</div>@enderror
                     </div>
+                    @if (!$bisaInvestigasi)
+                        <div class="col-12 mt-2">
+                            <div class="alert alert-info py-2 px-3 small mb-0 border-0" style="background: #f0fdfa; color: #0f766e; border-left: 3px solid #007774 !important;">
+                                <i class="bi bi-info-circle-fill me-1"></i>
+                                <strong>Mode Lapor Awal:</strong> Anda cukup melengkapi <strong>Data Pasien</strong> dan <strong>Rincian Kejadian</strong> lalu klik <strong>Simpan Laporan IKP</strong>. Hasil Investigasi &amp; Analisa Sederhana akan dilengkapi oleh Koordinator / Manager unit Anda.
+                            </div>
+                        </div>
+                    @endif
                 </div>
             </div>
 
             {{-- ============================================================
-                 HASIL INVESTIGASI & ANALISA (UNIT & TIM MUTU)
+                 HASIL INVESTIGASI & ANALISA (KOORDINATOR / MANAGER / TIM MUTU)
             ============================================================ --}}
+            @if ($bisaInvestigasi)
                 <div class="tab-pane fade" id="bagian-c" role="tabpanel">
                     <h5 class="fw-bold text-dark mb-1">Hasil Investigasi dan Analisa</h5>
                     <p class="text-muted small mb-4">
@@ -1144,6 +1202,7 @@
                         </div>
                     </div>
                 </div>
+            @endif
 
                 @if ($mode === 'edit')
                     {{-- ============================================================
@@ -1175,7 +1234,7 @@
 
     {{-- Satu Footer Wizard Terpadu (adaptif sesuai step aktif) --}}
     <div class="card-footer bg-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-3 px-4 border-top"
-         id="ikpWizardFooter" data-mode="{{ $mode }}" data-has-tab-c="1" data-is-tim-mutu="{{ $isTimMutu ? '1' : '0' }}">
+         id="ikpWizardFooter" data-mode="{{ $mode }}" data-has-tab-c="{{ $bisaInvestigasi ? '1' : '0' }}" data-is-tim-mutu="{{ $isTimMutu ? '1' : '0' }}">
         <div class="d-flex align-items-center gap-2">
             <a href="{{ route('ikp.index') }}" class="btn btn-outline-secondary" id="btnWizardCancel">
                 Batal

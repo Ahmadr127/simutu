@@ -285,7 +285,7 @@
                     <select name="respon_time" class="form-select form-select-sm" onchange="this.form.submit()">
                         <option value="">Semua Respon Time</option>
                         <option value="tepat_waktu" {{ request('respon_time') === 'tepat_waktu' ? 'selected' : '' }}>Tepat Waktu (&le; 2x24 Jam)</option>
-                        <option value="lt_24h" {{ request('respon_time') === 'lt_24h' ? 'selected' : '' }}>&lt; 1x24 Jam{{ $isTimMutu ? ' (Champion)' : '' }}</option>
+                        <option value="lt_24h" {{ request('respon_time') === 'lt_24h' ? 'selected' : '' }}>&le; 1x24 Jam{{ $isTimMutu ? ' (Champion)' : '' }}</option>
                         <option value="24_48h" {{ request('respon_time') === '24_48h' ? 'selected' : '' }}>1–2x24 Jam</option>
                         <option value="gt_48h" {{ request('respon_time') === 'gt_48h' ? 'selected' : '' }}>&gt; 2x24 Jam (Terlambat)</option>
                     </select>
@@ -445,6 +445,15 @@
                                     <span class="status-pill status-{{ $statusKey }}">
                                         {{ $statusLabels[$statusKey] ?? ucfirst($statusKey) }}
                                     </span>
+                                    @if ($item->isLaporAwalBelumInvestigasi())
+                                        <div class="mt-1">
+                                            <span class="badge rounded-pill"
+                                                  style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;font-size:.66rem;font-weight:600;"
+                                                  title="Lapor awal oleh unit — menunggu investigasi Bagian C oleh Koordinator/Manager">
+                                                Lapor Awal
+                                            </span>
+                                        </div>
+                                    @endif
                                 </td>
                                 <td class="text-center px-3 text-nowrap">
                                     <div class="d-inline-flex gap-1">

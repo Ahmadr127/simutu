@@ -198,6 +198,27 @@
                                                     <span class="badge" style="background: #ffffff; color: #1f2937; border: 1px solid rgba(17, 24, 39, 0.28); font-weight: 500; font-size: 0.74rem; padding: 0.28rem 0.55rem;">
                                                         <i class="bi bi-check-circle me-1" style="color: #15803d;"></i>Profil Lengkap
                                                     </span>
+                                                    @if (empty($row->is_inm))
+                                                        <div class="mt-1">
+                                                            @if (!empty($row->is_profil_verified))
+                                                                @php
+                                                                    $verAtFmt = \Carbon\Carbon::parse($row->profil_verified_at)->timezone('Asia/Jakarta')->format('d/m/Y H:i');
+                                                                    $verTip = 'Diverifikasi oleh ' . ($row->profil_verifier_name ?? 'Manager') . ' pada ' . $verAtFmt . ' WIB' . (!empty($row->profil_verified_note) ? ' · Catatan: ' . $row->profil_verified_note : '');
+                                                                @endphp
+                                                                <span class="badge" title="{{ $verTip }}" style="background: #dcfce7; color: #166534; border: 1px solid #bbf7d0; font-weight: 600; font-size: 0.7rem; padding: 0.2rem 0.5rem;">
+                                                                    <i class="bi bi-patch-check-fill me-1"></i>Terverifikasi Manager
+                                                                </span>
+                                                            @elseif (empty($row->unit_has_validator))
+                                                                <span class="badge" title="Unit ini tidak memiliki Manager/Supervisor; profil langsung berlaku tanpa verifikasi Manager" style="background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; font-weight: 500; font-size: 0.7rem; padding: 0.2rem 0.5rem;">
+                                                                    Tanpa Verifikasi Manager
+                                                                </span>
+                                                            @else
+                                                                <span class="badge" title="Menunggu verifikasi Manager unit (tidak menghambat pengisian laporan)" style="background: #fef3c7; color: #92400e; border: 1px solid #fde68a; font-weight: 500; font-size: 0.7rem; padding: 0.2rem 0.5rem;">
+                                                                    Belum Diverifikasi Manager
+                                                                </span>
+                                                            @endif
+                                                        </div>
+                                                    @endif
                                                 @else
                                                     <span class="badge" style="background: #ffffff; color: #1f2937; border: 1px solid rgba(17, 24, 39, 0.28); font-weight: 500; font-size: 0.74rem; padding: 0.28rem 0.55rem;">
                                                         <i class="bi bi-exclamation-circle me-1" style="color: #d97706;"></i>Profil Belum Lengkap
@@ -229,6 +250,25 @@
                                                             title="Lihat / Cetak PDF Profil Indikator">
                                                             <i class="bi bi-file-earmark-pdf"></i>
                                                         </a>
+                                                    @endif
+
+                                                    @if (!empty($row->can_verify_profil) && empty($row->is_profil_verified))
+                                                        <form action="{{ route('kamus-indikator.verify-profil', $row->id) }}" method="POST"
+                                                            class="d-inline"
+                                                            data-confirm="Verifikasi Profil Indikator &quot;{{ $row->nama_indikator }}&quot;?"
+                                                            data-confirm-title="Verifikasi Profil Indikator"
+                                                            data-confirm-ok="Ya, Verifikasi">
+                                                            @csrf
+                                                            @if (!empty($periodeId))
+                                                                <input type="hidden" name="periode_id" value="{{ $periodeId }}">
+                                                            @endif
+                                                            <button type="submit"
+                                                                class="btn btn-success btn-sm d-inline-flex align-items-center justify-content-center text-nowrap flex-shrink-0"
+                                                                style="height: 31px; padding: 0 9px; font-size: 0.76rem; white-space: nowrap !important;"
+                                                                title="Verifikasi Profil Indikator oleh Manager">
+                                                                <i class="bi bi-patch-check me-1"></i>Verifikasi
+                                                            </button>
+                                                        </form>
                                                     @endif
 
                                                     @if (!empty($row->can_edit_profil))

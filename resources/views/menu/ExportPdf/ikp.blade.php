@@ -72,6 +72,18 @@
             color: #475569;
             line-height: 1.6;
         }
+        .rahasia-banner {
+            margin: -4px 0 10px 0;
+            padding: 5px 8px;
+            text-align: center;
+            font-size: 8.6px;
+            font-weight: bold;
+            letter-spacing: 0.4px;
+            text-transform: uppercase;
+            color: #991b1b;
+            background: #fef2f2;
+            border: 1.2px solid #dc2626;
+        }
 
         /* Section headings */
         .sec-title {
@@ -338,16 +350,41 @@
                 <div>Cetak: {{ now()->format('d-m-Y') }}</div>
             </div>
         </div>
+        <div class="rahasia-banner">
+            RAHASIA, TIDAK BOLEH DI FOTOCOPI, DILAPORKAN MAKSIMAL 2X24 JAM
+        </div>
     </div>
 
     {{-- DATA PASIEN --}}
-    <div class="sec-title">Data Pasien</div>
+    <div class="sec-title">I. Data Pasien</div>
     <table class="ikp-grid">
         <tbody>
+            @if (filled($ikp->nama_pasien))
+                <tr>
+                    <td class="lbl-plain">Nama</td>
+                    <td class="sep">:</td>
+                    <td class="val"><strong>{{ $ikp->nama_pasien }}</strong></td>
+                </tr>
+            @endif
+            <tr>
+                <td class="lbl-plain">No. RM</td>
+                <td class="sep">:</td>
+                <td class="val">{{ $ikp->no_rm ?: '-' }}</td>
+            </tr>
+            <tr>
+                <td class="lbl-plain">Ruang</td>
+                <td class="sep">:</td>
+                <td class="val">{{ $ikp->ruang ?: '-' }}</td>
+            </tr>
             <tr>
                 <td class="lbl-plain">Umur</td>
                 <td class="sep">:</td>
-                <td class="val">{{ $umurStr }}</td>
+                <td class="val">
+                    {{ $umurStr }}
+                    @if ($ikp->kelompokUmurLabel())
+                        <span class="muted">({{ $ikp->kelompokUmurLabel() }})</span>
+                    @endif
+                </td>
             </tr>
             <tr>
                 <td class="lbl-plain">Penanggung Biaya Pasien</td>
@@ -360,7 +397,7 @@
                 <td class="val">{{ $ikp->jenisKelamin?->nama ?? '-' }}</td>
             </tr>
             <tr>
-                <td class="lbl-plain">Tanggal Mendapatkan Pelayanan</td>
+                <td class="lbl-plain">Tanggal Masuk RS</td>
                 <td class="sep">:</td>
                 <td class="val">{{ $ikp->tgl_pelayanan ? $ikp->tgl_pelayanan->format('d-m-Y') : '-' }}</td>
             </tr>
@@ -841,7 +878,7 @@
                     <td class="sep">:</td>
                     <td class="val">
                         {{ $ikp->rekomendasiPengubah ? ($ikp->rekomendasiPengubah->nama_lengkap ?: $ikp->rekomendasiPengubah->username) : '-' }}
-                        ({{ $ikp->rekomendasi_updated_at->format('d-m-Y H:i') }} WIB)
+                        ({{ $ikp->rekomendasi_updated_at->copy()->timezone('Asia/Jakarta')->format('d-m-Y H:i') }} WIB)
                     </td>
                 </tr>
             @endif

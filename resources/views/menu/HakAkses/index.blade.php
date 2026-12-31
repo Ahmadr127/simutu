@@ -43,16 +43,39 @@
         cursor: pointer;
         user-select: none;
     }
-    .ha-badge-sensitif {
-        display: inline-block;
-        padding: 0.12rem 0.48rem;
+    .ha-badge-lintas,
+    .ha-badge-sensitif,
+    .ha-badge-unit,
+    .ha-badge-admin {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 0.14rem 0.5rem;
         border-radius: 999px;
-        font-size: 0.68rem;
+        font-size: 0.67rem;
         font-weight: 700;
-        background: #fef2f2;
-        border: 1px solid #fecaca;
-        color: #b91c1c;
         vertical-align: middle;
+        line-height: 1.3;
+    }
+    .ha-badge-lintas {
+        background: #fef2f2;
+        border: 1px solid #fca5a5;
+        color: #b91c1c;
+    }
+    .ha-badge-sensitif {
+        background: #fffbeb;
+        border: 1px solid #fcd34d;
+        color: #b45309;
+    }
+    .ha-badge-unit {
+        background: #f0fdfa;
+        border: 1px solid #99f6e4;
+        color: #0f766e;
+    }
+    .ha-badge-admin {
+        background: #f1f5f9;
+        border: 1px solid #cbd5e1;
+        color: #334155;
     }
     .ha-section-divider {
         display: flex;
@@ -163,9 +186,14 @@
 
                     <div class="row g-2">
                         @foreach ($group['menus'] as $menu)
-                            @php $checked = $isSuperAdmin || in_array($menu['key'], $hakAkses, true); @endphp
+                            @php
+                                $isSelfLockoutItem = !empty($isEditingOwnRole) && $menu['key'] === 'hak_akses';
+                                $checked = $isSuperAdmin || $isSelfLockoutItem || in_array($menu['key'], $hakAkses, true);
+                                $isLockedCard = $isSuperAdmin || $isSelfLockoutItem;
+                                $isAdminOnlyMenu = !empty($menu['admin_only']);
+                            @endphp
                             <div class="col-12 col-md-6 col-xl-4">
-                                <div class="p-2 px-3 d-flex align-items-center ha-menu-card {{ $checked ? 'active' : '' }} {{ $isSuperAdmin ? 'is-locked' : '' }}">
+                                <div class="p-2 px-3 d-flex align-items-start ha-menu-card h-100 {{ $checked ? 'active' : '' }} {{ $isLockedCard ? 'is-locked' : '' }}">
                                     <div class="form-check m-0 w-100">
                                         <input class="form-check-input js-ha-cb"
                                                type="checkbox"
@@ -173,9 +201,26 @@
                                                id="checkbox-{{ $menu['key'] }}"
                                                value="{{ $menu['key'] }}"
                                                {{ $checked ? 'checked' : '' }}
-                                               {{ $isSuperAdmin ? 'disabled' : '' }}>
-                                        <label class="form-check-label fw-semibold small d-block" for="checkbox-{{ $menu['key'] }}">
-                                            {{ $menu['label'] }}
+                                               {{ $isLockedCard ? 'disabled' : '' }}>
+                                        @if ($isSelfLockoutItem)
+                                            <input type="hidden" name="menu_key[]" value="hak_akses">
+                                        @endif
+                                        <label class="form-check-label d-block" for="checkbox-{{ $menu['key'] }}">
+                                            <span class="fw-semibold small text-dark">{{ $menu['label'] }}</span>
+                                            @if ($isSelfLockoutItem)
+                                                <span class="ha-badge-admin ms-1" title="Izin Hak Akses pada role Anda sendiri dikunci agar tidak terjadi self lock-out">
+                                                    <i class="bi bi-lock-fill"></i> Terkunci (Anti Lock-Out)
+                                                </span>
+                                            @elseif ($isAdminOnlyMenu)
+                                                <span class="ha-badge-admin ms-1">
+                                                    <i class="bi bi-shield-lock"></i> Khusus Admin
+                                                </span>
+                                            @endif
+                                            @if (!empty($menu['deskripsi']))
+                                                <span class="d-block text-muted mt-1" style="font-size: 0.74rem; line-height: 1.35;">
+                                                    {{ $menu['deskripsi'] }}
+                                                </span>
+                                            @endif
                                         </label>
                                     </div>
                                 </div>
@@ -216,7 +261,9 @@
                         @foreach ($caps as $capKey => $meta)
                             @php
                                 $checked = $isSuperAdmin || in_array($capKey, $hakAkses, true);
+                                $isLintasUnit = !empty($meta['lintas_unit']);
                                 $isSensitif = !empty($meta['sensitif']);
+                                $isUnitBinaan = ($meta['scope'] ?? null) === 'unit_binaan';
                             @endphp
                             <div class="col-12 col-md-6">
                                 <div class="p-3 d-flex align-items-start ha-menu-card h-100 {{ $checked ? 'active' : '' }} {{ $isSuperAdmin ? 'is-locked' : '' }}">
@@ -230,8 +277,18 @@
                                                {{ $isSuperAdmin ? 'disabled' : '' }}>
                                         <label class="form-check-label d-block" for="checkbox-{{ $capKey }}">
                                             <span class="fw-semibold small text-dark">{{ $meta['label'] }}</span>
-                                            @if ($isSensitif)
-                                                <span class="ha-badge-sensitif ms-1">Sensitif</span>
+                                            @if ($isLintasUnit)
+                                                <span class="ha-badge-lintas ms-1">
+                                                    <i class="bi bi-exclamation-triangle-fill"></i> Lintas Semua Unit RS
+                                                </span>
+                                            @elseif ($isSensitif)
+                                                <span class="ha-badge-sensitif ms-1">
+                                                    <i class="bi bi-shield-exclamation"></i> Akses Khusus / Rahasia
+                                                </span>
+                                            @elseif ($isUnitBinaan)
+                                                <span class="ha-badge-unit ms-1">
+                                                    <i class="bi bi-building-check"></i> Khusus Unit Binaan
+                                                </span>
                                             @endif
                                             @if (!empty($meta['deskripsi']))
                                                 <span class="d-block text-muted mt-1" style="font-size: 0.76rem; line-height: 1.35;">

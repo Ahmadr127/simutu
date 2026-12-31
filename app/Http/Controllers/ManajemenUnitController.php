@@ -131,6 +131,7 @@ class ManajemenUnitController extends Controller
             ['table' => 'tbl_laporan_validator',      'col' => 'unit_id',         'label' => 'Validasi Indikator Mutu'],
             ['table' => 'tbl_hasil_analisa',          'col' => 'unit_id',         'label' => 'Analisa Indikator Mutu'],
             ['table' => 'tbl_spm',                    'col' => 'unit_id',         'label' => 'Master SPM'],
+            ['table' => 'tbl_spm_unit',               'col' => 'unit_id',         'label' => 'Mapping Unit SPM'],
             ['table' => 'tbl_spm_laporan_dan_analis', 'col' => 'unit_id',         'label' => 'Laporan SPM'],
             ['table' => 'tbl_spm_hasil_analisa',      'col' => 'unit_id',         'label' => 'Analisa SPM'],
             ['table' => 'tbl_ikp',                    'col' => 'unit_id',         'label' => 'Laporan IKP'],

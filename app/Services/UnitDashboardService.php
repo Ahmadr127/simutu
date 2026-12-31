@@ -159,27 +159,42 @@ class UnitDashboardService
             }
         }
 
-        // SPM aktif milik unit
+        // SPM aktif milik unit (via pivot tbl_spm_unit, melacak pasangan (spm_id, unit_id) agar multi-unit akurat)
         $activeSpmIds = [];
-        $spmUnitMap = [];
+        $unitSpmPairs = [];
         $unitSpmTotal = array_fill_keys($unitIds, 0);
-        if (!empty($unitIds) && Schema::hasTable('tbl_spm')) {
-            $spmRows = DB::table('tbl_spm')
-                ->whereIn('unit_id', $unitIds)
-                ->where('status_spm', 'aktif')
-                ->get(['id', 'unit_id']);
-            foreach ($spmRows as $sr) {
-                $sid = (int) $sr->id;
-                $suid = (int) $sr->unit_id;
-                $activeSpmIds[] = $sid;
-                $spmUnitMap[$sid] = $suid;
-                $unitSpmTotal[$suid] = ($unitSpmTotal[$suid] ?? 0) + 1;
+        if (!empty($unitIds) && Schema::hasTable('tbl_spm') && Schema::hasTable('tbl_spm_unit')) {
+            $spmQuery = DB::table('tbl_spm_unit as su')
+                ->join('tbl_spm as s', 's.id', '=', 'su.spm_id')
+                ->whereIn('su.unit_id', $unitIds);
+
+            if ($periodeId) {
+                $spmQuery->join('tbl_spm_periode as sp', function ($join) use ($periodeId) {
+                    $join->on('sp.spm_id', '=', 's.id')
+                        ->where('sp.periode_id', '=', $periodeId)
+                        ->where('sp.status', '=', 'aktif');
+                });
+            } else {
+                $spmQuery->where('s.status_spm', 'aktif');
             }
-            $categoryCounts['spm'] = count($activeSpmIds);
+
+            $spmRows = $spmQuery->get(['s.id as spm_id', 'su.unit_id']);
+            $activeSpmSet = [];
+            foreach ($spmRows as $sr) {
+                $sid = (int) $sr->spm_id;
+                $suid = (int) $sr->unit_id;
+                if (!isset($unitSpmPairs[$suid][$sid])) {
+                    $unitSpmPairs[$suid][$sid] = true;
+                    $unitSpmTotal[$suid] = ($unitSpmTotal[$suid] ?? 0) + 1;
+                }
+                $activeSpmSet[$sid] = true;
+            }
+            $activeSpmIds = array_keys($activeSpmSet);
+            $categoryCounts['spm'] = array_sum($unitSpmTotal);
         }
 
         $totalIndikator = count($activeIndikatorIds);
-        $totalSpm = count($activeSpmIds);
+        $totalSpm = array_sum($unitSpmTotal);
         $totalAllCategories = array_sum($categoryCounts);
 
         // Auto-select kategori pertama yang punya > 0 indikator
@@ -287,21 +302,26 @@ class UnitDashboardService
         $unitSpmDone = array_fill_keys($unitIds, 0);
         $canSpm = $user->hasPermission('laporan_spm') || $user->hasPermission('analisa_spm');
         if ($canSpm && !empty($activeSpmIds) && Schema::hasTable('tbl_spm_laporan_dan_analis')) {
-            $filledSpmIds = DB::table('tbl_spm_laporan_dan_analis')
+            // Cek pasangan ketat (spm_id, unit_id) agar Unit A tidak salah ditandai Sudah Isi ketika baru Unit B yang mengisi
+            $filledSpmPairs = DB::table('tbl_spm_laporan_dan_analis')
                 ->whereIn('spm_id', $activeSpmIds)
+                ->whereIn('unit_id', $unitIds)
                 ->whereRaw('EXTRACT(YEAR FROM tanggal_laporan) = ?', [$tahun])
                 ->whereRaw('EXTRACT(MONTH FROM tanggal_laporan) = ?', [$bulan])
+                ->select('spm_id', 'unit_id')
                 ->distinct()
-                ->pluck('spm_id')
-                ->map(fn ($id) => (int) $id)
-                ->all();
-            $spmTerisi = count($filledSpmIds);
-            foreach ($filledSpmIds as $sid) {
-                if (isset($spmUnitMap[$sid])) {
-                    $u = $spmUnitMap[$sid];
-                    $unitSpmDone[$u] = ($unitSpmDone[$u] ?? 0) + 1;
+                ->get();
+
+            $countedPairs = [];
+            foreach ($filledSpmPairs as $fp) {
+                $sid = (int) $fp->spm_id;
+                $fuid = (int) $fp->unit_id;
+                if (isset($unitSpmPairs[$fuid][$sid]) && !isset($countedPairs[$fuid . '-' . $sid])) {
+                    $countedPairs[$fuid . '-' . $sid] = true;
+                    $unitSpmDone[$fuid] = ($unitSpmDone[$fuid] ?? 0) + 1;
                 }
             }
+            $spmTerisi = array_sum($unitSpmDone);
         }
 
         // 3. Tanggungan Lintas Modul ("Perlu Ditindaklanjuti") — hanya modul yang diizinkan di hasPermission()
@@ -484,11 +504,17 @@ class UnitDashboardService
 
         $spiTotalTahun = 0;
         $spiTerpenuhi = 0;
+        $spiMenungguManager = 0;
         $spiMenunggu = 0;
         $spiRevisi = 0;
         $spiBelumUpload = 0;
         $spiPending = 0;
+        $isSpiManagerValidator = $user->hasPermission('laporan_validator');
         if ($user->hasPermission('audit_spi')) {
+            $pendingSql = $isSpiManagerValidator
+                ? "COALESCE(SUM(CASE WHEN status_verifikasi IN ('belum_upload', 'revisi', 'menunggu_verifikasi_manager') THEN 1 ELSE 0 END), 0) AS belum_selesai"
+                : "COALESCE(SUM(CASE WHEN status_verifikasi IN ('belum_upload', 'revisi') THEN 1 ELSE 0 END), 0) AS belum_selesai";
+
             $spiRows = !empty($unitIds) && Schema::hasTable('tbl_spi_audits')
                 ? DB::table('tbl_spi_audits')
                     ->whereIn('unit_id', $unitIds)
@@ -496,10 +522,11 @@ class UnitDashboardService
                     ->select('unit_id')
                     ->selectRaw('COUNT(*) AS total_tahun')
                     ->selectRaw("COALESCE(SUM(CASE WHEN status_verifikasi = 'terpenuhi' THEN 1 ELSE 0 END), 0) AS terpenuhi_cnt")
+                    ->selectRaw("COALESCE(SUM(CASE WHEN status_verifikasi = 'menunggu_verifikasi_manager' THEN 1 ELSE 0 END), 0) AS menunggu_manager_cnt")
                     ->selectRaw("COALESCE(SUM(CASE WHEN status_verifikasi = 'menunggu_verifikasi' THEN 1 ELSE 0 END), 0) AS menunggu_cnt")
                     ->selectRaw("COALESCE(SUM(CASE WHEN status_verifikasi = 'revisi' THEN 1 ELSE 0 END), 0) AS revisi_cnt")
                     ->selectRaw("COALESCE(SUM(CASE WHEN status_verifikasi = 'belum_upload' THEN 1 ELSE 0 END), 0) AS belum_upload_cnt")
-                    ->selectRaw("COALESCE(SUM(CASE WHEN status_verifikasi IN ('belum_upload', 'revisi') THEN 1 ELSE 0 END), 0) AS belum_selesai")
+                    ->selectRaw($pendingSql)
                     ->groupBy('unit_id')
                     ->get()
                 : collect();
@@ -508,12 +535,14 @@ class UnitDashboardService
                 $sUid = (int) $sr->unit_id;
                 $sTot = (int) ($sr->total_tahun ?? 0);
                 $sTer = (int) ($sr->terpenuhi_cnt ?? 0);
+                $sMenMgr = (int) ($sr->menunggu_manager_cnt ?? 0);
                 $sMen = (int) ($sr->menunggu_cnt ?? 0);
                 $sRev = (int) ($sr->revisi_cnt ?? 0);
                 $sBel = (int) ($sr->belum_upload_cnt ?? 0);
                 $sPen = (int) ($sr->belum_selesai ?? 0);
                 $spiTotalTahun += $sTot;
                 $spiTerpenuhi += $sTer;
+                $spiMenungguManager += $sMenMgr;
                 $spiMenunggu += $sMen;
                 $spiRevisi += $sRev;
                 $spiBelumUpload += $sBel;
@@ -522,6 +551,9 @@ class UnitDashboardService
             }
 
             $spiWarnParts = [];
+            if ($isSpiManagerValidator && $spiMenungguManager > 0) {
+                $spiWarnParts[] = "{$spiMenungguManager} menunggu verifikasi Manager";
+            }
             if ($spiRevisi > 0) {
                 $spiWarnParts[] = "{$spiRevisi} perlu revisi";
             }
@@ -532,12 +564,16 @@ class UnitDashboardService
                 ? implode(' • ', $spiWarnParts)
                 : 'Belum upload / perlu revisi';
 
+            $pendingStatusesForQ = $isSpiManagerValidator
+                ? ['belum_upload', 'revisi', 'menunggu_verifikasi_manager']
+                : ['belum_upload', 'revisi'];
+
             $spiQuarters = ($spiPending > 0 && !empty($unitIds) && Schema::hasTable('tbl_spi_audits'))
                 ? $sortQuarters(
                     DB::table('tbl_spi_audits')
                         ->whereIn('unit_id', $unitIds)
                         ->where('tahun', $tahun)
-                        ->whereIn('status_verifikasi', ['belum_upload', 'revisi'])
+                        ->whereIn('status_verifikasi', $pendingStatusesForQ)
                         ->distinct()
                         ->pluck('quarter')
                         ->all()
@@ -545,19 +581,20 @@ class UnitDashboardService
                 : [];
 
             $tanggungan['audit_spi'] = [
-                'label'         => 'Audit SPI',
-                'icon'          => 'bi-clipboard-check',
-                'cadence'       => !empty($spiQuarters) ? ('Triwulanan • ' . implode(', ', $spiQuarters)) : 'Triwulanan',
-                'quarters'      => $spiQuarters,
-                'url'           => $spiPending > 0
+                'label'            => 'Audit SPI',
+                'icon'             => 'bi-clipboard-check',
+                'cadence'          => !empty($spiQuarters) ? ('Triwulanan • ' . implode(', ', $spiQuarters)) : 'Triwulanan',
+                'quarters'         => $spiQuarters,
+                'url'              => $spiPending > 0
                     ? route('audit-spi.index', ['tahun' => $tahun, 'quarter' => 'all', 'status_verifikasi' => 'perlu_tl'])
                     : route('audit-spi.index', ['tahun' => $tahun]),
-                'pending'       => $spiPending,
-                'revisi_count'  => $spiRevisi,
-                'belum_upload'  => $spiBelumUpload,
-                'total'         => $spiTotalTahun,
-                'is_empty'      => false,
-                'sub_ok'        => 'Tidak ada temuan tertunda',
+                'pending'          => $spiPending,
+                'menunggu_manager' => $spiMenungguManager,
+                'revisi_count'     => $spiRevisi,
+                'belum_upload'     => $spiBelumUpload,
+                'total'            => $spiTotalTahun,
+                'is_empty'         => false,
+                'sub_ok'           => 'Tidak ada temuan tertunda',
                 'sub_warn'      => $spiSubWarn,
             ];
         }
@@ -902,6 +939,7 @@ class UnitDashboardService
                 'quarter'               => 'Q' . $quarterNum,
                 'spi_total'             => $spiTotalTahun,
                 'spi_terpenuhi'         => $spiTerpenuhi,
+                'spi_menunggu_manager'  => $spiMenungguManager,
                 'spi_menunggu'          => $spiMenunggu,
                 'spi_revisi'            => $spiRevisi,
                 'spi_belum_upload'      => $spiBelumUpload,

@@ -99,6 +99,8 @@ class IkpController extends Controller
                 'insiden',
                 'tempat_insiden_detail',
                 'jenis_insiden_kode',
+                'tipe_insiden_kode',
+                'masalah',
                 'skor_risiko',
                 'grade_risiko',
                 'grade_label_snapshot',
@@ -274,6 +276,7 @@ class IkpController extends Controller
                     'status_laporan' => Ikp::STATUS_DILAPORKAN,
                 ]),
                 'isTimMutu' => $isTimMutu,
+                'bisaInvestigasi' => IkpAksesService::bisaInvestigasi($user),
                 'selectedPivots' => $this->emptySelectedPivots(),
                 'mode' => 'create',
                 'autosavePayload' => $autosave?->payload ?? null,
@@ -304,7 +307,7 @@ class IkpController extends Controller
             return $ikp;
         });
 
-        IkpNotificationService::clearTimMutuCache();
+        IkpNotificationService::clearUnitCache($ikp->unit_id);
 
         return redirect()
             ->route('ikp.show', $ikp)
@@ -402,6 +405,7 @@ class IkpController extends Controller
             [
                 'ikp' => $ikp,
                 'isTimMutu' => $isTimMutu,
+                'bisaInvestigasi' => IkpAksesService::bisaInvestigasi($user),
                 'canJustCulture' => IkpAksesService::bisaJustCulture($user, $ikp),
                 'selectedPivots' => $this->extractSelectedPivots($ikp),
                 'mode' => 'edit',
@@ -459,7 +463,7 @@ class IkpController extends Controller
             if ($unitChanged || $unitTerkaitChanged) {
                 DB::afterCommit(fn () => IkpNotificationService::clearUnitsCache([$oldUnitId, $newUnitId]));
             } else {
-                DB::afterCommit(fn () => IkpNotificationService::clearTimMutuCache());
+                DB::afterCommit(fn () => IkpNotificationService::clearUnitCache($newUnitId));
             }
         });
 
@@ -476,6 +480,12 @@ class IkpController extends Controller
         $user = Auth::user();
         if (!IkpAksesService::isTimMutu($user)) {
             abort(403, 'Hanya Tim Mutu yang berhak mengisi Rekomendasi, Tindak Lanjut, dan Jenis SKP.');
+        }
+
+        if ($ikp->isLaporAwalBelumInvestigasi()) {
+            return redirect()
+                ->to(route('ikp.show', $ikp) . '#bagian-c')
+                ->with('error', 'Lengkapi Hasil Investigasi & Analisa (Bagian C) terlebih dahulu sebelum mengisi tindak lanjut atau Just Culture.');
         }
 
         $validated = $request->validate([
@@ -496,7 +506,7 @@ class IkpController extends Controller
         $ikp->updated_by = $user->id;
         $ikp->save();
 
-        IkpNotificationService::clearTimMutuCache();
+        IkpNotificationService::clearUnitCache($ikp->unit_id);
 
         return redirect()
             ->to(route('ikp.show', $ikp) . '#bagian-d')
@@ -511,6 +521,12 @@ class IkpController extends Controller
         $user = Auth::user();
         if (!IkpAksesService::bisaJustCulture($user, $ikp)) {
             abort(403, 'Anda tidak memiliki akses ke formulir Just Culture untuk laporan IKP ini.');
+        }
+
+        if ($ikp->isLaporAwalBelumInvestigasi()) {
+            return redirect()
+                ->to(route('ikp.show', $ikp) . '#bagian-c')
+                ->with('error', 'Lengkapi Hasil Investigasi & Analisa (Bagian C) terlebih dahulu sebelum mengisi tindak lanjut atau Just Culture.');
         }
 
         $isTimMutu = IkpAksesService::isTimMutu($user);
@@ -552,7 +568,7 @@ class IkpController extends Controller
         $ikp->updated_by = $user->id;
         $ikp->save();
 
-        IkpNotificationService::clearTimMutuCache();
+        IkpNotificationService::clearUnitCache($ikp->unit_id);
 
         return redirect()
             ->to(route('ikp.show', $ikp) . '#bagian-e')
@@ -567,6 +583,12 @@ class IkpController extends Controller
         $user = Auth::user();
         if (!IkpAksesService::bisaLihat($user, $ikp)) {
             abort(403, 'Anda tidak berhak mengunggah bukti tindak lanjut pada laporan IKP ini.');
+        }
+
+        if ($ikp->isLaporAwalBelumInvestigasi()) {
+            return redirect()
+                ->to(route('ikp.show', $ikp) . '#bagian-c')
+                ->with('error', 'Lengkapi Hasil Investigasi & Analisa (Bagian C) terlebih dahulu sebelum mengisi tindak lanjut atau Just Culture.');
         }
 
         $isTimMutu = IkpAksesService::isTimMutu($user);
@@ -589,7 +611,7 @@ class IkpController extends Controller
 
         $this->storeUploadedAttachments($ikp, $request, $isTimMutu);
 
-        IkpNotificationService::clearTimMutuCache();
+        IkpNotificationService::clearUnitCache($ikp->unit_id);
 
         return redirect()
             ->to(route('ikp.show', $ikp) . '#bagian-f')
@@ -679,6 +701,8 @@ class IkpController extends Controller
 
             $this->resolveNotifications($ikp, $user->id, IkpNotification::REASON_IKP_SELESAI);
         });
+
+        IkpNotificationService::clearUnitCache($ikp->unit_id);
 
         return redirect()
             ->to(route('ikp.show', $ikp) . '#bagian-f')
@@ -835,6 +859,7 @@ class IkpController extends Controller
 
         $baseFields = [
             'status_laporan',
+            'nama_pasien', 'no_rm', 'ruang',
             'umur_hari', 'umur_bulan', 'umur_tahun',
             'penanggung_biaya_kode', 'jenis_kelamin_kode', 'tgl_pelayanan',
             'tgl_waktu_insiden', 'insiden', 'kronologis',
@@ -847,6 +872,13 @@ class IkpController extends Controller
         ];
 
         $payload = collect($validated)->only($baseFields)->all();
+
+        foreach (['nama_pasien', 'no_rm', 'ruang'] as $optPatientField) {
+            if (array_key_exists($optPatientField, $payload)) {
+                $trimmed = trim((string) ($payload[$optPatientField] ?? ''));
+                $payload[$optPatientField] = $trimmed !== '' ? $trimmed : null;
+            }
+        }
 
         $tlKode = (string) ($validated['tindak_lanjut_oleh_kode'] ?? '');
         $tlDetail = trim((string) ($validated['tindak_lanjut_oleh_detail'] ?? ''));
@@ -891,23 +923,25 @@ class IkpController extends Controller
             $payload['unit_id'] = $existing ? $existing->unit_id : $user->unit_id;
         }
 
-        // Bagian C — diisi penuh oleh Unit maupun Tim Mutu
-        $bagianCFields = [
-            'tipe_insiden_kode', 'sub_tipe_insiden_kode',
-            'cedera_icd10_kode', 'cedera_icd10_deskripsi',
-            'kausa_cedera_icd10_kode', 'kausa_cedera_icd10_deskripsi',
-            'diagnosa_patofisiologi_kode', 'diagnosa_patofisiologi_deskripsi',
-            'derajat_harm_kode', 'masalah', 'penyebab_langsung', 'akar_masalah',
-            'root_cause_kategori_kode', 'root_cause_sub_kode',
-            'orang_terlibat_kode', 'orang_terlibat_jenis_kode',
-            'proses_level1_kode', 'proses_level2_kode', 'proses_level3_kode',
-            'cara_deteksi_kode', 'dampak_fasyankes_kode',
-            'rekomendasi', 'tindakan_akan_dilakukan', 'pembelajaran', 'safety_alert',
-        ];
+        // Bagian C — hanya ditulis oleh user yang memiliki izin investigasi (Koordinator / Supervisor / Manager / Tim Mutu / Direktur)
+        if (IkpAksesService::bisaInvestigasi($user)) {
+            $bagianCFields = [
+                'tipe_insiden_kode', 'sub_tipe_insiden_kode',
+                'cedera_icd10_kode', 'cedera_icd10_deskripsi',
+                'kausa_cedera_icd10_kode', 'kausa_cedera_icd10_deskripsi',
+                'diagnosa_patofisiologi_kode', 'diagnosa_patofisiologi_deskripsi',
+                'derajat_harm_kode', 'masalah', 'penyebab_langsung', 'akar_masalah',
+                'root_cause_kategori_kode', 'root_cause_sub_kode',
+                'orang_terlibat_kode', 'orang_terlibat_jenis_kode',
+                'proses_level1_kode', 'proses_level2_kode', 'proses_level3_kode',
+                'cara_deteksi_kode', 'dampak_fasyankes_kode',
+                'rekomendasi', 'tindakan_akan_dilakukan', 'pembelajaran', 'safety_alert',
+            ];
 
-        foreach ($bagianCFields as $field) {
-            $val = $validated[$field] ?? null;
-            $payload[$field] = ($val === '') ? null : $val;
+            foreach ($bagianCFields as $field) {
+                $val = $validated[$field] ?? null;
+                $payload[$field] = ($val === '') ? null : $val;
+            }
         }
 
         // Tab 4 — khusus Tim Mutu saat edit
@@ -975,6 +1009,11 @@ class IkpController extends Controller
     {
         // Unit terkait (Bagian B)
         $this->syncOpsiPivot($ikp, Ikp::FIELD_UNIT_TERKAIT, $request->input('unit_terkait', []));
+
+        // Bagian C pivots hanya disinkronkan oleh pemilik izin investigasi agar Staff edit Bagian A/B tidak menghapus data investigasi
+        if (!IkpAksesService::bisaInvestigasi(Auth::user())) {
+            return;
+        }
 
         // Tipe Harm (Bagian C)
         $this->syncOpsiPivot($ikp, Ikp::FIELD_TIPE_HARM, $request->input('tipe_harm', []));

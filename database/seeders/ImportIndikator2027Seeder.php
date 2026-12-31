@@ -183,10 +183,28 @@ class ImportIndikator2027Seeder extends Seeder
                 $stats['created_new']++;
             }
 
-            // 2. Sinkronkan tbl_spm_periode 2027 untuk seluruh 105 SPM eksisting (idempoten)
-            $allSpmIds = DB::table('tbl_spm')
+            // 2. Sinkronkan tbl_spm_periode 2027 untuk seluruh SPM aktif eksisting (idempoten)
+            // Kecualikan induk CoW yang sudah memiliki versi anak (root_spm_id) aktif di Periode 2027 (mis. #45 BBLR & #94 Jenazah)
+            $cowParentIdsIn2027 = DB::table('tbl_spm as child')
+                ->join('tbl_spm_periode as sp', function ($j) use ($p2027Id) {
+                    $j->on('sp.spm_id', '=', 'child.id')
+                        ->where('sp.periode_id', '=', $p2027Id)
+                        ->where('sp.status', '=', 'aktif');
+                })
+                ->whereNotNull('child.root_spm_id')
+                ->pluck('child.root_spm_id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+
+            $allSpmQuery = DB::table('tbl_spm')
                 ->where('status_spm', 'aktif')
-                ->orderBy('id')
+                ->orderBy('id');
+
+            if (!empty($cowParentIdsIn2027)) {
+                $allSpmQuery->whereNotIn('id', $cowParentIdsIn2027);
+            }
+
+            $allSpmIds = $allSpmQuery
                 ->pluck('id')
                 ->map(fn ($id) => (int) $id)
                 ->all();

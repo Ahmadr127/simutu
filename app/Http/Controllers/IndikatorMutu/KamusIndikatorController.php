@@ -75,6 +75,7 @@ class KamusIndikatorController extends Controller
         $data = DB::table('tbl_kamus_indikator')
             ->join('tbl_indikator', 'tbl_indikator.id', '=', 'tbl_kamus_indikator.indikator_id')
             ->leftJoin('tbl_unit', 'tbl_unit.id', '=', 'tbl_indikator.unit_id')
+            ->leftJoin('users as profil_verifier', 'profil_verifier.id', '=', 'tbl_kamus_indikator.profil_verified_by')
             ->select(
                 'tbl_kamus_indikator.*',
                 'tbl_indikator.nama_indikator',
@@ -85,7 +86,8 @@ class KamusIndikatorController extends Controller
                 'tbl_indikator.target_indikator',
                 'tbl_indikator.target_min',
                 'tbl_indikator.target_max',
-                'tbl_unit.nama_unit'
+                'tbl_unit.nama_unit',
+                'profil_verifier.nama_lengkap as profil_verifier_name'
             )
             ->where('tbl_kamus_indikator.id', $id)
             ->first();
@@ -123,6 +125,10 @@ class KamusIndikatorController extends Controller
         $kategoriImprs = DB::table('tbl_kategori_imprs')->orderBy('nama_kategori_imprs', 'ASC')->get();
         $jenisIndikator = DB::table('tbl_jenis_indikator')->orderBy('id')->get();
 
+        $profilLengkap = tbl_kamus_indikator::isProfileComplete($data, $data->tipe_pengukuran ?? null);
+        $canVerifyProfil = tbl_kamus_indikator::canUserVerifyProfil($user, $data);
+        $unitHasValidator = in_array((int) $data->unit_id, tbl_kamus_indikator::unitIdsWithActiveValidator(), true);
+
         return view('menu.IndikatorMutu.kamus-indikator.edit', compact(
             'data',
             'dimensi',
@@ -134,7 +140,10 @@ class KamusIndikatorController extends Controller
             'jenisIndikator',
             'isAdminMutu',
             'targetPeriode',
-            'targetPeriodeId'
+            'targetPeriodeId',
+            'profilLengkap',
+            'canVerifyProfil',
+            'unitHasValidator'
         ));
     }
 
@@ -362,6 +371,15 @@ class KamusIndikatorController extends Controller
         );
         $kamusChanged = $this->versioningService->kamusFieldsChanged($oldKamus, $newKamusData);
 
+        // Jika isi profil atau target diubah oleh non-validator unit/Admin, reset status verifikasi Manager
+        $isValidatorForUnit = ((int) $user->role_id === 1)
+            || ($user->hasPermission('laporan_validator') && $user->hasUnit((int) $oldIndikator->unit_id));
+        if (($kamusChanged || $masterChanged) && !$isValidatorForUnit) {
+            $newKamusData['profil_verified_by'] = null;
+            $newKamusData['profil_verified_at'] = null;
+            $newKamusData['profil_verified_note'] = null;
+        }
+
         if (
             $targetPeriode
             && $this->versioningService->hasHistoryInOtherPeriod((int) $oldIndikator->id, $targetPeriode)
@@ -399,6 +417,71 @@ class KamusIndikatorController extends Controller
         return redirect()
             ->route('master-indikator.index', $targetPeriode ? ['periode_id' => $targetPeriode->id] : [])
             ->with('success', 'Data Profil Indikator berhasil diperbarui.');
+    }
+
+    /**
+     * Verifikasi Profil Indikator oleh Manager / Supervisor unit terkait (non-blocking).
+     * Ditolak 403 untuk non-validator, lintas unit, atau kategori INM/Nasional.
+     */
+    public function verifyProfil(Request $request, string $indikator)
+    {
+        $user = Auth::user();
+        if (!$user || !tbl_kamus_indikator::canUserVerifyProfil($user)) {
+            abort(403, 'Hanya Manager/Supervisor unit terkait atau Administrator yang dapat memverifikasi Profil Indikator.');
+        }
+
+        $row = DB::table('tbl_indikator')
+            ->leftJoin('tbl_kamus_indikator', function ($join) {
+                $join->on('tbl_kamus_indikator.id', '=', 'tbl_indikator.kamus_indikator_id');
+            })
+            ->select(
+                'tbl_indikator.id as indikator_id',
+                'tbl_indikator.unit_id',
+                'tbl_indikator.tipe_pengukuran',
+                'tbl_indikator.nama_indikator',
+                'tbl_kamus_indikator.*'
+            )
+            ->where('tbl_indikator.id', (int) $indikator)
+            ->first();
+
+        if (!$row || empty($row->id)) {
+            return back()->with('error', 'Data Profil Indikator tidak ditemukan.');
+        }
+
+        if (tbl_kamus_indikator::isInmKategori($row->kategori_indikator ?? null)) {
+            abort(403, 'Profil Indikator Nasional Mutu (INM) dikelola oleh Tim Mutu dan tidak memerlukan verifikasi Manager.');
+        }
+
+        if ((int) $user->role_id !== 1 && !$user->hasUnit((int) $row->unit_id)) {
+            abort(403, 'Anda tidak berhak memverifikasi Profil Indikator milik unit lain.');
+        }
+
+        if (!tbl_kamus_indikator::isProfileComplete($row, $row->tipe_pengukuran ?? null)) {
+            return back()->with('error', 'Profil indikator belum lengkap. Lengkapi seluruh elemen profil sebelum diverifikasi.');
+        }
+
+        $validated = $request->validate([
+            'profil_verified_note' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $note = trim((string) ($validated['profil_verified_note'] ?? ''));
+
+        DB::table('tbl_kamus_indikator')
+            ->where('id', (int) $row->id)
+            ->update([
+                'profil_verified_by' => $user->id,
+                'profil_verified_at' => now(),
+                'profil_verified_note' => $note !== '' ? $note : null,
+                'updated_at' => now(),
+            ]);
+
+        if ($request->filled('periode_id') && is_numeric($request->input('periode_id'))) {
+            return redirect()
+                ->route('master-indikator.index', ['periode_id' => (int) $request->input('periode_id')])
+                ->with('success', 'Profil indikator berhasil diverifikasi oleh Manager.');
+        }
+
+        return back()->with('success', 'Profil indikator berhasil diverifikasi oleh Manager.');
     }
 
     /**

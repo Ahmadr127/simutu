@@ -55,7 +55,8 @@ Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
 Route::post('/login', [AuthController::class, 'login'])->name('login.process')
     ->middleware('throttle:5,1');
 Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
-Route::post('/register', [AuthController::class, 'register'])->name('register.process');
+Route::post('/register', [AuthController::class, 'register'])->name('register.process')
+    ->middleware('throttle:10,1');
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
 Route::get('/unauthorized', function () {
@@ -75,16 +76,14 @@ Route::middleware('auth')->group(function () {
         ->name('dashboard.indikator-mutu')
         ->middleware('check.role:grafik_indikator');
     Route::get('/dashboard/overview-mutu', [DashboardController::class, 'overviewMutuData'])->name('dashboard.overview-mutu');
-    Route::get('/dashboard/kpi-stats', [DashboardController::class, 'getKpiStats'])->name('dashboard.kpi-stats');
+    Route::get('/dashboard/kpi-stats', [DashboardController::class, 'getKpiStats'])
+        ->name('dashboard.kpi-stats')
+        ->middleware('check.role:dashboard|grafik_indikator');
     Route::get('/dashboard/ikp', [DashboardController::class, 'ikp'])->name('dashboard.ikp');
     Route::get('/dashboard/overview-ikp', [DashboardController::class, 'overviewIkpData'])->name('dashboard.overview-ikp');
     Route::get('/dashboard/overview-risiko-budaya', [DashboardController::class, 'overviewRisikoBudayaData'])->name('dashboard.overview-risiko-budaya');
     Route::get('/dashboard/manajemen-risiko', [DashboardController::class, 'manajemenRisiko'])->name('dashboard.manajemen-risiko');
     Route::get('/dashboard/budaya-keselamatan', [DashboardController::class, 'budayaKeselamatan'])->name('dashboard.budaya-keselamatan');
-
-    Route::get('/chart', function () {
-        return view('admin.chart');
-    });
 
     // Indikator Mutu Prioritas Unit (index disatukan untuk pemilik master_indikator ATAU kamus_indikator; mutasi ketat 403 di controller)
     Route::get('master-indikator', [MasterIndikatorController::class, 'index'])
@@ -92,36 +91,44 @@ Route::middleware('auth')->group(function () {
         ->middleware('check.role:master_indikator|kamus_indikator');
     Route::resource('master-indikator', MasterIndikatorController::class)
         ->except(['index']);
-    Route::get('export/profile/{id}', [ExportPdfController::class, 'exportProfile'])->name('export.profile');
+    Route::get('export/profile/{id}', [ExportPdfController::class, 'exportProfile'])
+        ->name('export.profile')
+        ->middleware('check.role:kamus_indikator|master_indikator');
+    Route::post('kamus-indikator/{indikator}/verify-profil', [KamusIndikatorController::class, 'verifyProfil'])
+        ->name('kamus-indikator.verify-profil')
+        ->middleware('check.role:kamus_indikator|master_indikator');
     Route::resource('kamus-indikator', KamusIndikatorController::class)
         ->middleware('check.role:kamus_indikator|master_indikator');
     Route::resource('kategori-imprs', KategoriIMPRSController::class)
         ->middleware('check.role:kategori_imprs');
 
     // Laporan Analis
-    Route::resource('laporan-analis', LaporanAnalisController::class)
-        ->middleware('check.role:laporan_analis');
-    Route::get('/laporan-analis/kalender', [LaporanAnalisController::class, 'getKalenderIndikator'])
-        ->name('laporan-analis.kalender');
-    Route::get('/laporan-analis/{id}/detail', [LaporanAnalisController::class, 'getDetail'])
-        ->name('laporan-analis.detail');
+    Route::middleware('check.role:laporan_analis')->group(function () {
+        Route::resource('laporan-analis', LaporanAnalisController::class)
+            ->whereNumber('laporan_anali');
+        Route::get('/laporan-analis/{id}/detail', [LaporanAnalisController::class, 'getDetail'])
+            ->whereNumber('id')
+            ->name('laporan-analis.detail');
+    });
 
-
-    // Validator Data
-    Route::get('/laporan-validator', [ValidatorDataController::class, 'index'])
-        ->name('laporan-validator.index')->middleware('check.role:laporan_validator');
-    Route::post('/laporan-validator', [ValidatorDataController::class, 'store'])
-        ->name('laporan-validator.store');
-    Route::put('/laporan-validator/{id}', [ValidatorDataController::class, 'update'])
-        ->name('laporan-validator.update');
-    Route::get('/laporan-validator/{id}/detail', [ValidatorDataController::class, 'detail'])
-        ->name('laporan-validator.show');
+    // Validator Data (seluruh aksi dilindungi check.role:laporan_validator + guard controller)
+    Route::middleware('check.role:laporan_validator')->group(function () {
+        Route::get('/laporan-validator', [ValidatorDataController::class, 'index'])
+            ->name('laporan-validator.index');
+        Route::post('/laporan-validator', [ValidatorDataController::class, 'store'])
+            ->name('laporan-validator.store');
+        Route::put('/laporan-validator/{id}', [ValidatorDataController::class, 'update'])
+            ->name('laporan-validator.update');
+        Route::get('/laporan-validator/{id}/detail', [ValidatorDataController::class, 'detail'])
+            ->name('laporan-validator.show');
+    });
 
     // Analisa Data
-    Route::resource('analisa-data', AnalisaController::class)
-        ->middleware('check.role:analisa_data');
-    Route::get('/analisa-data/chart/{indikator}', [AnalisaController::class, 'chartData'])
-        ->name('analisa-data.chart');
+    Route::middleware('check.role:analisa_data')->group(function () {
+        Route::resource('analisa-data', AnalisaController::class);
+        Route::get('/analisa-data/chart/{indikator}', [AnalisaController::class, 'chartData'])
+            ->name('analisa-data.chart');
+    });
 
 
     // Menu Manajemen Mutu
@@ -317,8 +324,10 @@ Route::middleware('auth')->group(function () {
         Route::get('/', [AuditSpiController::class, 'index'])->name('index');
         Route::post('/', [AuditSpiController::class, 'store'])->name('store');
         Route::put('/{audit}', [AuditSpiController::class, 'update'])->whereNumber('audit')->name('update');
+        Route::delete('/group', [AuditSpiController::class, 'destroyGroup'])->name('destroy-group');
         Route::delete('/{audit}', [AuditSpiController::class, 'destroy'])->whereNumber('audit')->name('destroy');
         Route::post('/{audit}/upload', [AuditSpiController::class, 'uploadBukti'])->whereNumber('audit')->name('upload');
+        Route::post('/{audit}/manager-verify', [AuditSpiController::class, 'managerVerify'])->whereNumber('audit')->name('manager-verify');
         Route::post('/{audit}/verify', [AuditSpiController::class, 'verify'])->whereNumber('audit')->name('verify');
         Route::get('/attachment/{attachment}', [AuditSpiController::class, 'viewAttachment'])->whereNumber('attachment')->name('attachment.view');
         Route::post('/attachment/{attachment}/replace', [AuditSpiController::class, 'replaceAttachment'])->whereNumber('attachment')->name('attachment.replace');
@@ -412,10 +421,6 @@ Route::middleware('auth')->group(function () {
         ->name('export.pdf.capaian-table')
         ->middleware('check.role:grafik_indikator');
 
-
-    Route::get('/laporan-analis/kalender', [LaporanAnalisController::class, 'getKalenderIndikator'])->name('laporan-analis.kalender');
-    // Route untuk Laporan Analis
-    Route::get('/laporan-analis/{id}/detail', [LaporanAnalisController::class, 'getDetail'])->name('laporan-analis.detail');
 
     Route::post(
         '/indikator/{indikator}/active',

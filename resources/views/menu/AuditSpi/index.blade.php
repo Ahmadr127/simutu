@@ -163,11 +163,82 @@
         font-weight: 700;
         white-space: nowrap;
     }
-    .spi-st-belum_upload        { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
-    .spi-st-menunggu_verifikasi { background: #e0e7ff; color: #3730a3; border: 1px solid #c7d2fe; }
-    .spi-st-revisi              { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
-    .spi-st-terpenuhi           { background: #dcfce7; color: #166534; border: 1px solid #bbf7d0; }
-    .spi-st-tidak_terpenuhi     { background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa; }
+    .spi-st-belum_upload                 { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+    .spi-st-menunggu_verifikasi_manager  { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+    .spi-st-menunggu_verifikasi          { background: #e0e7ff; color: #3730a3; border: 1px solid #c7d2fe; }
+    .spi-st-revisi                       { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+    .spi-st-terpenuhi                    { background: #dcfce7; color: #166534; border: 1px solid #bbf7d0; }
+    .spi-st-tidak_terpenuhi              { background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa; }
+
+    /* Grouped Points Sub-list (1 <tr> per Temuan + Unit, tanpa rowspan) */
+    .spi-poin-list {
+        display: flex;
+        flex-direction: column;
+        gap: 0.65rem;
+    }
+    .spi-poin-item {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 0.7rem 0.85rem;
+        transition: border-color 0.15s ease;
+    }
+    .spi-poin-item:hover {
+        border-color: #cbd5e1;
+    }
+    .spi-poin-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 0.5rem;
+    }
+    .spi-poin-idx {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 24px;
+        height: 24px;
+        border-radius: 7px;
+        background: #e6f4f3;
+        color: #007774;
+        font-weight: 800;
+        font-size: 0.74rem;
+        flex-shrink: 0;
+        margin-top: 1px;
+    }
+    .spi-poin-footer {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        margin-top: 0.55rem;
+        padding-top: 0.5rem;
+        border-top: 1px dashed #e2e8f0;
+    }
+    .spi-mgr-note {
+        margin-top: 0.45rem;
+        padding: 0.45rem 0.7rem;
+        border-radius: 8px;
+        background: #fffbeb;
+        color: #92400e;
+        border: 1px solid #fde68a;
+        font-size: 0.76rem;
+        line-height: 1.45;
+    }
+    .spi-progress-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 9px;
+        border-radius: 999px;
+        font-size: 0.72rem;
+        font-weight: 700;
+        background: #e6f4f3;
+        color: #007774;
+        border: 1px solid #99f6e4;
+    }
 
     /* Revision Note Callout */
     .spi-rev-note {
@@ -333,7 +404,14 @@
              style="border-radius: 12px; background: #f8fafc; border-color: #e2e8f0 !important;">
             <i class="bi bi-shield-lock text-primary"></i>
             <span class="small text-secondary">
-                Menampilkan poin rekomendasi Audit SPI khusus untuk unit kerja Anda. Unggah, ganti, atau kelola bukti PDF/gambar saat status <strong>Belum Upload</strong> atau <strong>Revisi</strong>.
+                @if (!empty($canUpload))
+                    Menampilkan poin rekomendasi Audit SPI khusus untuk unit kerja Anda. Dokumen bukti PDF/gambar masih dapat ditambah, diganti, atau dihapus selama belum diverifikasi Manager (atau sebelum diputus final SPI).
+                    @if (!empty($canManagerVerify))
+                        Anda juga dapat melakukan <strong>Verifikasi Manager</strong> sebelum bukti diteruskan ke SPI.
+                    @endif
+                @else
+                    Menampilkan poin rekomendasi Audit SPI khusus untuk unit kerja Anda (<strong>akses lihat saja</strong> — unggah bukti dilakukan oleh Koordinator / Supervisor / Manager unit).
+                @endif
             </span>
         </div>
     @endif
@@ -376,9 +454,9 @@
             <div class="spi-kpi-card">
                 <div>
                     <div class="spi-kpi-label">Perlu Tindak Lanjut</div>
-                    <div class="spi-kpi-value" style="color: #d97706;">{{ $summary['menunggu'] + $summary['revisi'] + $summary['belum_upload'] }}</div>
+                    <div class="spi-kpi-value" style="color: #d97706;">{{ ($summary['menunggu_manager'] ?? 0) + $summary['menunggu'] + $summary['revisi'] + $summary['belum_upload'] }}</div>
                     <div class="spi-kpi-sub">
-                        {{ $summary['menunggu'] }} verifikasi &middot; {{ $summary['revisi'] }} revisi &middot; {{ $summary['belum_upload'] }} belum upload
+                        {{ $summary['menunggu_manager'] ?? 0 }} verif Manager &middot; {{ $summary['menunggu'] }} verif SPI &middot; {{ $summary['revisi'] }} revisi &middot; {{ $summary['belum_upload'] }} belum upload
                     </div>
                 </div>
                 <div class="spi-kpi-icon" style="background: #fef3c7; color: #d97706;">
@@ -472,7 +550,7 @@
                         <label class="form-label small fw-semibold text-secondary mb-1">Status Verifikasi</label>
                         <select name="status_verifikasi" class="form-select form-select-sm" onchange="this.form.submit()">
                             <option value="">Semua Status</option>
-                            <option value="perlu_tl" {{ $selectedStatus === 'perlu_tl' ? 'selected' : '' }}>Perlu Tindak Lanjut (Belum Upload / Revisi)</option>
+                            <option value="perlu_tl" {{ $selectedStatus === 'perlu_tl' ? 'selected' : '' }}>Perlu Tindak Lanjut</option>
                             @foreach ($statusLabels as $sk => $sl)
                                 <option value="{{ $sk }}" {{ $selectedStatus === $sk ? 'selected' : '' }}>{{ $sl }}</option>
                             @endforeach
@@ -531,7 +609,7 @@
                                 <td class="ps-4 fw-semibold text-dark py-2">{{ $ur['nama_unit'] }}</td>
                                 <td class="text-center fw-bold py-2">{{ $ur['total'] }}</td>
                                 <td class="text-center fw-bold text-success py-2">{{ $ur['terpenuhi'] }}</td>
-                                <td class="text-center text-muted py-2">{{ $ur['menunggu'] + $ur['revisi'] }}</td>
+                                <td class="text-center text-muted py-2">{{ ($ur['menunggu_manager'] ?? 0) + $ur['menunggu'] + $ur['revisi'] }}</td>
                                 <td class="text-center text-muted py-2">{{ $ur['belum_upload'] }}</td>
                                 <td class="text-center py-2 {{ $ur['tidak_terpenuhi'] > 0 ? 'fw-bold text-danger' : 'text-muted' }}">{{ $ur['tidak_terpenuhi'] }}</td>
                                 <td class="text-center pe-4 py-2">
@@ -550,7 +628,7 @@
                             <td class="ps-4 py-2 text-dark">TOTAL PERSENTASE KESELURUHAN</td>
                             <td class="text-center py-2 text-dark">{{ $summary['total'] }}</td>
                             <td class="text-center py-2 text-success">{{ $summary['terpenuhi'] }}</td>
-                            <td class="text-center py-2 text-dark">{{ $summary['menunggu'] + $summary['revisi'] }}</td>
+                            <td class="text-center py-2 text-dark">{{ ($summary['menunggu_manager'] ?? 0) + $summary['menunggu'] + $summary['revisi'] }}</td>
                             <td class="text-center py-2 text-dark">{{ $summary['belum_upload'] }}</td>
                             <td class="text-center py-2 {{ $summary['tidak_terpenuhi'] > 0 ? 'text-danger' : 'text-dark' }}">{{ $summary['tidak_terpenuhi'] }}</td>
                             <td class="text-center pe-4 py-2" style="color: #007774; font-size: 0.92rem; font-variant-numeric: tabular-nums;">{{ $summary['persen'] }}%</td>
@@ -569,12 +647,12 @@
                     Daftar Temuan &amp; Poin Rekomendasi Audit SPI
                 </h6>
                 <span class="badge rounded-pill bg-light text-secondary border fw-semibold" style="font-size: 0.72rem;">
-                    {{ $audits->count() }} Rekomendasi
+                    {{ count($auditGroups ?? []) }} Temuan &middot; {{ $audits->count() }} Poin Rekomendasi
                 </span>
             </div>
             <div class="d-flex flex-wrap align-items-center gap-2">
                 <a href="{{ route('audit-spi.export.pdf', array_filter(['tahun' => $selectedTahun, 'quarter' => $selectedQuarter, 'unit_id' => $selectedUnitId])) }}"
-                   target="_blank" class="btn btn-sm btn-outline-danger fw-semibold px-3">
+                   target="_blank" class="btn btn-sm btn-danger text-white fw-semibold px-3">
                     <i class="bi bi-file-earmark-pdf me-1"></i> Export PDF
                 </a>
                 @if ($isOversight)
@@ -590,157 +668,277 @@
                 <thead>
                     <tr>
                         <th class="text-center ps-3" style="width: 48px;">No</th>
-                        <th style="width: 118px;">Tanggal</th>
-                        <th style="width: 155px;">Unit &amp; Periode</th>
-                        <th style="min-width: 280px;">Temuan &amp; Poin Rekomendasi SPI</th>
-                        <th style="width: 220px;">Bukti Dokumen</th>
-                        <th class="text-center" style="width: 160px;">Status Verifikasi</th>
-                        <th class="text-center pe-3" style="width: 132px;">Aksi</th>
+                        <th style="width: 112px;">Tanggal</th>
+                        <th style="width: 165px;">Unit &amp; Periode</th>
+                        <th style="width: 245px;">Temuan Audit SPI</th>
+                        <th style="min-width: 440px;" class="pe-3">Daftar Poin Rekomendasi, Bukti, Status &amp; Aksi</th>
                     </tr>
                 </thead>
                 <tbody>
-                    @forelse ($audits as $idx => $audit)
-                        @php
-                            $tglAuditDate = $audit->tanggal_audit ?? $audit->created_at;
-                            $tglAuditIso = $tglAuditDate ? $tglAuditDate->format('Y-m-d') : '';
-                            $tglAuditLabel = $tglAuditDate ? $tglAuditDate->format('d/m/Y') : '-';
-                            $attachmentsPayload = $audit->attachments->map(function ($att) {
-                                $bytes = (int) $att->file_size;
-                                $sizeLbl = $bytes >= 1048576
-                                    ? number_format($bytes / 1048576, 2) . ' MB'
-                                    : ($bytes >= 1024 ? number_format($bytes / 1024, 1) . ' KB' : $bytes . ' B');
-
-                                return [
-                                    'id' => $att->id,
-                                    'file_name' => $att->file_name,
-                                    'file_size_label' => $sizeLbl,
-                                    'is_pdf' => $att->isPdf(),
-                                    'uploader_name' => $att->uploader?->name ?? 'Unit',
-                                    'uploaded_at' => $att->created_at?->format('d/m/Y H:i') ?? '-',
-                                    'view_url' => route('audit-spi.attachment.view', $att),
-                                    'download_url' => route('audit-spi.attachment.view', ['attachment' => $att->id, 'download' => 1]),
-                                    'destroy_url' => route('audit-spi.attachment.destroy', $att),
-                                    'replace_url' => route('audit-spi.attachment.replace', $att),
-                                ];
-                            })->values()->all();
-
-                            $auditPayload = [
-                                'id' => $audit->id,
-                                'tahun' => $audit->tahun,
-                                'quarter' => $audit->quarter,
-                                'tanggal_audit' => $tglAuditIso,
-                                'tanggal_audit_label' => $tglAuditLabel,
-                                'unit_id' => $audit->unit_id,
-                                'unit_nama' => $audit->unit?->nama_unit ?? '-',
-                                'judul_temuan' => $audit->judul_temuan,
-                                'rekomendasi' => $audit->rekomendasi,
-                                'status_verifikasi' => $audit->status_verifikasi,
-                                'catatan_revisi' => $audit->catatan_revisi ?? '',
-                                'update_url' => route('audit-spi.update', $audit),
-                                'upload_url' => route('audit-spi.upload', $audit),
-                                'verify_url' => route('audit-spi.verify', $audit),
-                                'destroy_url' => route('audit-spi.destroy', $audit),
-                                'unit_bisa_upload' => $audit->unitBisaUpload(),
-                                'unit_bisa_kelola_bukti' => $audit->unitBisaKelolaBukti(),
-                                'attachments' => $attachmentsPayload,
-                            ];
-                            $canManageRowAtt = (!empty($canManageAttachments) || (!$isOversight && $audit->unitBisaKelolaBukti())) && empty($isPeriodeLocked);
-                        @endphp
+                    @php
+                        $currentUser = Auth::user();
+                    @endphp
+                    @forelse (($auditGroups ?? []) as $gIdx => $grp)
                         <tr>
-                            <td class="text-center text-muted ps-3 fw-semibold">{{ $idx + 1 }}</td>
+                            <td class="text-center text-muted ps-3 fw-semibold">{{ $gIdx + 1 }}</td>
                             <td class="text-nowrap" style="font-variant-numeric: tabular-nums;">
-                                <div class="fw-semibold text-dark">{{ $tglAuditLabel }}</div>
+                                <div class="fw-semibold text-dark">{{ $grp['tanggal_audit_label'] }}</div>
                             </td>
                             <td>
-                                <div class="spi-unit-name">{{ $audit->unit?->nama_unit ?? '-' }}</div>
-                                <div class="spi-period-meta">{{ $audit->quarter }} &middot; {{ $audit->tahun }}</div>
-                            </td>
-                            <td>
-                                <div class="fw-bold text-dark" style="font-size: 0.9rem; line-height: 1.35;">{{ $audit->judul_temuan }}</div>
-                                <div class="text-secondary mt-1" style="font-size: 0.83rem; line-height: 1.55;">
-                                    <span class="fw-semibold text-dark">Rekomendasi:</span> {!! nl2br(e($audit->rekomendasi)) !!}
+                                <div class="spi-unit-name">{{ $grp['nama_unit'] }}</div>
+                                <div class="spi-period-meta">{{ $grp['quarter'] }} &middot; {{ $grp['tahun'] }}</div>
+                                <div class="mt-2">
+                                    <span class="spi-progress-pill" title="Ketercapaian poin rekomendasi pada temuan ini">
+                                        <i class="bi bi-check2-circle"></i>
+                                        {{ $grp['terpenuhi'] }}/{{ $grp['total'] }} Terpenuhi
+                                    </span>
                                 </div>
-                                @if ($audit->catatan_revisi)
-                                    <div class="spi-rev-note">
-                                        <i class="bi bi-exclamation-circle-fill me-1"></i>
-                                        <strong>Catatan Revisi SPI:</strong> {{ $audit->catatan_revisi }}
-                                    </div>
-                                @endif
                             </td>
                             <td>
-                                @if ($audit->attachments->isNotEmpty())
-                                    <div class="d-flex flex-column gap-1">
-                                        @foreach ($audit->attachments as $att)
-                                            <div class="d-flex align-items-center justify-content-between gap-1">
-                                                <a href="{{ route('audit-spi.attachment.view', $att) }}" target="_blank"
-                                                   class="spi-doc-link text-truncate" style="max-width: 175px;"
-                                                   title="Preview {{ $att->file_name }}">
-                                                    <i class="bi {{ $att->isPdf() ? 'bi-file-earmark-pdf-fill text-danger' : 'bi-file-earmark-image-fill text-primary' }}"></i>
-                                                    <span class="text-truncate">{{ $att->file_name }}</span>
-                                                </a>
-                                                @if ($canManageRowAtt)
-                                                    <form action="{{ route('audit-spi.attachment.destroy', $att) }}" method="POST" class="d-inline"
-                                                          data-confirm="Hapus dokumen bukti {{ $att->file_name }}?">
-                                                        @csrf
-                                                        @method('DELETE')
-                                                        <button type="submit" class="btn btn-link btn-sm text-danger p-0" title="Hapus file">
-                                                            <i class="bi bi-x-circle"></i>
-                                                        </button>
-                                                    </form>
-                                                @endif
+                                <div class="fw-bold text-dark" style="font-size: 0.9rem; line-height: 1.4;">{{ $grp['judul_temuan'] }}</div>
+                                <div class="text-muted mt-1" style="font-size: 0.75rem;">
+                                    {{ $grp['total'] }} poin rekomendasi
+                                </div>
+                                @if ($canVerify)
+                                    <div class="mt-2">
+                                        <form action="{{ route('audit-spi.destroy-group') }}" method="POST" class="d-inline"
+                                              data-confirm="Hapus seluruh temuan &quot;{{ $grp['judul_temuan'] }}&quot; untuk unit {{ $grp['nama_unit'] }} ({{ $grp['total'] }} poin rekomendasi) beserta seluruh lampirannya?">
+                                            @csrf
+                                            @method('DELETE')
+                                            @foreach ($grp['audit_ids'] as $aid)
+                                                <input type="hidden" name="audit_ids[]" value="{{ $aid }}">
+                                            @endforeach
+                                            <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2 fw-semibold" style="font-size: 0.73rem;">
+                                                <i class="bi bi-trash me-1"></i>Hapus Temuan ({{ $grp['total'] }} Poin)
+                                            </button>
+                                        </form>
+                                    </div>
+                                @endif
+                            </td>
+                            <td class="pe-3">
+                                <div class="spi-poin-list">
+                                    @foreach ($grp['items'] as $pIdx => $audit)
+                                        @php
+                                            $tglAuditDate = $audit->tanggal_audit ?? $audit->created_at;
+                                            $tglAuditIso = $tglAuditDate ? $tglAuditDate->format('Y-m-d') : '';
+                                            $tglAuditLabel = $tglAuditDate ? $tglAuditDate->format('d/m/Y') : '-';
+                                            $attachmentsPayload = $audit->attachments->map(function ($att) {
+                                                $bytes = (int) $att->file_size;
+                                                $sizeLbl = $bytes >= 1048576
+                                                    ? number_format($bytes / 1048576, 2) . ' MB'
+                                                    : ($bytes >= 1024 ? number_format($bytes / 1024, 1) . ' KB' : $bytes . ' B');
+
+                                                return [
+                                                    'id' => $att->id,
+                                                    'file_name' => $att->file_name,
+                                                    'file_size_label' => $sizeLbl,
+                                                    'is_pdf' => $att->isPdf(),
+                                                    'uploader_name' => $att->uploader?->name ?? 'Unit',
+                                                    'uploaded_at' => $att->created_at?->format('d/m/Y H:i') ?? '-',
+                                                    'view_url' => route('audit-spi.attachment.view', $att),
+                                                    'download_url' => route('audit-spi.attachment.view', ['attachment' => $att->id, 'download' => 1]),
+                                                    'destroy_url' => route('audit-spi.attachment.destroy', $att),
+                                                    'replace_url' => route('audit-spi.attachment.replace', $att),
+                                                ];
+                                            })->values()->all();
+
+                                            $auditPayload = [
+                                                'id' => $audit->id,
+                                                'tahun' => $audit->tahun,
+                                                'quarter' => $audit->quarter,
+                                                'tanggal_audit' => $tglAuditIso,
+                                                'tanggal_audit_label' => $tglAuditLabel,
+                                                'unit_id' => $audit->unit_id,
+                                                'unit_nama' => $audit->unit?->nama_unit ?? '-',
+                                                'judul_temuan' => $audit->judul_temuan,
+                                                'rekomendasi' => $audit->cleanRekomendasiText(),
+                                                'status_verifikasi' => $audit->status_verifikasi,
+                                                'catatan_revisi' => $audit->catatan_revisi ?? '',
+                                                'manager_verified_by' => $audit->manager_verified_by,
+                                                'manager_catatan' => $audit->manager_catatan ?? '',
+                                                'manager_verifier_name' => $audit->managerVerifier?->name ?? '',
+                                                'manager_verified_at' => $audit->manager_verified_at?->format('d/m/Y H:i') ?? '',
+                                                'update_url' => route('audit-spi.update', $audit),
+                                                'upload_url' => route('audit-spi.upload', $audit),
+                                                'manager_verify_url' => route('audit-spi.manager-verify', $audit),
+                                                'verify_url' => route('audit-spi.verify', $audit),
+                                                'destroy_url' => route('audit-spi.destroy', $audit),
+                                                'unit_bisa_upload' => $audit->unitBisaUpload(),
+                                                'unit_bisa_kelola_bukti' => $audit->bisaKelolaBuktiOleh($currentUser),
+                                                'attachments' => $attachmentsPayload,
+                                            ];
+
+                                            $isMenungguManager = $audit->status_verifikasi === \App\Models\ManajemenRisiko\SpiAudit::STATUS_MENUNGGU_MANAGER;
+                                            $isLockedAfterManager = $audit->status_verifikasi === \App\Models\ManajemenRisiko\SpiAudit::STATUS_MENUNGGU && !empty($audit->manager_verified_by);
+                                            $canUploadRow = !empty($canUpload) && !$isOversight && $audit->bisaKelolaBuktiOleh($currentUser) && empty($isPeriodeLocked);
+                                            $canManageRowAtt = (!empty($canManageAttachments) || $canUploadRow) && empty($isPeriodeLocked);
+                                            $canManagerVerifyRow = !empty($canManagerVerify)
+                                                && empty($isPeriodeLocked)
+                                                && $isMenungguManager
+                                                && ((int) $currentUser->role_id === 1 || $currentUser->hasUnit((int) $audit->unit_id));
+                                        @endphp
+                                        <div class="spi-poin-item">
+                                            <div class="spi-poin-head">
+                                                <div class="d-flex align-items-start gap-2 flex-grow-1">
+                                                    <span class="spi-poin-idx">{{ $audit->nomor_poin ?? $loop->iteration }}</span>
+                                                    <div class="flex-grow-1">
+                                                        <div class="text-dark" style="font-size: 0.85rem; line-height: 1.55;">
+                                                            {!! nl2br(e($audit->cleanRekomendasiText())) !!}
+                                                        </div>
+                                                        @if ($audit->catatan_revisi)
+                                                            <div class="spi-rev-note">
+                                                                <i class="bi bi-exclamation-circle-fill me-1"></i>
+                                                                <strong>Catatan Revisi:</strong> {{ $audit->catatan_revisi }}
+                                                            </div>
+                                                        @elseif ($audit->manager_catatan)
+                                                            <div class="spi-mgr-note">
+                                                                <i class="bi bi-person-check-fill me-1"></i>
+                                                                <strong>Catatan Manager{{ $audit->managerVerifier ? ' (' . $audit->managerVerifier->name . ')' : '' }}:</strong> {{ $audit->manager_catatan }}
+                                                            </div>
+                                                        @endif
+                                                    </div>
+                                                </div>
+                                                <div class="text-end flex-shrink-0">
+                                                    <span class="spi-status-badge spi-st-{{ $audit->status_verifikasi }}">
+                                                        {{ $audit->statusLabel() }}
+                                                    </span>
+                                                    @if ($audit->verified_at)
+                                                        <div class="text-muted mt-1" style="font-size: 0.7rem; font-variant-numeric: tabular-nums;">
+                                                            SPI: {{ $audit->verified_at->format('d/m/Y H:i') }}
+                                                        </div>
+                                                    @elseif ($audit->manager_verified_at)
+                                                        <div class="text-muted mt-1" style="font-size: 0.7rem; font-variant-numeric: tabular-nums;">
+                                                            Mgr: {{ $audit->manager_verified_at->format('d/m/Y H:i') }}
+                                                        </div>
+                                                    @endif
+                                                </div>
                                             </div>
-                                        @endforeach
-                                    </div>
-                                @else
-                                    <span class="text-muted small fst-italic">Belum ada dokumen</span>
-                                @endif
-                            </td>
-                            <td class="text-center">
-                                <span class="spi-status-badge spi-st-{{ $audit->status_verifikasi }}">
-                                    {{ $audit->statusLabel() }}
-                                </span>
-                                @if ($audit->verified_at)
-                                    <div class="text-muted mt-1" style="font-size: 0.71rem; font-variant-numeric: tabular-nums;">
-                                        {{ $audit->verified_at->format('d/m/Y H:i') }}
-                                    </div>
-                                @endif
-                            </td>
-                            <td class="text-center pe-3 text-nowrap">
-                                <div class="d-inline-flex gap-1">
-                                    @if ($isOversight)
-                                        <button type="button" class="btn btn-sm btn-warning text-white py-1 px-2 js-spi-edit"
-                                                data-audit='@json($auditPayload)' title="Edit Temuan">
-                                            <i class="bi bi-pencil-square"></i>
-                                        </button>
-                                    @endif
 
-                                    @if ($canVerify)
-                                        <button type="button" class="btn btn-sm btn-primary py-1 px-2 js-spi-aksi"
-                                                data-audit='@json($auditPayload)' title="Verifikasi SPI &amp; Kelola Bukti Unit">
-                                            <i class="bi bi-clipboard2-check"></i>
-                                        </button>
-                                    @elseif ($canManageRowAtt)
-                                        <button type="button" class="btn btn-sm btn-primary py-1 px-2 js-spi-upload"
-                                                data-audit='@json($auditPayload)' title="{{ $audit->status_verifikasi === 'revisi' ? 'Kelola & Upload Ulang Bukti Revisi' : ($audit->status_verifikasi === 'menunggu_verifikasi' ? 'Kelola / Ganti / Hapus Bukti Tindak Lanjut' : 'Upload / Kelola Bukti Tindak Lanjut') }}">
-                                            <i class="bi {{ $audit->attachments->isNotEmpty() ? 'bi-folder2-open' : 'bi-upload' }}"></i>
-                                        </button>
-                                    @else
-                                        <span class="btn btn-sm btn-outline-secondary py-1 px-2 disabled"
-                                              title="Bukti terkunci karena status temuan sudah diverifikasi">
-                                            <i class="bi bi-lock-fill"></i>
-                                        </span>
-                                    @endif
+                                            <div class="spi-poin-footer">
+                                                {{-- Bukti Dokumen --}}
+                                                <div class="d-flex flex-wrap align-items-center gap-1">
+                                                    @if ($audit->attachments->isNotEmpty())
+                                                        @foreach ($audit->attachments as $att)
+                                                            <div class="d-inline-flex align-items-center gap-1">
+                                                                <a href="{{ route('audit-spi.attachment.view', $att) }}" target="_blank"
+                                                                   class="spi-doc-link text-truncate" style="max-width: 195px;"
+                                                                   title="Preview {{ $att->file_name }}">
+                                                                    <i class="bi {{ $att->isPdf() ? 'bi-file-earmark-pdf-fill text-danger' : 'bi-file-earmark-image-fill text-primary' }}"></i>
+                                                                    <span class="text-truncate">{{ $att->file_name }}</span>
+                                                                </a>
+                                                                @if ($canManageRowAtt && empty($canManagerVerify))
+                                                                    <form action="{{ route('audit-spi.attachment.destroy', $att) }}" method="POST" class="d-inline"
+                                                                          data-confirm="Hapus dokumen bukti {{ $att->file_name }}?">
+                                                                        @csrf
+                                                                        @method('DELETE')
+                                                                        <button type="submit" class="btn btn-link btn-sm text-danger p-0" title="Hapus file">
+                                                                            <i class="bi bi-x-circle"></i>
+                                                                        </button>
+                                                                    </form>
+                                                                @endif
+                                                            </div>
+                                                        @endforeach
+                                                    @else
+                                                        <span class="text-muted small fst-italic">
+                                                            <i class="bi bi-paperclip me-1"></i>Belum ada bukti dokumen
+                                                        </span>
+                                                    @endif
+                                                </div>
 
-                                    <a href="{{ route('audit-spi.export.pdf', ['audit_id' => $audit->id, 'tahun' => $audit->tahun, 'quarter' => $audit->quarter]) }}"
-                                       target="_blank" class="btn btn-sm btn-danger py-1 px-2" title="Cetak PDF Temuan">
-                                        <i class="bi bi-file-earmark-pdf"></i>
-                                    </a>
+                                                {{-- Tombol Aksi Poin --}}
+                                                <div class="d-flex flex-wrap align-items-center gap-1">
+                                                    @if ($canManagerVerifyRow)
+                                                        <button type="button" class="btn btn-sm btn-primary text-white fw-semibold py-1 px-2 js-spi-manager-verify"
+                                                                data-audit='@json($auditPayload)' style="font-size: 0.76rem;"
+                                                                title="Verifikasi tindak lanjut unit">
+                                                            <i class="bi bi-person-check-fill me-1"></i>Verifikasi
+                                                        </button>
+                                                    @endif
+
+                                                    @if ($canVerify)
+                                                        @if ($isMenungguManager)
+                                                            <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold py-1 px-2 js-spi-aksi"
+                                                                    data-audit='@json($auditPayload)' style="font-size: 0.76rem;"
+                                                                    title="Menunggu verifikasi Manager unit terlebih dahulu (klik untuk lihat dokumen bukti)">
+                                                                <i class="bi bi-hourglass-split me-1"></i>Menunggu Manager
+                                                            </button>
+                                                        @else
+                                                            <button type="button" class="btn btn-sm btn-primary fw-semibold py-1 px-2 js-spi-aksi"
+                                                                    data-audit='@json($auditPayload)' style="font-size: 0.76rem;"
+                                                                    title="Verifikasi SPI &amp; Kelola Bukti Unit">
+                                                                <i class="bi bi-clipboard2-check me-1"></i>Verifikasi SPI
+                                                            </button>
+                                                        @endif
+                                                    @elseif ($canUploadRow)
+                                                        @php
+                                                            $uploadBtnTitle = match (true) {
+                                                                $audit->status_verifikasi === 'revisi' => 'Kelola & Upload Ulang Bukti Revisi',
+                                                                $isMenungguManager => 'Kelola / Ganti / Hapus Bukti (masih dapat diperbaiki selama belum diverifikasi Manager)',
+                                                                $audit->status_verifikasi === 'menunggu_verifikasi' => 'Kelola / Ganti / Hapus Bukti (masih dapat diperbaiki sebelum keputusan final SPI)',
+                                                                default => 'Upload / Kelola Bukti Tindak Lanjut',
+                                                            };
+                                                        @endphp
+                                                        <button type="button" class="btn btn-sm btn-warning text-dark fw-semibold py-1 px-2 js-spi-upload"
+                                                                data-audit='@json($auditPayload)' style="font-size: 0.76rem;"
+                                                                title="{{ $uploadBtnTitle }}">
+                                                            <i class="bi {{ $audit->attachments->isNotEmpty() ? 'bi-folder2-open' : 'bi-upload' }} me-1"></i>{{ $audit->status_verifikasi === 'revisi' ? 'Upload Revisi' : ($audit->attachments->isNotEmpty() ? 'Kelola Bukti' : 'Upload Bukti') }}
+                                                        </button>
+                                                    @elseif (!$isOversight && !$canManagerVerifyRow)
+                                                        @if (!empty($isPeriodeLocked) && !empty($canUpload))
+                                                            <span class="btn btn-sm btn-outline-secondary py-1 px-2 disabled" style="font-size: 0.75rem;"
+                                                                  title="Periode tahun {{ $selectedTahun }} sedang non-aktif/terkunci">
+                                                                <i class="bi bi-lock-fill me-1"></i>Terkunci
+                                                            </span>
+                                                        @elseif (!empty($canUpload) && $isLockedAfterManager)
+                                                            <span class="btn btn-sm btn-outline-secondary py-1 px-2 disabled" style="font-size: 0.75rem;"
+                                                                  title="Sudah diverifikasi Manager — hubungi Manager/SPI jika perlu revisi">
+                                                                <i class="bi bi-lock-fill me-1"></i>Terkunci
+                                                            </span>
+                                                        @elseif (!empty($canUpload) && !$audit->bisaKelolaBuktiOleh($currentUser))
+                                                            <span class="btn btn-sm btn-outline-secondary py-1 px-2 disabled" style="font-size: 0.75rem;"
+                                                                  title="Bukti terkunci karena status temuan sudah diverifikasi final oleh SPI">
+                                                                <i class="bi bi-lock-fill me-1"></i>Terkunci
+                                                            </span>
+                                                        @elseif (empty($canUpload))
+                                                            <span class="badge bg-light text-secondary border fw-normal" style="font-size: 0.72rem;"
+                                                                  title="Akses lihat saja (unggah bukti oleh Koordinator/Manager)">
+                                                                <i class="bi bi-eye me-1"></i>Lihat Saja
+                                                            </span>
+                                                        @endif
+                                                    @endif
+
+                                                    @if ($isOversight)
+                                                        <button type="button" class="btn btn-sm btn-outline-warning py-1 px-2 js-spi-edit"
+                                                                data-audit='@json($auditPayload)' title="Edit Poin Temuan">
+                                                            <i class="bi bi-pencil-square"></i>
+                                                        </button>
+                                                    @endif
+
+                                                    @if ($canVerify)
+                                                        <form action="{{ route('audit-spi.destroy', $audit) }}" method="POST" class="d-inline"
+                                                              data-confirm="Hapus poin rekomendasi Audit SPI ini beserta seluruh lampirannya?">
+                                                            @csrf
+                                                            @method('DELETE')
+                                                            <button type="submit" class="btn btn-sm btn-outline-danger py-1 px-2" title="Hapus Poin">
+                                                                <i class="bi bi-trash"></i>
+                                                            </button>
+                                                        </form>
+                                                    @endif
+
+                                                    <a href="{{ route('audit-spi.export.pdf', ['audit_id' => $audit->id, 'tahun' => $audit->tahun, 'quarter' => $audit->quarter]) }}"
+                                                       target="_blank" class="btn btn-sm btn-danger text-white py-1 px-2" title="Cetak PDF Poin Ini">
+                                                        <i class="bi bi-file-earmark-pdf"></i>
+                                                    </a>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    @endforeach
                                 </div>
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="text-center py-5">
+                            <td colspan="5" class="text-center py-5">
                                 <div class="d-flex flex-column align-items-center justify-content-center py-2">
                                     <div class="rounded-circle d-flex align-items-center justify-content-center mb-3"
                                          style="width: 56px; height: 56px; background: #f1f5f9; color: #64748b;">
@@ -777,7 +975,11 @@
                     <div class="row g-3">
                         <div class="col-md-6">
                             <label class="form-label small fw-semibold text-dark">Tanggal Audit <span class="text-danger">*</span></label>
-                            <input type="date" name="tanggal_audit" id="createSpiTanggal" class="form-control form-control-sm" value="{{ now()->format('Y-m-d') }}" required>
+                            <input type="date" name="tanggal_audit" id="createSpiTanggal" class="form-control form-control-sm" value="{{ $defaultAuditDate ?? now()->format('Y-m-d') }}" required>
+                            <div class="alert alert-warning py-1 px-2 mt-2 mb-0 small d-none" id="createSpiLockedYearWarning" style="font-size: 0.75rem;">
+                                <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                                <span id="createSpiLockedYearText"></span>
+                            </div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small fw-semibold text-dark">Triwulan <span class="text-danger">*</span></label>
@@ -909,7 +1111,8 @@
     </div>
 @endif
 
-{{-- Modal Upload & Kelola Bukti Dokumen (Khusus Unit Diaudit — Multi-Upload + Ganti/Hapus File) --}}
+{{-- Modal Upload & Kelola Bukti Dokumen (Khusus Unit Diaudit dengan cap_spi_upload — Multi-Upload + Ganti/Hapus File) --}}
+@if (!empty($canUpload))
 <div class="modal fade spi-modal-scroll" id="modalUploadSpi" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content border-0 shadow-lg" style="border-radius: 14px;">
@@ -929,6 +1132,11 @@
                 <div class="mb-3">
                     <div class="spi-modal-kicker">Poin Rekomendasi SPI</div>
                     <div class="spi-modal-finding-rec" id="uploadSpiRek"></div>
+                </div>
+
+                <div class="alert alert-info py-2 px-3 mb-3 small d-none" id="uploadSpiInfoHint">
+                    <i class="bi bi-info-circle-fill me-1"></i>
+                    <span id="uploadSpiInfoHintText"></span>
                 </div>
 
                 <div class="spi-rev-note mb-3 d-none" id="uploadSpiCatatanWrap">
@@ -961,8 +1169,10 @@
         </div>
     </div>
 </div>
+@endif
 
 {{-- Hidden forms for Unit Replace & Delete Attachment --}}
+@if (!empty($canUpload) || !empty($canVerify))
 <form id="formSpiReplaceAtt" method="POST" enctype="multipart/form-data" class="d-none">
     @csrf
     <input type="file" name="file_pengganti" id="inputSpiReplaceFile" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png">
@@ -971,6 +1181,69 @@
     @csrf
     @method('DELETE')
 </form>
+@endif
+
+{{-- Modal Verifikasi Tahap 1 oleh Manager / Supervisor Unit --}}
+@if (!empty($canManagerVerify))
+    <div class="modal fade spi-modal-scroll" id="modalManagerVerifySpi" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg" style="border-radius: 14px;">
+                <div class="modal-header bg-white border-bottom py-3 px-4">
+                    <div>
+                        <h5 class="modal-title fw-bold mb-0" style="font-size: 1.02rem; color: #0f172a;">Verifikasi Manager — Tindak Lanjut Audit SPI</h5>
+                        <div class="small text-muted mt-1" id="mgrVerifySpiMeta"></div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="mb-3 pb-3 border-bottom">
+                        <div class="spi-modal-kicker">Judul Temuan</div>
+                        <div class="spi-modal-finding-title mb-2" id="mgrVerifySpiJudul"></div>
+                        <div class="spi-modal-kicker">Poin Rekomendasi SPI</div>
+                        <div class="spi-modal-finding-rec" id="mgrVerifySpiRek"></div>
+                    </div>
+
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <div class="fw-bold small text-dark">
+                                <i class="bi bi-folder2-open text-primary me-1"></i> Dokumen Bukti Unggahan Unit
+                            </div>
+                            <span class="badge bg-light text-secondary border" id="mgrVerifySpiDocsCount">0 file</span>
+                        </div>
+                        <div id="mgrVerifySpiDocsList" class="d-flex flex-column gap-2"></div>
+                    </div>
+
+                    <hr class="my-3" style="border-color: #e2e8f0;">
+
+                    <form id="formManagerVerifySpi" method="POST">
+                        @csrf
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold text-dark">Keputusan Verifikasi Manager <span class="text-danger">*</span></label>
+                            <select name="keputusan" id="mgrVerifySpiKeputusan" class="form-select form-select-sm" required>
+                                <option value="setujui">Setujui &amp; Teruskan ke SPI</option>
+                                <option value="revisi">Kembalikan Revisi ke Unit</option>
+                            </select>
+                            <div class="form-text small">Jika disetujui, bukti tindak lanjut akan diteruskan ke antrean verifikasi akhir oleh Tim SPI.</div>
+                        </div>
+                        <div>
+                            <label class="form-label small fw-semibold text-dark">
+                                Catatan Manager <span class="text-danger d-none" id="mgrVerifyRevReq">*</span>
+                            </label>
+                            <textarea name="manager_catatan" id="mgrVerifySpiCatatan" rows="3" class="form-control form-control-sm"
+                                      placeholder="Opsional saat menyetujui; wajib diisi jika mengembalikan revisi agar unit tahu apa yang harus diperbaiki..."></textarea>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer bg-light border-top py-2 px-4">
+                    <button type="button" class="btn btn-sm btn-secondary px-3" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" form="formManagerVerifySpi" class="btn btn-sm btn-primary text-white fw-semibold px-4">
+                        <i class="bi bi-check-lg me-1"></i> Simpan Verifikasi
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+@endif
 
 {{-- Modal Verifikasi SPI (Berdampingan: Daftar Dokumen Bukti Unit vs Kontrol Verifikasi SPI — TANPA Area Unggah Bukti) --}}
 @if ($canVerify)
@@ -1006,6 +1279,10 @@
 
                         {{-- Kolom Kanan: Kontrol Keputusan Verifikasi SPI --}}
                         <div class="col-lg-6">
+                            <div class="alert alert-warning py-2 px-3 small d-none mb-3" id="verifySpiWaitManagerAlert">
+                                <i class="bi bi-hourglass-split me-1"></i>
+                                <strong>Menunggu Verifikasi Manager:</strong> Bukti tindak lanjut ini sedang menunggu verifikasi Tahap 1 dari Manager/Supervisor unit terkait. Keputusan final (<em>Terpenuhi</em> / <em>Tidak Terpenuhi</em>) baru dapat diberikan setelah diverifikasi Manager.
+                            </div>
                             <form id="formVerifySpi" method="POST">
                                 @csrf
                                 <div class="fw-bold small text-dark mb-2">
@@ -1080,6 +1357,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    @if (!empty($canUpload))
     document.querySelectorAll('.js-spi-upload').forEach(btn => {
         btn.addEventListener('click', function () {
             const d = JSON.parse(this.dataset.audit || '{}');
@@ -1089,6 +1367,24 @@ document.addEventListener('DOMContentLoaded', function () {
             document.getElementById('uploadSpiMeta').textContent = `${d.quarter} ${d.tahun} · ${d.unit_nama} · ${d.tanggal_audit_label || '-'}`;
             document.getElementById('uploadSpiJudul').textContent = d.judul_temuan || '-';
             document.getElementById('uploadSpiRek').textContent = d.rekomendasi || '-';
+
+            const infoWrap = document.getElementById('uploadSpiInfoHint');
+            const infoText = document.getElementById('uploadSpiInfoHintText');
+            if (infoWrap && infoText) {
+                if (d.status_verifikasi === 'menunggu_verifikasi_manager') {
+                    infoText.textContent = 'Dokumen bukti masih dapat ditambah, diganti, atau dihapus selama belum diverifikasi oleh Manager unit. Jika seluruh file dihapus, status otomatis kembali ke Belum Upload / Revisi.';
+                    infoWrap.classList.remove('d-none');
+                } else if (d.status_verifikasi === 'menunggu_verifikasi' && !d.manager_verified_by) {
+                    infoText.textContent = 'Dokumen bukti masih dapat ditambah, diganti, atau dihapus selama belum diverifikasi final oleh Tim SPI.';
+                    infoWrap.classList.remove('d-none');
+                } else if (d.status_verifikasi === 'menunggu_verifikasi' && d.manager_verified_by) {
+                    infoText.textContent = 'Anda masih dapat menambah, mengganti, atau menghapus dokumen bukti sebelum Tim SPI memberikan keputusan final.';
+                    infoWrap.classList.remove('d-none');
+                } else {
+                    infoText.textContent = '';
+                    infoWrap.classList.add('d-none');
+                }
+            }
 
             const catWrap = document.getElementById('uploadSpiCatatanWrap');
             const catText = document.getElementById('uploadSpiCatatan');
@@ -1110,23 +1406,23 @@ document.addEventListener('DOMContentLoaded', function () {
                     existingWrap.classList.remove('d-none');
                     docsList.innerHTML = atts.map(att => `
                         <div class="spi-verify-doc-item d-flex flex-wrap justify-content-between align-items-center gap-2">
-                            <div class="d-flex align-items-center gap-2 text-truncate" style="max-width: 60%;">
-                                <i class="bi ${att.is_pdf ? 'bi-file-earmark-pdf-fill text-danger' : 'bi-file-earmark-image-fill text-primary'} fs-5"></i>
+                            <div class="d-flex align-items-center gap-2 text-truncate" style="max-width: 52%;">
+                                <i class="bi ${att.is_pdf ? 'bi-file-earmark-pdf-fill text-danger' : 'bi-file-earmark-image-fill text-primary'} fs-4 flex-shrink-0"></i>
                                 <div class="text-truncate">
                                     <div class="fw-semibold text-dark small text-truncate" title="${escapeHtml(att.file_name)}">${escapeHtml(att.file_name)}</div>
-                                    <div class="text-muted" style="font-size: 0.72rem;">${escapeHtml(att.file_size_label)} &middot; ${escapeHtml(att.uploaded_at)}</div>
+                                    <div class="text-muted" style="font-size: 0.75rem;">${escapeHtml(att.file_size_label)} &middot; ${escapeHtml(att.uploaded_at)}</div>
                                 </div>
                             </div>
-                            <div class="d-inline-flex gap-1">
-                                <a href="${escapeHtml(att.view_url)}" target="_blank" class="btn btn-sm btn-outline-primary py-0 px-2" style="font-size: 0.74rem;" title="Lihat File">
+                            <div class="d-inline-flex flex-wrap gap-2">
+                                <a href="${escapeHtml(att.view_url)}" target="_blank" class="btn btn-sm btn-primary text-white fw-semibold py-1 px-3" style="font-size: 0.82rem;" title="Lihat File">
                                     <i class="bi bi-eye me-1"></i>Lihat
                                 </a>
-                                <button type="button" class="btn btn-sm btn-outline-warning py-0 px-2 js-trigger-spi-replace"
-                                        data-url="${escapeHtml(att.replace_url)}" style="font-size: 0.74rem;" title="Ganti File">
+                                <button type="button" class="btn btn-sm btn-warning text-dark fw-semibold py-1 px-3 js-trigger-spi-replace"
+                                        data-url="${escapeHtml(att.replace_url)}" style="font-size: 0.82rem;" title="Ganti File">
                                     <i class="bi bi-arrow-repeat me-1"></i>Ganti File
                                 </button>
-                                <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 js-trigger-spi-del-att"
-                                        data-url="${escapeHtml(att.destroy_url)}" style="font-size: 0.74rem;" title="Hapus File">
+                                <button type="button" class="btn btn-sm btn-danger text-white fw-semibold py-1 px-3 js-trigger-spi-del-att"
+                                        data-url="${escapeHtml(att.destroy_url)}" style="font-size: 0.82rem;" title="Hapus File">
                                     <i class="bi bi-trash me-1"></i>Hapus
                                 </button>
                             </div>
@@ -1158,6 +1454,7 @@ document.addEventListener('DOMContentLoaded', function () {
             bootstrap.Modal.getOrCreateInstance(document.getElementById('modalUploadSpi')).show();
         });
     });
+    @endif
 
     // === Modal Tambah Temuan SPI (Multi-Unit + Poin Terstruktur 1, 2, 3, ...) ===
     @if ($isOversight)
@@ -1168,6 +1465,27 @@ document.addEventListener('DOMContentLoaded', function () {
     const btnAddPoint = document.getElementById('btnAddSpiPoint');
     const createSummaryHint = document.getElementById('spiCreateSummaryHint');
     const formCreateSpi = document.getElementById('formCreateSpi');
+    const createSpiTanggal = document.getElementById('createSpiTanggal');
+    const createSpiLockedWarn = document.getElementById('createSpiLockedYearWarning');
+    const createSpiLockedText = document.getElementById('createSpiLockedYearText');
+    const lockedYears = @json($lockedYears ?? []);
+
+    function checkCreateSpiYearWarning() {
+        if (!createSpiTanggal || !createSpiLockedWarn || !createSpiLockedText) return;
+        const val = String(createSpiTanggal.value || '');
+        const yr = parseInt(val.slice(0, 4), 10);
+        if (yr && lockedYears.includes(yr)) {
+            createSpiLockedText.textContent = `Periode tahun ${yr} berstatus non-aktif/terkunci. Unit tidak dapat mengunggah bukti hingga periode ${yr} diaktifkan.`;
+            createSpiLockedWarn.classList.remove('d-none');
+        } else {
+            createSpiLockedWarn.classList.add('d-none');
+            createSpiLockedText.textContent = '';
+        }
+    }
+    if (createSpiTanggal) {
+        createSpiTanggal.addEventListener('change', checkCreateSpiYearWarning);
+        checkCreateSpiYearWarning();
+    }
 
     function updateCreateCounts() {
         const uCount = unitChks.filter(c => c.checked).length;
@@ -1287,6 +1605,73 @@ document.addEventListener('DOMContentLoaded', function () {
     });
     @endif
 
+    // === Modal Verifikasi Tahap 1 oleh Manager / Supervisor ===
+    @if (!empty($canManagerVerify))
+    const mgrKepSel = document.getElementById('mgrVerifySpiKeputusan');
+    const mgrCatEl = document.getElementById('mgrVerifySpiCatatan');
+    const mgrReqStar = document.getElementById('mgrVerifyRevReq');
+    const mgrDocsList = document.getElementById('mgrVerifySpiDocsList');
+    const mgrDocsCount = document.getElementById('mgrVerifySpiDocsCount');
+
+    function syncMgrVerifyReq() {
+        if (!mgrKepSel || !mgrCatEl) return;
+        const isRev = mgrKepSel.value === 'revisi';
+        mgrCatEl.required = isRev;
+        if (mgrReqStar) mgrReqStar.classList.toggle('d-none', !isRev);
+    }
+    if (mgrKepSel) mgrKepSel.addEventListener('change', syncMgrVerifyReq);
+
+    document.querySelectorAll('.js-spi-manager-verify').forEach(btn => {
+        btn.addEventListener('click', function () {
+            const d = JSON.parse(this.dataset.audit || '{}');
+            const f = document.getElementById('formManagerVerifySpi');
+            if (!f) return;
+            f.action = d.manager_verify_url || '';
+
+            document.getElementById('mgrVerifySpiMeta').textContent = `${d.quarter} ${d.tahun} · ${d.unit_nama} · ${d.tanggal_audit_label || '-'}`;
+            document.getElementById('mgrVerifySpiJudul').textContent = d.judul_temuan || '-';
+            document.getElementById('mgrVerifySpiRek').textContent = d.rekomendasi || '-';
+
+            const atts = Array.isArray(d.attachments) ? d.attachments : [];
+            if (mgrDocsCount) mgrDocsCount.textContent = `${atts.length} file`;
+            if (mgrDocsList) {
+                if (atts.length === 0) {
+                    mgrDocsList.innerHTML = `
+                        <div class="p-3 text-center rounded border bg-light text-muted small">
+                            Belum ada dokumen bukti yang diunggah unit.
+                        </div>
+                    `;
+                } else {
+                    mgrDocsList.innerHTML = atts.map(att => `
+                        <div class="spi-verify-doc-item d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <div class="d-flex align-items-center gap-2 text-truncate" style="max-width: 72%;">
+                                <i class="bi ${att.is_pdf ? 'bi-file-earmark-pdf-fill text-danger' : 'bi-file-earmark-image-fill text-primary'} fs-5"></i>
+                                <div class="text-truncate">
+                                    <div class="fw-semibold text-dark small text-truncate" title="${escapeHtml(att.file_name)}">${escapeHtml(att.file_name)}</div>
+                                    <div class="text-muted" style="font-size: 0.72rem;">${escapeHtml(att.file_size_label)} &middot; ${escapeHtml(att.uploader_name)} (${escapeHtml(att.uploaded_at)})</div>
+                                </div>
+                            </div>
+                            <div class="d-inline-flex flex-wrap gap-2">
+                                <a href="${escapeHtml(att.view_url)}" target="_blank" class="btn btn-sm btn-primary text-white py-1 px-3 fw-semibold" style="font-size: 0.82rem;">
+                                    <i class="bi bi-eye me-1"></i>Lihat
+                                </a>
+                                <a href="${escapeHtml(att.download_url)}" class="btn btn-sm btn-secondary text-white py-1 px-3 fw-semibold" style="font-size: 0.82rem;" title="Unduh File">
+                                    <i class="bi bi-download me-1"></i>Unduh
+                                </a>
+                            </div>
+                        </div>
+                    `).join('');
+                }
+            }
+
+            if (mgrKepSel) mgrKepSel.value = 'setujui';
+            if (mgrCatEl) mgrCatEl.value = '';
+            syncMgrVerifyReq();
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('modalManagerVerifySpi')).show();
+        });
+    });
+    @endif
+
     // === Modal Verifikasi SPI (Dokumen Unit + Kontrol Verifikasi SPI berdampingan) ===
     @if ($canVerify)
     const verifyStatusSel = document.getElementById('verifySpiStatus');
@@ -1344,19 +1729,19 @@ document.addEventListener('DOMContentLoaded', function () {
                                     </div>
                                 </div>
                             </div>
-                            <div class="d-flex flex-wrap gap-1 mt-2">
-                                <a href="${escapeHtml(att.view_url)}" target="_blank" class="btn btn-sm btn-primary py-1 px-2 flex-grow-1 fw-semibold" style="font-size: 0.74rem;">
+                            <div class="d-flex flex-wrap gap-2 mt-2">
+                                <a href="${escapeHtml(att.view_url)}" target="_blank" class="btn btn-sm btn-primary text-white py-1 px-3 flex-grow-1 fw-semibold" style="font-size: 0.8rem;">
                                     <i class="bi bi-eye me-1"></i>Lihat
                                 </a>
-                                <a href="${escapeHtml(att.download_url)}" class="btn btn-sm btn-outline-secondary py-1 px-2 fw-semibold" style="font-size: 0.74rem;" title="Unduh File">
+                                <a href="${escapeHtml(att.download_url)}" class="btn btn-sm btn-secondary text-white py-1 px-2 fw-semibold" style="font-size: 0.8rem;" title="Unduh File">
                                     <i class="bi bi-download"></i>
                                 </a>
-                                <button type="button" class="btn btn-sm btn-outline-warning py-1 px-2 fw-semibold js-verify-replace-att"
-                                        data-url="${escapeHtml(att.replace_url)}" style="font-size: 0.74rem;" title="Ganti File Bukti">
+                                <button type="button" class="btn btn-sm btn-warning text-dark py-1 px-3 fw-semibold js-verify-replace-att"
+                                        data-url="${escapeHtml(att.replace_url)}" style="font-size: 0.8rem;" title="Ganti File Bukti">
                                     <i class="bi bi-arrow-repeat me-1"></i>Ganti File
                                 </button>
-                                <button type="button" class="btn btn-sm btn-outline-danger py-1 px-2 fw-semibold js-verify-del-att"
-                                        data-url="${escapeHtml(att.destroy_url)}" data-name="${escapeHtml(att.file_name)}" style="font-size: 0.74rem;" title="Hapus File Bukti">
+                                <button type="button" class="btn btn-sm btn-danger text-white py-1 px-2 fw-semibold js-verify-del-att"
+                                        data-url="${escapeHtml(att.destroy_url)}" data-name="${escapeHtml(att.file_name)}" style="font-size: 0.8rem;" title="Hapus File Bukti">
                                     <i class="bi bi-trash"></i>
                                 </button>
                             </div>
@@ -1383,9 +1768,25 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
             }
 
-            verifyStatusSel.value = d.status_verifikasi === 'belum_upload' || d.status_verifikasi === 'menunggu_verifikasi'
-                ? 'terpenuhi'
-                : d.status_verifikasi;
+            const waitMgrAlert = document.getElementById('verifySpiWaitManagerAlert');
+            const isWaitMgr = d.status_verifikasi === 'menunggu_verifikasi_manager';
+            if (waitMgrAlert) {
+                waitMgrAlert.classList.toggle('d-none', !isWaitMgr);
+            }
+            if (verifyStatusSel) {
+                Array.from(verifyStatusSel.options).forEach(opt => {
+                    if (opt.value === 'terpenuhi' || opt.value === 'tidak_terpenuhi') {
+                        opt.disabled = isWaitMgr;
+                    }
+                });
+                if (isWaitMgr) {
+                    verifyStatusSel.value = 'revisi';
+                } else {
+                    verifyStatusSel.value = (d.status_verifikasi === 'belum_upload' || d.status_verifikasi === 'menunggu_verifikasi')
+                        ? 'terpenuhi'
+                        : d.status_verifikasi;
+                }
+            }
             verifyCatEl.value = d.catatan_revisi || '';
             syncVerifyReq();
             bootstrap.Modal.getOrCreateInstance(document.getElementById('modalVerifySpi')).show();

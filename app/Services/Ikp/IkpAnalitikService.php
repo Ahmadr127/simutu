@@ -194,7 +194,7 @@ class IkpAnalitikService
         $rtPersen = $total > 0 ? (int) round(($rtTepat / $total) * 100) : 0;
 
         $responTimeData = [
-            ['key' => Ikp::RT_LT_24H, 'label' => '< 1x24 Jam',  'color' => '#059669', 'jumlah' => $rtLt24],
+            ['key' => Ikp::RT_LT_24H, 'label' => '≤ 1x24 Jam',  'color' => '#059669', 'jumlah' => $rtLt24],
             ['key' => Ikp::RT_24_48H, 'label' => '1–2x24 Jam', 'color' => '#2563eb', 'jumlah' => $rt2448],
             ['key' => Ikp::RT_GT_48H, 'label' => '> 2x24 Jam', 'color' => '#d97706', 'jumlah' => $rtGt48],
         ];

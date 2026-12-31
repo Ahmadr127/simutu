@@ -899,7 +899,7 @@
                             </div>
                             <div class="col-6">
                                 <div class="kpi-mini-box d-flex flex-column justify-content-between">
-                                    <div class="kpi-mini-label">Respon Time &lt; 2x24 Jam</div>
+                                    <div class="kpi-mini-label">Respon Time &le; 2x24 Jam</div>
                                     <div class="d-flex align-items-baseline justify-content-between gap-1 flex-wrap">
                                         <a href="{{ route('ikp.index', array_merge($ikpIndexBaseParams, ['respon_time' => 'tepat_waktu'])) }}"
                                            class="kpi-mini-value text-decoration-none"
@@ -914,7 +914,7 @@
                                         <a href="{{ route('ikp.index', array_merge($ikpIndexBaseParams, ['respon_time' => 'lt_24h'])) }}"
                                            class="px-1 py-0 rounded fw-semibold text-decoration-none"
                                            style="background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;"
-                                           title="Filter laporan < 1x24 jam">&lt;1x24j: {{ $ikpRtLt24 }}</a>
+                                           title="Filter laporan ≤ 1x24 jam">&le;1x24j: {{ $ikpRtLt24 }}</a>
                                         <a href="{{ route('ikp.index', array_merge($ikpIndexBaseParams, ['respon_time' => '24_48h'])) }}"
                                            class="px-1 py-0 rounded fw-semibold text-decoration-none"
                                            style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;"

@@ -139,22 +139,21 @@
                                     <a href="{{ $nf['url'] }}"
                                        class="dropdown-item px-3 py-2 border-bottom text-wrap"
                                        style="white-space: normal;">
-                                        <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
-                                            <span class="fw-bold small" style="color: #25396f;">
-                                                {{ $nf['nomor_ikp'] }}
-                                                <span class="fw-normal text-muted">&middot; {{ $nf['unit_nama'] }}</span>
+                                        <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                                            <span class="fw-bold small text-dark" style="line-height: 1.35;">
+                                                {{ \Illuminate\Support\Str::limit($nf['insiden'] ?? 'Laporan IKP', 90) }}
                                             </span>
-                                            <span class="badge rounded-pill"
+                                            <span class="badge rounded-pill flex-shrink-0"
                                                   style="font-size: 0.66rem; background: {{ $nf['badge_bg'] }}; color: {{ $nf['badge_color'] }};">
                                                 {{ $nf['badge'] }}
                                             </span>
                                         </div>
-                                        <div class="small text-dark fw-semibold" style="line-height: 1.35;">
-                                            {{ \Illuminate\Support\Str::limit($nf['insiden'], 100) }}
+                                        <div class="mb-1">
+                                            <span class="badge bg-light text-secondary border fw-normal" style="font-size: 0.65rem;">{{ $nf['unit_nama'] }}</span>
                                         </div>
-                                        <div class="d-flex justify-content-between align-items-center text-muted mt-1" style="font-size: 0.71rem;">
-                                            <span>{{ $nf['cta'] }} &rarr;</span>
-                                            <span>{{ $nf['waktu_label'] }}</span>
+                                        <div class="d-flex justify-content-between align-items-center gap-2 text-muted mt-1" style="font-size: 0.71rem;">
+                                            <span>{{ $nf['tgl_lapor_label'] ?? ($nf['waktu_label'] ?? '-') }}</span>
+                                            <span class="fw-semibold text-end" style="color: #007774;">{{ $nf['cta'] ?? 'Klik untuk tinjau' }} &rarr;</span>
                                         </div>
                                     </a>
                                 @empty
@@ -164,46 +163,92 @@
                                 @endforelse
                             @else
                                 @forelse ($ikpNotifs as $nf)
-                                    @php
-                                        $dueStatus = $nf->dueStatus();
-                                        $daysLate = $nf->daysOverdue();
-                                        $dueFmt = $nf->tenggat_tanggal?->format('d/m/Y');
-                                        $nfUnitName = $nf->unit?->nama_unit ?? null;
-                                    @endphp
-                                    <a href="{{ route('ikp.show', $nf->ikp_id) }}#bagian-f"
-                                       class="dropdown-item px-3 py-2 border-bottom text-wrap"
-                                       style="white-space: normal;">
-                                        <div class="d-flex justify-content-between align-items-center gap-2 mb-1 flex-wrap">
-                                            <span class="d-inline-flex align-items-center gap-1 flex-wrap">
-                                                <span class="fw-bold small" style="color: #6d28d9;">{{ $nf->nomor_ikp }}</span>
-                                                @if ($hasMultipleUnits && $nfUnitName)
-                                                    <span class="badge bg-light text-secondary border fw-normal" style="font-size: 0.65rem;">{{ $nfUnitName }}</span>
-                                                @endif
-                                            </span>
-                                            @if ($dueStatus === 'overdue')
-                                                <span class="badge bg-danger text-white" style="font-size: 0.68rem;" title="Tenggat: {{ $dueFmt }}">
-                                                    Terlambat {{ $daysLate }} hr
+                                    @if (is_array($nf))
+                                        <a href="{{ $nf['url'] }}"
+                                           class="dropdown-item px-3 py-2 border-bottom text-wrap"
+                                           style="white-space: normal;">
+                                            <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                                                <span class="fw-bold small text-dark" style="line-height: 1.35;">
+                                                    {{ \Illuminate\Support\Str::limit($nf['insiden'] ?? 'Laporan IKP', 90) }}
                                                 </span>
-                                            @elseif ($dueStatus === 'today')
-                                                <span class="badge" style="font-size: 0.68rem; background: #d97706; color: #ffffff;" title="Tenggat: {{ $dueFmt }}">
-                                                    Hari ini &bull; {{ $dueFmt }}
+                                                <span class="badge rounded-pill flex-shrink-0 d-inline-flex align-items-center gap-1"
+                                                      style="font-size: 0.66rem; background: {{ $nf['badge_bg'] ?? '#fef3c7' }}; color: {{ $nf['badge_color'] ?? '#92400e' }};">
+                                                    @if (!empty($nf['badge_icon']))
+                                                        <i class="bi {{ $nf['badge_icon'] }}"></i>
+                                                    @endif
+                                                    <span>{{ $nf['badge'] ?? 'IKP Baru Unit' }}</span>
                                                 </span>
-                                            @elseif ($dueStatus === 'upcoming' && $dueFmt)
-                                                <span class="badge bg-light text-secondary border" style="font-size: 0.68rem;">
-                                                    Tenggat: {{ $dueFmt }}
-                                                </span>
+                                            </div>
+                                            @if (!empty($nf['unit_nama']))
+                                                <div class="mb-1">
+                                                    <span class="badge bg-light text-secondary border fw-normal" style="font-size: 0.65rem;">{{ $nf['unit_nama'] }}</span>
+                                                </div>
                                             @endif
-                                        </div>
-                                        <div class="small text-dark fw-semibold" style="line-height: 1.35;">
-                                            {{ \Illuminate\Support\Str::limit($nf->catatan ?: 'Unggah bukti tindak lanjut di Tab 6.', 110) }}
-                                        </div>
-                                        <div class="text-muted mt-1" style="font-size: 0.72rem;">
-                                            Buka Tab 6 &rarr;
-                                        </div>
-                                    </a>
+                                            <div class="d-flex justify-content-between align-items-center gap-2 text-muted mt-1" style="font-size: 0.71rem;">
+                                                <span>{{ $nf['tgl_lapor_label'] ?? ($nf['waktu_label'] ?? '-') }}</span>
+                                                <span class="fw-semibold text-end" style="color: #007774;">{{ $nf['cta'] ?? 'Klik untuk tinjau' }} &rarr;</span>
+                                            </div>
+                                        </a>
+                                    @else
+                                        @php
+                                            $dueStatus = $nf->dueStatus();
+                                            $daysLate = $nf->daysOverdue();
+                                            $dueFmt = $nf->tenggat_tanggal?->format('d/m/Y');
+                                            $nfUnitName = $nf->unit?->nama_unit ?? null;
+                                            $nfInsiden = $nf->ikp?->insiden ?: 'Tugas Tindak Lanjut IKP';
+                                            $nfSubmittedAt = $nf->ikp?->waktu_submit ?? $nf->ikp?->created_at ?? $nf->assigned_at;
+                                            $nfTglLapor = $nfSubmittedAt
+                                                ? $nfSubmittedAt->copy()->timezone('Asia/Jakarta')->format('d/m/Y H:i') . ' WIB'
+                                                : '-';
+                                        @endphp
+                                        <a href="{{ route('ikp.show', $nf->ikp_id, false) }}#bagian-f"
+                                           class="dropdown-item px-3 py-2 border-bottom text-wrap"
+                                           style="white-space: normal;">
+                                            <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                                                <span class="fw-bold small text-dark" style="line-height: 1.35;">
+                                                    {{ \Illuminate\Support\Str::limit($nfInsiden, 90) }}
+                                                </span>
+                                                @if ($dueStatus === 'overdue')
+                                                    <span class="badge bg-danger text-white flex-shrink-0 d-inline-flex align-items-center gap-1" style="font-size: 0.68rem;" title="Tenggat: {{ $dueFmt }}">
+                                                        <i class="bi bi-exclamation-circle"></i>
+                                                        <span>Terlambat {{ $daysLate }} hr</span>
+                                                    </span>
+                                                @elseif ($dueStatus === 'today')
+                                                    <span class="badge flex-shrink-0 d-inline-flex align-items-center gap-1" style="font-size: 0.68rem; background: #d97706; color: #ffffff;" title="Tenggat: {{ $dueFmt }}">
+                                                        <i class="bi bi-clock"></i>
+                                                        <span>Hari ini &bull; {{ $dueFmt }}</span>
+                                                    </span>
+                                                @elseif ($dueStatus === 'upcoming' && $dueFmt)
+                                                    <span class="badge bg-light text-secondary border flex-shrink-0 d-inline-flex align-items-center gap-1" style="font-size: 0.68rem;">
+                                                        <i class="bi bi-paperclip"></i>
+                                                        <span>Tenggat: {{ $dueFmt }}</span>
+                                                    </span>
+                                                @else
+                                                    <span class="badge bg-light text-secondary border flex-shrink-0 d-inline-flex align-items-center gap-1" style="font-size: 0.68rem;">
+                                                        <i class="bi bi-paperclip"></i>
+                                                        <span>Tugas Bukti</span>
+                                                    </span>
+                                                @endif
+                                            </div>
+                                            @if ($nfUnitName)
+                                                <div class="mb-1">
+                                                    <span class="badge bg-light text-secondary border fw-normal" style="font-size: 0.65rem;">{{ $nfUnitName }}</span>
+                                                </div>
+                                            @endif
+                                            @if (!empty($nf->catatan))
+                                                <div class="text-muted mb-1" style="font-size: 0.71rem; line-height: 1.35;">
+                                                    {{ \Illuminate\Support\Str::limit($nf->catatan, 90) }}
+                                                </div>
+                                            @endif
+                                            <div class="d-flex justify-content-between align-items-center gap-2 text-muted mt-1" style="font-size: 0.71rem;">
+                                                <span>{{ $nfTglLapor }}</span>
+                                                <span class="fw-semibold text-end" style="color: #007774;">Unggah Bukti &rarr;</span>
+                                            </div>
+                                        </a>
+                                    @endif
                                 @empty
                                     <div class="px-3 py-4 text-center text-muted small">
-                                        Tidak ada penugasan IKP aktif untuk unit Anda.
+                                        Tidak ada notifikasi atau penugasan IKP aktif untuk unit Anda.
                                     </div>
                                 @endforelse
                             @endif

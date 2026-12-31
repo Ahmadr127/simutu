@@ -3,13 +3,14 @@
 namespace App\Http\Controllers\Spm;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Facades\Auth;
+use App\Models\Spm;
 use App\Models\SpmLaporanAnalis;
 use App\Services\PeriodeLockService;
 use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 class LaporanSpmController extends Controller
 {
@@ -31,7 +32,7 @@ class LaporanSpmController extends Controller
         // Reset filters if coming from a different page
         $prevPath = parse_url(url()->previous(), PHP_URL_PATH);
         $currPath = $request->getPathInfo();
-        if ($prevPath !== $currPath && !$request->ajax() && !$request->hasAny(['bulan', 'tahun', 'unit_id', 'spm_id', 'kategori_spm', 'page'])) {
+        if ($prevPath !== $currPath && !$request->ajax() && !$request->hasAny(['bulan', 'tahun', 'unit_id', 'calendar_unit_id', 'spm_id', 'kategori_spm', 'page'])) {
             session()->forget('simmutu_filters');
         }
 
@@ -75,35 +76,34 @@ class LaporanSpmController extends Controller
         $lockBanner = PeriodeLockService::lockBannerMessage($tahun, (int) $bulan);
 
         $isAdminMutu = $user->hasPermission('cap_indikator_semua_unit');
+        $userUnitIds = $user->unitIds();
         $canSelectUnit = $isAdminMutu || $user->hasMultipleUnits();
-        $unitIdFilter = $request->unit_id ?? ($filters['unit_id'] ?? null);
-        if ($isAdminMutu) {
-            if ($request->has('unit_id')) {
-                $unitIdFilter = $request->unit_id ?: null;
-            }
-        } elseif ($user->hasMultipleUnits()) {
-            if ($request->has('unit_id')) {
-                $unitIdFilter = ($request->unit_id && $user->hasUnit((int) $request->unit_id))
-                    ? (int) $request->unit_id
-                    : null;
-            } elseif ($unitIdFilter && !$user->hasUnit((int) $unitIdFilter)) {
-                $unitIdFilter = null;
-            }
-        } else {
-            $unitIdFilter = $user->unit_id;
+
+        $unitIdFilter = $filters['unit_id'] ?? null;
+        if (!$request->ajax() && $request->has('unit_id')) {
+            $unitIdFilter = $request->unit_id;
         }
 
-        $selectedSpmId = $request->spm_id ?? ($filters['spm_id'] ?? null);
-        if ($request->has('spm_id')) {
-            $selectedSpmId = $request->spm_id;
+        if ($isAdminMutu) {
+            $unitIdFilter = $unitIdFilter ? (int) $unitIdFilter : null;
+        } elseif ($user->hasMultipleUnits()) {
+            $unitIdFilter = ($unitIdFilter && $user->hasUnit((int) $unitIdFilter))
+                ? (int) $unitIdFilter
+                : null;
+        } else {
+            $unitIdFilter = (int) $user->unit_id;
         }
+
+        $selectedSpmId = $request->has('spm_id')
+            ? $request->spm_id
+            : ($filters['spm_id'] ?? null);
 
         // Update session with new structured data
         $filters = [
             'bulan' => $bulan,
             'tahun' => $tahun,
             'unit_id' => $unitIdFilter,
-            'spm_id' => $selectedSpmId
+            'spm_id' => $selectedSpmId,
         ];
         session(['simmutu_filters' => $filters]);
 
@@ -113,45 +113,89 @@ class LaporanSpmController extends Controller
             ->leftJoin('tbl_unit', 'tbl_unit.id', '=', 'tbl_spm.unit_id')
             ->join('tbl_spm_periode', function ($join) use ($periodeDipilih) {
                 $join->on('tbl_spm.id', '=', 'tbl_spm_periode.spm_id')
-                     ->where('tbl_spm_periode.periode_id', $periodeDipilih->id)
-                     ->where('tbl_spm_periode.status', 'aktif');
+                    ->where('tbl_spm_periode.periode_id', $periodeDipilih->id)
+                    ->where('tbl_spm_periode.status', 'aktif');
             })
             ->select('tbl_spm.*', 'tbl_unit.nama_unit');
+
         if (strtolower((string) $periodeDipilih->status) === 'aktif') {
             $spmsQuery->where('tbl_spm.status_spm', 'aktif');
         }
-        if ($unitIdFilter) {
-            $spmsQuery->where('tbl_spm.unit_id', $unitIdFilter);
-        } elseif (!$isAdminMutu) {
-            $spmsQuery->whereIn('tbl_spm.unit_id', $user->unitIds());
-        }
-        $spms = $spmsQuery->get();
 
-        $rekapBulanan = $this->getRekapBulanan($user, $bulan, $tahun)->keyBy(function($item) {
-            return $item->spm_id . '-' . $item->unit_id;
-        });
+        if ($unitIdFilter) {
+            $spmsQuery->whereExists(function ($sub) use ($unitIdFilter) {
+                $sub->select(DB::raw(1))
+                    ->from('tbl_spm_unit as su')
+                    ->whereColumn('su.spm_id', 'tbl_spm.id')
+                    ->where('su.unit_id', (int) $unitIdFilter);
+            });
+        } elseif (!$isAdminMutu) {
+            $spmsQuery->whereExists(function ($sub) use ($userUnitIds) {
+                $sub->select(DB::raw(1))
+                    ->from('tbl_spm_unit as su')
+                    ->whereColumn('su.spm_id', 'tbl_spm.id')
+                    ->whereIn('su.unit_id', !empty($userUnitIds) ? $userUnitIds : [-1]);
+            });
+        }
+
+        $spms = $spmsQuery
+            ->orderByRaw('COALESCE(tbl_spm.urutan, 999999) ASC')
+            ->orderBy('tbl_spm.id', 'ASC')
+            ->get();
+
+        // Enrich multi-unit metadata dalam 1 batch query
+        $spmIds = $spms->pluck('id')->map(fn ($v) => (int) $v)->all();
+        $unitsMap = Spm::unitsMapBySpmIds($spmIds);
+
+        foreach ($spms as $spm) {
+            $uList = $unitsMap[(int) $spm->id] ?? [];
+            if (empty($uList) && $spm->unit_id) {
+                $uList = [[
+                    'id' => (int) $spm->unit_id,
+                    'nama_unit' => (string) ($spm->nama_unit ?? '-'),
+                    'urutan' => 0,
+                ]];
+            }
+            $uIds = array_column($uList, 'id');
+            $spm->units_list = $uList;
+            $spm->unit_ids = $uIds;
+            $spm->is_multi_unit = count($uList) > 1;
+            $spm->unit_label = !empty($uList) ? implode(', ', array_column($uList, 'nama_unit')) : ($spm->nama_unit ?? '-');
+            $spm->editable_unit_ids = $isAdminMutu
+                ? $uIds
+                : array_values(array_intersect($uIds, $userUnitIds));
+            $spm->default_calendar_unit_id = $spm->editable_unit_ids[0] ?? ($uIds[0] ?? (int) $spm->unit_id);
+        }
+
+        // Rekap bulanan gabungan (Weighted Pooled Ratio) + breakdown per unit
+        $rekapGabungan = $this->buildRekapGabungan($spms, (int) $bulan, (int) $tahun, $isAdminMutu, $userUnitIds);
 
         $kategoriSpmList = collect([]);
-
         $selectedSpmId = $filters['spm_id'];
         $selectedUnitId = $filters['unit_id'];
 
         if ($spms->isNotEmpty()) {
-            // Keep current if still available, otherwise use first
-            if (!$selectedSpmId || !$spms->contains('id', $selectedSpmId)) {
+            if (!$selectedSpmId || !$spms->contains('id', (int) $selectedSpmId)) {
                 $selectedSpmId = $spms->first()->id;
                 $filters['spm_id'] = $selectedSpmId;
                 session(['simmutu_filters' => $filters]);
             }
         }
 
-        $selectedSpm = $spms->firstWhere('id', $selectedSpmId);
+        $selectedSpm = $spms->firstWhere('id', (int) $selectedSpmId);
 
         if (!$selectedSpm && $spms->isEmpty()) {
             $selectedSpmId = -1;
-            $selectedSpm = (object)[
+            $selectedSpm = (object) [
+                'id' => -1,
                 'nama_spm' => 'Belum ada SPM',
-                'nama_unit' => '-'
+                'nama_unit' => '-',
+                'unit_label' => '-',
+                'units_list' => [],
+                'unit_ids' => [],
+                'editable_unit_ids' => [],
+                'is_multi_unit' => false,
+                'default_calendar_unit_id' => 0,
             ];
         }
 
@@ -163,18 +207,52 @@ class LaporanSpmController extends Controller
             'bulanNama' => $startOfMonth->translatedFormat('F'),
         ];
 
-        $calendarUnitId = $selectedSpm && isset($selectedSpm->id) && $selectedSpm->id != -1 
-            ? ($selectedSpm->unit_id ?? $user->unit_id) 
-            : $selectedUnitId;
+        // Tentukan unit aktif kalender (dukung ?calendar_unit_id= atau ?unit_id= opsional)
+        $selectedSpmUnits = $selectedSpm->units_list ?? [];
+        $selectedSpmUnitIds = $selectedSpm->unit_ids ?? [];
+        $editableUnitIds = $selectedSpm->editable_unit_ids ?? [];
 
-        if ($selectedSpmId && $selectedSpmId != -1) {
+        $requestedCalUnitId = null;
+        if ($request->filled('calendar_unit_id') && is_numeric($request->calendar_unit_id)) {
+            $requestedCalUnitId = (int) $request->calendar_unit_id;
+        } elseif ($request->ajax() && $request->filled('unit_id') && is_numeric($request->unit_id)) {
+            $requestedCalUnitId = (int) $request->unit_id;
+        } elseif ($request->filled('unit_id') && is_numeric($request->unit_id)) {
+            $requestedCalUnitId = (int) $request->unit_id;
+        }
+
+        if ($requestedCalUnitId && in_array($requestedCalUnitId, $selectedSpmUnitIds, true)) {
+            $calendarUnitId = $requestedCalUnitId;
+        } elseif (!empty($editableUnitIds)) {
+            $calendarUnitId = (int) $editableUnitIds[0];
+        } elseif (!empty($selectedSpmUnitIds)) {
+            $calendarUnitId = (int) $selectedSpmUnitIds[0];
+        } else {
+            $calendarUnitId = (int) ($selectedSpm->unit_id ?? ($selectedUnitId ?: $user->unit_id));
+        }
+
+        $calendarUnitName = '-';
+        foreach ($selectedSpmUnits as $su) {
+            if ((int) $su['id'] === (int) $calendarUnitId) {
+                $calendarUnitName = $su['nama_unit'];
+                break;
+            }
+        }
+        if ($calendarUnitName === '-' && isset($selectedSpm->nama_unit)) {
+            $calendarUnitName = $selectedSpm->nama_unit;
+        }
+
+        $isPartnerUnitReadOnly = !$isAdminMutu && $calendarUnitId > 0 && !$user->hasUnit((int) $calendarUnitId);
+        $isCalendarReadOnly = $isPeriodeLocked || $isPartnerUnitReadOnly;
+
+        if ($selectedSpmId && $selectedSpmId != -1 && $calendarUnitId > 0) {
             $kalenderData['dataPengisian'] = DB::table('tbl_spm_laporan_dan_analis')
                 ->where('spm_id', $selectedSpmId)
                 ->where('unit_id', $calendarUnitId)
                 ->whereYear('tanggal_laporan', $tahun)
                 ->whereMonth('tanggal_laporan', $bulan)
                 ->get()
-                ->keyBy(fn($item) => Carbon::parse($item->tanggal_laporan)->format('Y-m-d'));
+                ->keyBy(fn ($item) => Carbon::parse($item->tanggal_laporan)->format('Y-m-d'));
         }
 
         $units = [];
@@ -183,14 +261,14 @@ class LaporanSpmController extends Controller
         } elseif ($user->hasMultipleUnits()) {
             $units = DB::table('tbl_unit')
                 ->where('status_unit', 'aktif')
-                ->whereIn('id', $user->unitIds())
+                ->whereIn('id', $userUnitIds)
                 ->orderBy('nama_unit')
                 ->get();
         }
 
         $viewData = [
             'spms' => $spms,
-            'rekapBulanan' => $rekapBulanan,
+            'rekapGabungan' => $rekapGabungan,
             'periodeAktif' => $periodeAktif,
             'periode' => $periodeDipilih,
             'kategoriSpmList' => $kategoriSpmList,
@@ -203,8 +281,14 @@ class LaporanSpmController extends Controller
             'kalenderData' => $kalenderData,
             'laporanData' => $kalenderData,
             'selectedSpm' => $selectedSpm,
-            'selectedSpmId' => (int)$selectedSpmId,
-            'selectedUnitId' => (int)$selectedUnitId,
+            'selectedSpmId' => (int) $selectedSpmId,
+            'selectedUnitId' => (int) $selectedUnitId,
+            'calendarUnitId' => (int) $calendarUnitId,
+            'calendarUnitName' => $calendarUnitName,
+            'selectedSpmUnits' => $selectedSpmUnits,
+            'editableUnitIds' => $editableUnitIds,
+            'isPartnerUnitReadOnly' => $isPartnerUnitReadOnly,
+            'isCalendarReadOnly' => $isCalendarReadOnly,
             'effectiveStart' => $effectiveStart,
             'units' => $units,
             'isAdminMutu' => $canSelectUnit,
@@ -212,81 +296,158 @@ class LaporanSpmController extends Controller
 
         if ($request->ajax()) {
             $viewData['noWrapper'] = true;
+
             return view('menu.spm.partials._kalender', $viewData);
         }
 
         return view('menu.spm.laporan-spm.index', $viewData);
     }
 
-    private function getRekapBulanan($user, $bulan, $tahun)
+    /**
+     * Hitung rekap bulanan gabungan (Weighted Pooled Ratio) dan rincian per unit untuk daftar SPM.
+     */
+    private function buildRekapGabungan($spms, int $bulan, int $tahun, bool $isAdminMutu, array $userUnitIds): array
     {
+        $spmIds = $spms->pluck('id')->map(fn ($v) => (int) $v)->all();
+        if (empty($spmIds)) {
+            return [];
+        }
+
         $start = Carbon::create($tahun, $bulan, 1)->startOfMonth();
         $end = $start->copy()->endOfMonth();
 
-        $query = DB::table('tbl_spm_laporan_dan_analis as l')
-            ->join('tbl_spm as i', 'i.id', '=', 'l.spm_id')
-            ->whereBetween('l.tanggal_laporan', [$start, $end])
-            ->where('i.status_spm', 'aktif');
-
-        if (!$user->hasPermission('cap_indikator_semua_unit')) {
-            $query->whereIn('l.unit_id', $user->unitIds());
-        }
-
-        $results = $query
+        // Ambil agregat per (spm_id, unit_id) lintas seluruh unit anggota SPM (tidak dibatasi unit user agar nilai gabungan akurat)
+        $rows = DB::table('tbl_spm_laporan_dan_analis as l')
+            ->whereIn('l.spm_id', $spmIds)
+            ->whereBetween('l.tanggal_laporan', [$start->format('Y-m-d'), $end->format('Y-m-d')])
             ->select(
                 'l.spm_id',
                 'l.unit_id',
-                DB::raw('ROUND(SUM(l.numerator) * 100.0 / NULLIF(SUM(l.denominator), 0), 2) as nilai_rekap'),
-                DB::raw('SUM(l.denominator) as denominator')
+                DB::raw('SUM(l.numerator) as total_num'),
+                DB::raw('SUM(l.denominator) as total_den'),
+                DB::raw('COUNT(l.id) as jml_row')
             )
             ->groupBy('l.spm_id', 'l.unit_id')
             ->get();
 
-        $defaultStart = $start;
+        $bySpmUnit = [];
+        foreach ($rows as $r) {
+            $bySpmUnit[(int) $r->spm_id][(int) $r->unit_id] = [
+                'total_num' => (float) $r->total_num,
+                'total_den' => (float) $r->total_den,
+                'jml_row' => (int) $r->jml_row,
+            ];
+        }
 
-        return $results->map(function ($r) use ($defaultStart) {
-                $r->denominator = (int) $r->denominator;
-                $r->validation_month_name = $defaultStart->translatedFormat('F Y');
-                $r->validation_month = $defaultStart->month;
-                $r->validation_year = $defaultStart->year;
-                return $r;
-            })
-            ->keyBy(fn($r) => $r->spm_id . '-' . $r->unit_id);
+        $rekap = [];
+        foreach ($spms as $spm) {
+            $sid = (int) $spm->id;
+            $uList = $spm->units_list ?? [];
+            $totalNumAll = 0.0;
+            $totalDenAll = 0.0;
+            $filledUnitsCount = 0;
+            $missingUnitNames = [];
+            $breakdown = [];
+
+            foreach ($uList as $u) {
+                $uid = (int) $u['id'];
+                $agg = $bySpmUnit[$sid][$uid] ?? null;
+                $sudahIsi = $agg !== null && $agg['jml_row'] > 0;
+
+                $uNum = $sudahIsi ? $agg['total_num'] : 0.0;
+                $uDen = $sudahIsi ? $agg['total_den'] : 0.0;
+                $uNilai = ($sudahIsi && $uDen > 0) ? round(($uNum / $uDen) * 100, 2) : null;
+                $uTercapai = $sudahIsi ? Spm::isNilaiTercapai($uNilai, $spm) : null;
+
+                if ($sudahIsi) {
+                    $filledUnitsCount++;
+                    $totalNumAll += $uNum;
+                    $totalDenAll += $uDen;
+                } else {
+                    $missingUnitNames[] = $u['nama_unit'];
+                }
+
+                $breakdown[] = [
+                    'unit_id' => $uid,
+                    'nama_unit' => $u['nama_unit'],
+                    'sudah_isi' => $sudahIsi,
+                    'total_num' => $uNum,
+                    'total_den' => $uDen,
+                    'nilai' => $uNilai,
+                    'tercapai' => $uTercapai,
+                    'can_edit' => $isAdminMutu || in_array($uid, $userUnitIds, true),
+                ];
+            }
+
+            $totalUnitsCount = count($uList);
+            $hasAnyData = $filledUnitsCount > 0;
+            $nilaiGabungan = ($hasAnyData && $totalDenAll > 0)
+                ? round(($totalNumAll / $totalDenAll) * 100, 2)
+                : null;
+            $tercapaiGabungan = $hasAnyData ? Spm::isNilaiTercapai($nilaiGabungan, $spm) : null;
+
+            $kelengkapanStatus = 'kosong';
+            if ($totalUnitsCount > 0 && $filledUnitsCount >= $totalUnitsCount) {
+                $kelengkapanStatus = 'lengkap';
+            } elseif ($filledUnitsCount > 0) {
+                $kelengkapanStatus = 'parsial';
+            }
+
+            $rekap[$sid] = [
+                'spm_id' => $sid,
+                'has_any_data' => $hasAnyData,
+                'total_num' => $totalNumAll,
+                'total_den' => $totalDenAll,
+                'nilai_gabungan' => $nilaiGabungan,
+                'tercapai' => $tercapaiGabungan,
+                'filled_units_count' => $filledUnitsCount,
+                'total_units_count' => $totalUnitsCount,
+                'kelengkapan_status' => $kelengkapanStatus,
+                'missing_unit_names' => $missingUnitNames,
+                'breakdown' => $breakdown,
+            ];
+        }
+
+        return $rekap;
     }
 
     public function store(Request $request)
     {
+        $user = auth()->user();
         $spm = DB::table('tbl_spm')->where('id', $request->spm_id)->first();
-        if (!$spm) return back()->with('error', 'SPM tidak ditemukan');
-
-        $unitId = $request->unit_id ?: ($spm->unit_id ?? auth()->user()->unit_id);
-        if (!auth()->user()->hasPermission('cap_indikator_semua_unit') && !auth()->user()->hasUnit((int) $unitId)) {
-            return back()->with('error', 'Anda tidak memiliki akses untuk menginput laporan SPM unit ini.');
+        if (!$spm) {
+            return back()->with('error', 'SPM tidak ditemukan');
         }
+
+        $spmUnitIds = Spm::unitIdsForSpm((int) $spm->id, (int) $spm->unit_id);
+        $unitId = (int) ($request->unit_id ?: ($spmUnitIds[0] ?? $user->unit_id));
+
+        if (!in_array($unitId, $spmUnitIds, true)) {
+            abort(422, 'Unit yang dipilih bukan bagian dari SPM ini.');
+        }
+
+        if (!$user->hasPermission('cap_indikator_semua_unit') && !$user->hasUnit($unitId)) {
+            abort(403, 'Anda tidak memiliki akses untuk menginput laporan SPM unit ini.');
+        }
+
         $request->merge(['unit_id' => $unitId]);
 
         $request->validate([
-            'spm_id' => 'required',
-            'unit_id' => 'nullable|exists:tbl_unit,id',
+            'spm_id' => 'required|integer|exists:tbl_spm,id',
+            'unit_id' => 'required|integer|exists:tbl_unit,id',
             'tanggal_laporan' => 'required|date',
             'numerator' => 'required|numeric',
             'denominator' => 'required|numeric',
         ]);
 
         $tanggal = Carbon::parse($request->tanggal_laporan);
-        PeriodeLockService::abortIfLocked((int) $tanggal->year, (int) $tanggal->month, auth()->user());
-        
-        $spm = DB::table('tbl_spm')->where('id', $request->spm_id)->first();
-        if (!$spm) return back()->with('error', 'SPM tidak ditemukan');
+        PeriodeLockService::abortIfLocked((int) $tanggal->year, (int) $tanggal->month, $user);
 
         $nilai = ($request->denominator > 0) ? ($request->numerator / $request->denominator) * 100 : null;
-        
+
         $pencapaian = 'N/A';
         if ($nilai !== null) {
-            $pencapaian = 'tidak-tercapai';
-            if ($spm->arah_target == 'lebih_besar' && $nilai >= $spm->target_spm) $pencapaian = 'tercapai';
-            elseif ($spm->arah_target == 'lebih_kecil' && $nilai <= $spm->target_spm) $pencapaian = 'tercapai';
-            elseif ($spm->arah_target == 'range' && $nilai >= $spm->target_min && $nilai <= $spm->target_max) $pencapaian = 'tercapai';
+            $pencapaian = Spm::isNilaiTercapai($nilai, $spm) ? 'tercapai' : 'tidak-tercapai';
         }
 
         $laporanPath = null;
@@ -296,23 +457,27 @@ class LaporanSpmController extends Controller
             $laporanPath = $file->storeAs('laporan_spm', $filename, 'public');
         }
 
+        $updatePayload = [
+            'numerator' => $request->numerator,
+            'denominator' => $request->denominator,
+            'nilai' => $nilai !== null ? round($nilai, 2) : null,
+            'pencapaian' => $pencapaian,
+            'target_saat_input' => $spm->target_spm,
+            'target_min_saat_input' => $spm->target_min,
+            'target_max_saat_input' => $spm->target_max,
+            'arah_target_saat_input' => $spm->arah_target,
+        ];
+        if ($laporanPath !== null) {
+            $updatePayload['file_laporan'] = $laporanPath;
+        }
+
         SpmLaporanAnalis::updateOrCreate(
             [
-                'spm_id' => $request->spm_id,
+                'spm_id' => (int) $request->spm_id,
                 'unit_id' => $unitId,
-                'tanggal_laporan' => $tanggal->format('Y-m-d')
+                'tanggal_laporan' => $tanggal->format('Y-m-d'),
             ],
-            [
-                'numerator' => $request->numerator,
-                'denominator' => $request->denominator,
-                'nilai' => $nilai !== null ? round($nilai, 2) : null,
-                'pencapaian' => $pencapaian,
-                'file_laporan' => $laporanPath,
-                'target_saat_input' => $spm->target_spm,
-                'target_min_saat_input' => $spm->target_min,
-                'target_max_saat_input' => $spm->target_max,
-                'arah_target_saat_input' => $spm->arah_target,
-            ]
+            $updatePayload
         );
 
         return redirect()->back()->with('success', 'Data SPM berhasil disimpan');
@@ -322,30 +487,46 @@ class LaporanSpmController extends Controller
     {
         $data = DB::table('tbl_spm_laporan_dan_analis as l')
             ->leftJoin('tbl_spm as s', 's.id', '=', 'l.spm_id')
+            ->leftJoin('tbl_unit as u', 'u.id', '=', 'l.unit_id')
             ->where('l.id', $id)
-            ->select('l.*', 's.unit_id as spm_unit_id')
+            ->select('l.*', 's.unit_id as spm_unit_id', 'u.nama_unit')
             ->first();
         if (!$data) {
             return response()->json(['error' => 'Data tidak ditemukan'], 404);
         }
 
         $user = auth()->user();
-        $ownerUnitId = (int) ($data->unit_id ?: ($data->spm_unit_id ?? 0));
-        if (!$user || (!$user->hasPermission('cap_indikator_semua_unit') && ($ownerUnitId <= 0 || !$user->hasUnit($ownerUnitId)))) {
+        $isAdminMutu = $user && $user->hasPermission('cap_indikator_semua_unit');
+        $spmUnitIds = Spm::unitIdsForSpm((int) $data->spm_id, (int) ($data->spm_unit_id ?? $data->unit_id));
+
+        // User unit boleh membaca detail unit mitra pada SPM multi-unit yang sama (read-only)
+        $canView = $isAdminMutu || ($user && !empty(array_intersect($user->unitIds(), $spmUnitIds)));
+        if (!$canView) {
             return response()->json([
                 'message' => 'Anda tidak memiliki akses untuk melihat detail laporan SPM unit lain.',
                 'error_code' => 'ERR-ACC-403',
             ], 403);
         }
+
+        $ownerUnitId = (int) ($data->unit_id ?: ($data->spm_unit_id ?? 0));
+        $tglLaporan = Carbon::parse($data->tanggal_laporan);
+        $isLocked = PeriodeLockService::isMonthClosed((int) $tglLaporan->year, (int) $tglLaporan->month, $user);
+        $canEdit = !$isLocked && ($isAdminMutu || ($ownerUnitId > 0 && $user->hasUnit($ownerUnitId)));
+
         return response()->json([
             'id' => $data->id,
+            'spm_id' => (int) $data->spm_id,
+            'unit_id' => $ownerUnitId,
+            'nama_unit' => $data->nama_unit ?? '-',
             'tanggal_pengisian' => $data->updated_at,
             'tanggal_laporan' => $data->tanggal_laporan,
-            'numerator' => (float)$data->numerator,
-            'denominator' => (float)$data->denominator,
+            'numerator' => (float) $data->numerator,
+            'denominator' => (float) $data->denominator,
             'nilai' => $data->nilai,
             'pencapaian' => $data->pencapaian,
-            'file_laporan' => $data->file_laporan
+            'file_laporan' => $data->file_laporan,
+            'read_only' => !$canEdit,
+            'can_edit' => $canEdit,
         ]);
     }
 
@@ -361,19 +542,25 @@ class LaporanSpmController extends Controller
         if (!$user->hasPermission('cap_indikator_semua_unit') && !$user->hasUnit((int) $laporan->unit_id)) {
             abort(403, 'Anda tidak memiliki akses untuk mengubah laporan SPM unit ini.');
         }
+
         $tanggalLaporan = Carbon::parse($laporan->tanggal_laporan);
         PeriodeLockService::abortIfLocked((int) $tanggalLaporan->year, (int) $tanggalLaporan->month, $user);
 
         $spm = DB::table('tbl_spm')->where('id', $laporan->spm_id)->first();
+        if (!$spm) {
+            abort(404, 'Master SPM tidak ditemukan.');
+        }
+
+        $spmUnitIds = Spm::unitIdsForSpm((int) $spm->id, (int) $spm->unit_id);
+        if (!in_array((int) $laporan->unit_id, $spmUnitIds, true)) {
+            abort(422, 'Unit laporan bukan anggota dari SPM ini.');
+        }
 
         $nilai = ($request->denominator > 0) ? ($request->numerator / $request->denominator) * 100 : null;
-        
+
         $pencapaian = 'N/A';
         if ($nilai !== null) {
-            $pencapaian = 'tidak-tercapai';
-            if ($spm->arah_target == 'lebih_besar' && $nilai >= $spm->target_spm) $pencapaian = 'tercapai';
-            elseif ($spm->arah_target == 'lebih_kecil' && $nilai <= $spm->target_spm) $pencapaian = 'tercapai';
-            elseif ($spm->arah_target == 'range' && $nilai >= $spm->target_min && $nilai <= $spm->target_max) $pencapaian = 'tercapai';
+            $pencapaian = Spm::isNilaiTercapai($nilai, $spm) ? 'tercapai' : 'tidak-tercapai';
         }
 
         if ($request->hasFile('file_laporan')) {

@@ -214,6 +214,7 @@ class MasterIndikatorController extends Controller
             ->leftJoin('tbl_kamus_indikator', function ($join) {
                 $join->on('tbl_kamus_indikator.id', '=', 'tbl_indikator.kamus_indikator_id');
             })
+            ->leftJoin('users as profil_verifier', 'profil_verifier.id', '=', 'tbl_kamus_indikator.profil_verified_by')
             ->join('tbl_indikator_periode as ip_filter', function ($join) use ($periodeId) {
                 $join->on('tbl_indikator.id', '=', 'ip_filter.indikator_id');
                 if ($periodeId) {
@@ -228,6 +229,7 @@ class MasterIndikatorController extends Controller
             })
             ->select(
                 'tbl_indikator.id',
+                'tbl_indikator.unit_id',
                 'tbl_indikator.root_indikator_id',
                 'tbl_indikator.kamus_indikator_id',
                 'tbl_indikator.nama_indikator',
@@ -259,6 +261,10 @@ class MasterIndikatorController extends Controller
                 'tbl_kamus_indikator.periode_analisis_data_id',
                 'tbl_kamus_indikator.penyajian_data_id',
                 'tbl_kamus_indikator.penanggung_jawab',
+                'tbl_kamus_indikator.profil_verified_by',
+                'tbl_kamus_indikator.profil_verified_at',
+                'tbl_kamus_indikator.profil_verified_note',
+                'profil_verifier.nama_lengkap as profil_verifier_name',
                 'ip_filter.status as status_periode',
                 'ip_aktif.id as sudah_di_periode_aktif',
                 'tbl_indikator.arah_target',
@@ -309,13 +315,21 @@ class MasterIndikatorController extends Controller
             ->orderByRaw('COALESCE(tbl_indikator.root_indikator_id, tbl_indikator.id) ASC')
             ->orderBy('tbl_indikator.id', 'ASC');
 
-        $indikators = $query->get()->map(function ($row) use ($user, $isAdminMutu, $canManageMaster) {
+        $validatorUnitIdsMap = array_flip(tbl_kamus_indikator::unitIdsWithActiveValidator());
+
+        $indikators = $query->get()->map(function ($row) use ($user, $isAdminMutu, $canManageMaster, $validatorUnitIdsMap) {
             $row->profil_lengkap = !empty($row->kamus_id)
                 && tbl_kamus_indikator::isProfileComplete($row, $row->tipe_pengukuran ?? null);
             $row->is_inm = tbl_kamus_indikator::isInmKategori($row->kategori_indikator ?? null);
             $row->can_edit_profil = !empty($row->kamus_id)
                 && tbl_kamus_indikator::canUserEditProfil($user, $row);
             $row->can_edit_master = $canManageMaster && (!$row->is_inm || $isAdminMutu);
+            $row->unit_has_validator = isset($validatorUnitIdsMap[(int) ($row->unit_id ?? 0)]);
+            $row->is_profil_verified = !empty($row->profil_verified_at);
+            $row->can_verify_profil = $row->profil_lengkap
+                && !$row->is_inm
+                && !empty($row->kamus_id)
+                && tbl_kamus_indikator::canUserVerifyProfil($user, $row);
             return $row;
         });
 

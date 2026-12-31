@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Services\MasterCacheService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 class tbl_kamus_indikator extends Model
 {
@@ -88,7 +89,100 @@ class tbl_kamus_indikator extends Model
         'periode_pengumpulan_data_id',
         'periode_analisis_data_id',
         'penyajian_data_id',
+        'profil_verified_by',
+        'profil_verified_at',
+        'profil_verified_note',
     ];
+
+    protected $casts = [
+        'profil_verified_at' => 'datetime',
+    ];
+
+    public function profilVerifier()
+    {
+        return $this->belongsTo(User::class, 'profil_verified_by');
+    }
+
+    /**
+     * Cek apakah user berhak memverifikasi Profil Indikator (Manager/Supervisor unit terkait atau Administrator).
+     * Kategori INM/Nasional dikelola Tim Mutu sehingga tidak diverifikasi Manager.
+     */
+    public static function canUserVerifyProfil(?User $user, ?object $row = null): bool
+    {
+        if (!$user) {
+            return false;
+        }
+
+        $isSuperAdmin = (int) $user->role_id === 1;
+        if (!$isSuperAdmin && !$user->hasPermission('laporan_validator')) {
+            return false;
+        }
+
+        if ($row === null) {
+            return true;
+        }
+
+        if (self::isInmKategori($row->kategori_indikator ?? null)) {
+            return false;
+        }
+
+        if ($isSuperAdmin) {
+            return true;
+        }
+
+        $unitId = (int) ($row->unit_id ?? 0);
+
+        return $unitId > 0 && $user->hasUnit($unitId);
+    }
+
+    /**
+     * Ambil seluruh unit_id yang memiliki minimal 1 user aktif ber-izin laporan_validator
+     * (Manager / Supervisor, tidak menghitung Administrator #1) dalam 1 batch query (0 N+1).
+     *
+     * @return array<int>
+     */
+    public static function unitIdsWithActiveValidator(): array
+    {
+        $validatorRoleIds = DB::table('tbl_hak_akses')
+            ->where('menu_key', 'laporan_validator')
+            ->where('role_id', '!=', 1)
+            ->pluck('role_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        if (empty($validatorRoleIds)) {
+            return [];
+        }
+
+        $activeValidatorUserIds = DB::table('users')
+            ->where('status_user', 'aktif')
+            ->whereIn('role_id', $validatorRoleIds)
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        if (empty($activeValidatorUserIds)) {
+            return [];
+        }
+
+        $primaryUnits = DB::table('users')
+            ->whereIn('id', $activeValidatorUserIds)
+            ->whereNotNull('unit_id')
+            ->pluck('unit_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        $pivotUnits = DB::table('tbl_user_unit')
+            ->whereIn('user_id', $activeValidatorUserIds)
+            ->pluck('unit_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        return array_values(array_unique(array_filter(
+            array_merge($primaryUnits, $pivotUnits),
+            fn (int $id) => $id > 0
+        )));
+    }
 
     public static function isKontrakKategori(array|string|null $kategori): bool
     {
@@ -211,13 +305,14 @@ class tbl_kamus_indikator extends Model
     }
 
     /**
-     * Role yang boleh melengkapi/edit Profil Indikator: Admin/Tim Mutu & pimpinan/PIC unit.
-     * Role Staff bersifat read-only (hanya Lihat & Export PDF).
-     * Khusus kategori INM (Nasional): HANYA pemilik cap_indikator_semua_unit (Admin/Tim Mutu/Direktur).
+     * Hak melengkapi/edit Profil Indikator berbasis capability dinamis (`cap_profil_edit`).
+     * Role tanpa `cap_profil_edit` (seperti Staff, Direktur, SPI) bersifat read-only.
+     * Khusus kategori INM (Nasional): wajib memiliki `cap_profil_edit` sekaligus `cap_indikator_semua_unit`
+     * (Administrator & Tim Mutu).
      */
     public static function canUserEditProfil(?User $user, array|string|object|null $indikatorOrKategori = null): bool
     {
-        if (!$user) {
+        if (!$user || !$user->hasPermission('cap_profil_edit')) {
             return false;
         }
 
@@ -231,22 +326,6 @@ class tbl_kamus_indikator extends Model
             }
         }
 
-        if ($user->hasPermission('cap_indikator_semua_unit')) {
-            return true;
-        }
-
-        $roles = MasterCacheService::rolesById();
-        $roleName = strtolower(trim((string) ($roles[(int) $user->role_id] ?? '')));
-
-        return in_array($roleName, [
-            'administrator',
-            'tim mutu',
-            'manager',
-            'koordinator',
-            'penanggung jawab',
-            'kepala unit',
-            'kepala',
-            'supervisor',
-        ], true);
+        return true;
     }
 }

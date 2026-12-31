@@ -298,8 +298,16 @@ trait DashboardChartTrait
     {
         $periodeId = $this->resolvePeriodeIdForTahun($tahun);
 
+        $unitAggSub = DB::table('tbl_spm_unit as su')
+            ->join('tbl_unit as u', 'u.id', '=', 'su.unit_id')
+            ->selectRaw("su.spm_id, STRING_AGG(u.nama_unit, ', ' ORDER BY su.urutan, u.nama_unit) AS nama_units, COUNT(*) AS unit_count")
+            ->groupBy('su.spm_id');
+
         $query = DB::table('tbl_spm as s')
-            ->join('tbl_unit as u', 'u.id', '=', 's.unit_id');
+            ->leftJoin('tbl_unit as u_prim', 'u_prim.id', '=', 's.unit_id')
+            ->leftJoinSub($unitAggSub, 'su_agg', function ($join) {
+                $join->on('su_agg.spm_id', '=', 's.id');
+            });
 
         if ($periodeId) {
             $query->join('tbl_spm_periode as sp', 'sp.spm_id', '=', 's.id')
@@ -309,11 +317,34 @@ trait DashboardChartTrait
             $query->where('s.status_spm', 'aktif');
         }
 
-        $this->applyUnitFilter($query, 's.unit_id', $unitId);
+        // Filter unit via EXISTS di tbl_spm_unit agar kartu grafik SPM tidak pernah terduplikasi
+        $filterUnitIds = is_array($unitId)
+            ? array_values(array_filter(array_map('intval', $unitId)))
+            : ($unitId ? [(int) $unitId] : []);
 
-        $spms = $query->select('s.id', 's.nama_spm', 's.target_spm', 's.arah_target', 's.unit_id', 'u.nama_unit')
-            ->orderBy('u.nama_unit')
+        if (!empty($filterUnitIds)) {
+            $query->whereExists(function ($sub) use ($filterUnitIds) {
+                $sub->select(DB::raw(1))
+                    ->from('tbl_spm_unit as su_f')
+                    ->whereColumn('su_f.spm_id', 's.id')
+                    ->whereIn('su_f.unit_id', $filterUnitIds);
+            });
+        }
+
+        $spms = $query->select(
+                's.id',
+                's.nama_spm',
+                's.target_spm',
+                's.target_min',
+                's.target_max',
+                's.arah_target',
+                's.unit_id',
+                DB::raw("COALESCE(su_agg.nama_units, u_prim.nama_unit, '-') AS nama_unit"),
+                DB::raw('COALESCE(su_agg.unit_count, 1) AS unit_count')
+            )
+            ->orderByRaw("COALESCE(su_agg.nama_units, u_prim.nama_unit, '') ASC")
             ->orderBy('s.urutan')
+            ->orderBy('s.id')
             ->get();
 
         if ($spms->isEmpty()) {
@@ -322,17 +353,17 @@ trait DashboardChartTrait
 
         $spmIds = $spms->pluck('id')->toArray();
 
-        // Ambil laporan SPM batch
+        // Ambil laporan SPM batch (Weighted Pooled Ratio lintas seluruh unit anggota SPM)
         $laporan = DB::table('tbl_spm_laporan_dan_analis as l')
             ->whereIn('l.spm_id', $spmIds)
             ->whereBetween('l.tanggal_laporan', ["$tahun-01-01", "$tahun-12-31"])
             ->selectRaw('
                 l.spm_id,
-                EXTRACT(MONTH FROM l.tanggal_laporan) AS bulan,
+                EXTRACT(MONTH FROM l.tanggal_laporan)::int AS bulan,
                 SUM(l.numerator) AS total_numerator,
                 SUM(l.denominator) AS total_denominator
             ')
-            ->groupBy('l.spm_id', DB::raw('EXTRACT(MONTH FROM l.tanggal_laporan)'))
+            ->groupBy('l.spm_id', DB::raw('EXTRACT(MONTH FROM l.tanggal_laporan)::int'))
             ->get()
             ->groupBy('spm_id');
 
@@ -341,24 +372,26 @@ trait DashboardChartTrait
             $hasil  = array_fill(0, 12, null);
 
             foreach ($laporan->get($spm->id, collect()) as $row) {
-                $b = (int)$row->bulan - 1;
+                $b = (int) $row->bulan - 1;
                 if ($row->total_numerator == 0 && $row->total_denominator == 0) {
                     $hasil[$b] = null;
                 } else {
-                    $hasil[$b] = $row->total_denominator > 0 
+                    $hasil[$b] = $row->total_denominator > 0
                         ? round(($row->total_numerator / $row->total_denominator) * 100, 2)
                         : 0;
                 }
             }
 
             return [
-                'id'           => $spm->id,
-                'nama'         => $spm->nama_spm,
-                'unit'         => $spm->nama_unit,
-                'target'       => $target,
-                'hasil'        => $hasil,
-                'target_value' => (float) $spm->target_spm,
-                'arah_target'  => $spm->arah_target,
+                'id'            => $spm->id,
+                'nama'          => $spm->nama_spm,
+                'unit'          => $spm->nama_unit,
+                'is_multi_unit' => ((int) ($spm->unit_count ?? 1)) > 1,
+                'target'        => $target,
+                'hasil'         => $hasil,
+                'target_value'  => (float) $spm->target_spm,
+                'arah_target'   => $spm->arah_target,
+                'target_label'  => \App\Models\Spm::formatTargetRow($spm),
             ];
         })->values();
 

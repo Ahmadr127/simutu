@@ -168,7 +168,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const t = e.target;
             if (!t) return;
 
-            if (t.matches('select.form-select, input[type="date"], input[type="datetime-local"]')) {
+            if (t.matches('select.form-select, input[type="date"], input[type="time"], input[type="datetime-local"]')) {
                 if (t.value.trim() !== '') {
                     clearFieldError(t);
                 }
@@ -185,11 +185,11 @@ document.addEventListener('DOMContentLoaded', function () {
             }
 
             // Sinkronisasi clear error tanggal insiden jika sudah >= tanggal pelayanan
-            if (t.id === 'tgl_pelayanan' || t.id === 'tgl_waktu_insiden') {
+            if (t.id === 'tgl_pelayanan' || t.id === 'tgl_insiden_date' || t.id === 'waktu_insiden_time') {
                 const pel = document.getElementById('tgl_pelayanan');
-                const ins = document.getElementById('tgl_waktu_insiden');
-                if (pel && ins && pel.value && ins.value && ins.value.slice(0, 10) >= pel.value) {
-                    clearFieldError(ins);
+                const insDate = document.getElementById('tgl_insiden_date');
+                if (pel && insDate && pel.value && insDate.value && insDate.value >= pel.value) {
+                    clearFieldError(insDate);
                 }
             }
         });
@@ -215,6 +215,11 @@ document.addEventListener('DOMContentLoaded', function () {
                     invalids.push(el);
                 }
             }
+
+            // Bagian A — Identitas Pasien (wajib; Nama Pasien diisi menggunakan inisial)
+            checkRequiredInput('[name="nama_pasien"]', 'Nama pasien (inisial) wajib diisi.');
+            checkRequiredInput('[name="no_rm"]', 'No. RM pasien wajib diisi.');
+            checkRequiredInput('[name="ruang"]', 'Ruang wajib diisi.');
 
             // Bagian A — Umur (minimal salah satu dari Tahun/Bulan/Hari terisi)
             const hasAnyUmur = umurInputs.some(u => u.value.trim() !== '');
@@ -242,13 +247,15 @@ document.addEventListener('DOMContentLoaded', function () {
             checkRequiredInput('[name="jenis_kelamin_kode"]', 'Pilih jenis kelamin pasien.');
             checkRequiredInput('[name="tgl_pelayanan"]', 'Tanggal mendapatkan pelayanan wajib diisi.');
 
-            // Bagian B
-            checkRequiredInput('[name="tgl_waktu_insiden"]', 'Tanggal dan waktu insiden wajib diisi.');
+            // Bagian B — Tanggal & Waktu Insiden (2 input terpisah -> gabung ke hidden tgl_waktu_insiden)
+            syncTglWaktuInsiden();
+            checkRequiredInput('#tgl_insiden_date', 'Tanggal insiden wajib diisi.');
+            checkRequiredInput('#waktu_insiden_time', 'Waktu / jam insiden wajib diisi.');
             const pelEl = document.getElementById('tgl_pelayanan');
-            const insEl = document.getElementById('tgl_waktu_insiden');
-            if (pelEl && insEl && pelEl.value && insEl.value && insEl.value.slice(0, 10) < pelEl.value) {
-                setFieldError(insEl, 'Tanggal dan waktu insiden tidak boleh lebih awal dari tanggal pelayanan.');
-                invalids.push(insEl);
+            const insDateEl = document.getElementById('tgl_insiden_date');
+            if (pelEl && insDateEl && pelEl.value && insDateEl.value && insDateEl.value < pelEl.value) {
+                setFieldError(insDateEl, 'Tanggal insiden tidak boleh lebih awal dari tanggal masuk RS / pelayanan.');
+                invalids.push(insDateEl);
             }
 
             checkRequiredInput('[name="insiden"]', 'Nama/judul insiden wajib diisi.');
@@ -278,11 +285,12 @@ document.addEventListener('DOMContentLoaded', function () {
                 invalids.push(radioWrap);
             }
 
-            // Bagian C — wajib untuk Unit (isi penuh 3 bagian) atau saat Tim Mutu memilih status = selesai
+            // Bagian C — wajib hanya bagi pemilik cap_ikp_investigasi (hasTabC=1) atau saat Tim Mutu memilih status = selesai
             const statusSel = document.getElementById('status_laporan');
             const wf = document.getElementById('ikpWizardFooter');
+            const hasTabCForm = wf && wf.dataset.hasTabC === '1';
             const isTimMutuForm = wf && wf.dataset.isTimMutu === '1';
-            const isSelesai = (!isTimMutuForm || (statusSel && statusSel.value === 'selesai')) && document.getElementById('bagian-c');
+            const isSelesai = hasTabCForm && (!isTimMutuForm || (statusSel && statusSel.value === 'selesai')) && document.getElementById('bagian-c');
             if (isSelesai) {
                 checkRequiredInput('[name="tipe_insiden_kode"]', 'Pilih tipe insiden.');
                 checkRequiredInput('[name="sub_tipe_insiden_kode"]', 'Pilih sub tipe insiden.');
@@ -535,15 +543,65 @@ document.addEventListener('DOMContentLoaded', function () {
     // Saat halaman edit dimuat, pertahankan nilai dropdown bila sudah terisi manual sebelumnya; jika kosong hitung otomatis
     updateRiskCalculator(!(gradeSel && gradeSel.value));
 
-    // Sinkronkan batas minimum tanggal insiden dengan tanggal pelayanan
+    // Sinkronkan input terpisah Tanggal Insiden + Waktu/Jam Insiden -> hidden tgl_waktu_insiden
     const tglPel = document.getElementById('tgl_pelayanan');
     const tglIns = document.getElementById('tgl_waktu_insiden');
-    function syncMinInsiden() {
-        if (tglPel && tglIns && tglPel.value) {
-            tglIns.min = tglPel.value + 'T00:00';
+    const tglInsDate = document.getElementById('tgl_insiden_date');
+    const waktuInsTime = document.getElementById('waktu_insiden_time');
+
+    function syncTglWaktuInsiden() {
+        if (!tglIns) return;
+        const d = tglInsDate ? tglInsDate.value.trim() : '';
+        const t = waktuInsTime ? waktuInsTime.value.trim() : '';
+        tglIns.value = (d && t) ? `${d}T${t}` : '';
+    }
+
+    function splitTglWaktuToInputs() {
+        if (!tglIns) return;
+        const raw = (tglIns.value || '').trim();
+        const m = raw.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/);
+        if (m) {
+            if (tglInsDate) tglInsDate.value = m[1];
+            if (waktuInsTime) waktuInsTime.value = m[2];
         }
     }
-    if (tglPel) tglPel.addEventListener('change', syncMinInsiden);
+
+    function syncMinInsiden() {
+        if (tglPel && tglInsDate && tglPel.value) {
+            tglInsDate.min = tglPel.value;
+        }
+    }
+
+    function tryOpenPicker(el) {
+        if (!el || typeof el.showPicker !== 'function') return;
+        try {
+            el.showPicker();
+        } catch (_) {}
+    }
+
+    if (tglPel) {
+        tglPel.addEventListener('change', syncMinInsiden);
+        tglPel.addEventListener('click', () => tryOpenPicker(tglPel));
+    }
+    if (tglInsDate) {
+        tglInsDate.addEventListener('click', () => tryOpenPicker(tglInsDate));
+        tglInsDate.addEventListener('change', () => {
+            syncTglWaktuInsiden();
+            // Setelah user memilih tanggal yang benar, langsung arahkan ke kolom jam & buka pemilih jam
+            if (tglInsDate.value && (!tglPel || !tglPel.value || tglInsDate.value >= tglPel.value)) {
+                if (waktuInsTime && !waktuInsTime.value) {
+                    waktuInsTime.focus();
+                    tryOpenPicker(waktuInsTime);
+                }
+            }
+        });
+    }
+    if (waktuInsTime) {
+        waktuInsTime.addEventListener('click', () => tryOpenPicker(waktuInsTime));
+        waktuInsTime.addEventListener('change', syncTglWaktuInsiden);
+        waktuInsTime.addEventListener('input', syncTglWaktuInsiden);
+    }
+    splitTglWaktuToInputs();
     syncMinInsiden();
 
     // Tampilkan kolom free text "Terdiri dari..." hanya saat "Tim" (TL-01) atau "Petugas lainnya" (TL-05) dipilih
@@ -943,7 +1001,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     }
                 });
 
-                // 2. Sinkronkan kalkulator Pita Risiko, batas tanggal, detail tindak lanjut oleh, dan kondisi ICD-10
+                // 2. Sinkronkan input tanggal/jam insiden, kalkulator Pita Risiko, batas tanggal, detail tindak lanjut oleh, dan kondisi ICD-10
+                splitTglWaktuToInputs();
                 syncMinInsiden();
                 syncTindakLanjutOlehDetail(false);
                 updateRiskCalculator();

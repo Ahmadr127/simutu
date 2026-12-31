@@ -64,8 +64,13 @@
         .st-terpenuhi { background: #dcfce7; color: #166534; }
         .st-tidak_terpenuhi { background: #fff7ed; color: #c2410c; }
         .st-revisi { background: #fee2e2; color: #991b1b; }
+        .st-menunggu_verifikasi_manager { background: #fef3c7; color: #92400e; }
         .st-menunggu_verifikasi { background: #e0e7ff; color: #3730a3; }
         .st-belum_upload { background: #f1f5f9; color: #475569; }
+        .poin-item { padding: 4px 0; border-bottom: 1px dashed #e2e8f0; }
+        .poin-item:last-child { border-bottom: 0; padding-bottom: 0; }
+        .poin-item:first-child { padding-top: 0; }
+        .poin-num { font-weight: bold; color: #007774; }
 
         .footer {
             position: fixed;
@@ -173,47 +178,83 @@
         <tr>
             <th style="width: 24px;">No</th>
             <th style="width: 66px;">Tanggal</th>
-            <th style="width: 46px;">Triwulan</th>
-            <th style="width: 110px;">Unit Diaudit</th>
-            <th style="width: 160px;">Judul Temuan</th>
-            <th style="width: 215px;">Rekomendasi SPI</th>
-            <th style="width: 60px;">Bukti</th>
-            <th style="width: 88px;">Status Verifikasi</th>
-            <th style="width: 140px;">Catatan Revisi / Verifikator</th>
+            <th style="width: 118px;">Unit &amp; Triwulan</th>
+            <th style="width: 150px;">Judul Temuan</th>
+            <th>Rincian Poin Rekomendasi, Bukti, Status, &amp; Verifikator</th>
         </tr>
     </thead>
     <tbody>
-        @forelse ($audits as $idx => $audit)
+        @php
+            $groupsToRender = $auditGroups ?? [];
+            if (empty($groupsToRender) && isset($audits) && $audits->isNotEmpty()) {
+                foreach ($audits as $a) {
+                    $t = $a->tanggal_audit ?? $a->created_at;
+                    $groupsToRender[] = [
+                        'tanggal_audit_label' => $t ? $t->format('d/m/Y') : '-',
+                        'quarter' => $a->quarter,
+                        'tahun' => $a->tahun,
+                        'nama_unit' => $a->unit?->nama_unit ?? '-',
+                        'judul_temuan' => $a->judul_temuan,
+                        'total' => 1,
+                        'terpenuhi' => $a->status_verifikasi === \App\Models\ManajemenRisiko\SpiAudit::STATUS_TERPENUHI ? 1 : 0,
+                        'items' => [$a],
+                    ];
+                }
+            }
+        @endphp
+        @forelse ($groupsToRender as $gIdx => $grp)
             <tr>
-                <td style="text-align: center;">{{ $idx + 1 }}</td>
-                <td style="text-align: center;">{{ ($audit->tanggal_audit ?? $audit->created_at)?->format('d/m/Y') ?? '-' }}</td>
-                <td style="text-align: center; font-weight: bold;">{{ $audit->quarter }}</td>
-                <td style="font-weight: bold;">{{ $audit->unit?->nama_unit ?? '-' }}</td>
-                <td>{{ $audit->judul_temuan }}</td>
-                <td>{!! nl2br(e($audit->rekomendasi)) !!}</td>
-                <td style="text-align: center;">{{ $audit->attachments->count() }} file</td>
-                <td style="text-align: center;">
-                    <span class="st-pill st-{{ $audit->status_verifikasi }}">{{ $audit->statusLabel() }}</span>
+                <td style="text-align: center; font-weight: bold;">{{ $gIdx + 1 }}</td>
+                <td style="text-align: center;">{{ $grp['tanggal_audit_label'] }}</td>
+                <td>
+                    <div style="font-weight: bold; color: #0f172a;">{{ $grp['nama_unit'] }}</div>
+                    <div style="font-size: 7pt; color: #64748b;">{{ $grp['quarter'] }} &middot; {{ $grp['tahun'] }}</div>
                 </td>
                 <td>
-                    @if ($audit->catatan_revisi)
-                        <div style="color: #991b1b;">{{ $audit->catatan_revisi }}</div>
-                    @endif
-                    @if ($audit->verifier)
-                        <div style="font-size: 7pt; color: #64748b; margin-top: 2px;">
-                            Verif: {{ $audit->verifier->nama_lengkap ?: $audit->verifier->username }}
-                            @if ($audit->verified_at)
-                                ({{ $audit->verified_at->format('d/m/Y') }})
+                    <div style="font-weight: bold; color: #0f172a;">{{ $grp['judul_temuan'] }}</div>
+                    <div style="font-size: 7pt; color: #007774; margin-top: 2px;">
+                        Terpenuhi: {{ $grp['terpenuhi'] }}/{{ $grp['total'] }} poin
+                    </div>
+                </td>
+                <td>
+                    @foreach ($grp['items'] as $pIdx => $audit)
+                        <div class="poin-item">
+                            <div>
+                                <span class="poin-num">{{ $audit->nomor_poin ?? $loop->iteration }}.</span>
+                                {!! nl2br(e($audit->cleanRekomendasiText())) !!}
+                            </div>
+                            <div style="margin-top: 3px; font-size: 7.2pt; color: #475569;">
+                                <span class="st-pill st-{{ $audit->status_verifikasi }}">{{ $audit->statusLabel() }}</span>
+                                &nbsp;&middot;&nbsp; Bukti: <strong>{{ $audit->attachments->count() }} file</strong>
+                                @if ($audit->managerVerifier)
+                                    &nbsp;&middot;&nbsp; Verif Manager: {{ $audit->managerVerifier->nama_lengkap ?: $audit->managerVerifier->username }}
+                                    @if ($audit->manager_verified_at)
+                                        ({{ $audit->manager_verified_at->format('d/m/Y') }})
+                                    @endif
+                                @endif
+                                @if ($audit->verifier)
+                                    &nbsp;&middot;&nbsp; Verif SPI: {{ $audit->verifier->nama_lengkap ?: $audit->verifier->username }}
+                                    @if ($audit->verified_at)
+                                        ({{ $audit->verified_at->format('d/m/Y') }})
+                                    @endif
+                                @endif
+                            </div>
+                            @if ($audit->catatan_revisi)
+                                <div style="margin-top: 2px; font-size: 7.2pt; color: #991b1b;">
+                                    Catatan Revisi: {{ $audit->catatan_revisi }}
+                                </div>
+                            @elseif ($audit->manager_catatan)
+                                <div style="margin-top: 2px; font-size: 7.2pt; color: #0f766e;">
+                                    Catatan Manager: {{ $audit->manager_catatan }}
+                                </div>
                             @endif
                         </div>
-                    @elseif (!$audit->catatan_revisi)
-                        <span style="color: #94a3b8;">-</span>
-                    @endif
+                    @endforeach
                 </td>
             </tr>
         @empty
             <tr>
-                <td colspan="9" style="text-align: center; padding: 18px; color: #64748b;">
+                <td colspan="5" style="text-align: center; padding: 18px; color: #64748b;">
                     Belum ada data temuan Audit SPI pada periode {{ $quarterLabel }} {{ $tahun }}.
                 </td>
             </tr>

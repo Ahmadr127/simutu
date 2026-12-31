@@ -211,9 +211,20 @@ class IndikatorVersioningService
             $newKamusId = null;
             if ($oldKamus || $kamusOverrides !== null) {
                 $base = $oldKamus ? (array) $oldKamus : [];
-                unset($base['id'], $base['created_at'], $base['updated_at']);
+                unset(
+                    $base['id'],
+                    $base['created_at'],
+                    $base['updated_at'],
+                    $base['profil_verified_by'],
+                    $base['profil_verified_at'],
+                    $base['profil_verified_note']
+                );
 
-                $mergedKamus = array_merge($base, $kamusOverrides ?? [], [
+                $mergedKamus = array_merge($base, [
+                    'profil_verified_by' => null,
+                    'profil_verified_at' => null,
+                    'profil_verified_note' => null,
+                ], $kamusOverrides ?? [], [
                     'indikator_id' => $newIndikatorId,
                     'created_at' => $now,
                     'updated_at' => $now,

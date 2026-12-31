@@ -334,11 +334,30 @@ class DashboardController extends Controller
         $periodeId = $this->resolvePeriodeIdForTahun($tahun);
 
         if ($type === 'spm') {
+            $unitAggSub = DB::table('tbl_spm_unit as su')
+                ->join('tbl_unit as u', 'u.id', '=', 'su.unit_id')
+                ->selectRaw("su.spm_id, STRING_AGG(u.nama_unit, ', ' ORDER BY su.urutan, u.nama_unit) AS nama_units")
+                ->groupBy('su.spm_id');
+
             $spmQuery = DB::table('tbl_spm as s')
                 ->leftJoin('tbl_unit as u', 'u.id', '=', 's.unit_id')
-                ->select('s.id', 's.nama_spm as nama', 's.unit_id', 'u.nama_unit', 's.target_spm as target', 's.arah_target')
-                ->orderBy('u.nama_unit')
-                ->orderBy('s.urutan');
+                ->leftJoinSub($unitAggSub, 'su_agg', function ($join) {
+                    $join->on('su_agg.spm_id', '=', 's.id');
+                })
+                ->select(
+                    's.id',
+                    's.nama_spm as nama',
+                    's.unit_id',
+                    DB::raw("COALESCE(su_agg.nama_units, u.nama_unit, 'Semua Unit') AS nama_unit"),
+                    's.target_spm as target',
+                    's.target_min',
+                    's.target_max',
+                    's.arah_target'
+                )
+                ->orderByRaw("COALESCE(su_agg.nama_units, u.nama_unit, '') ASC")
+                ->orderBy('s.urutan')
+                ->orderBy('s.id');
+
             if ($periodeId) {
                 $spmQuery->join('tbl_spm_periode as sp', 'sp.spm_id', '=', 's.id')
                     ->where('sp.periode_id', $periodeId)
@@ -346,10 +365,25 @@ class DashboardController extends Controller
             } else {
                 $spmQuery->where('s.status_spm', 'aktif');
             }
-            $this->applyUnitFilter($spmQuery, 's.unit_id', $unitId);
+
+            $filterUnitIds = is_array($unitId)
+                ? array_values(array_filter(array_map('intval', $unitId)))
+                : ($unitId ? [(int) $unitId] : []);
+
+            if (!empty($filterUnitIds)) {
+                $spmQuery->whereExists(function ($sub) use ($filterUnitIds) {
+                    $sub->select(DB::raw(1))
+                        ->from('tbl_spm_unit as su_f')
+                        ->whereColumn('su_f.spm_id', 's.id')
+                        ->whereIn('su_f.unit_id', $filterUnitIds);
+                });
+            }
+
             $items = $spmQuery->get();
             $totalIndikator = $items->count();
             $spmIds = $items->pluck('id')->all();
+
+            $spmUnitsMap = \App\Models\Spm::unitsMapBySpmIds($spmIds);
 
             $laporanBySpm = collect();
             if (!empty($spmIds)) {
@@ -363,14 +397,19 @@ class DashboardController extends Controller
                     ->keyBy('spm_id');
             }
 
-            $groupedByUnit = $items->groupBy(fn($i) => $i->unit_id ?? 0);
-            foreach ($groupedByUnit as $uId => $uItems) {
-                if ($uId) $activeUnitIds[$uId] = true;
-                $unitName = $uItems->first()->nama_unit ?? ($unitsMap[$uId] ?? 'Semua Unit');
+            $groupedByUnit = $items->groupBy(fn($i) => $i->nama_unit ?: ($unitsMap[$i->unit_id] ?? 'Semua Unit'));
+            foreach ($groupedByUnit as $unitName => $uItems) {
                 $sudah = [];
                 $belum = [];
 
                 foreach ($uItems as $item) {
+                    foreach ($spmUnitsMap[(int) $item->id] ?? [] as $uRow) {
+                        $activeUnitIds[(int) $uRow['id']] = true;
+                    }
+                    if (empty($spmUnitsMap[(int) $item->id]) && $item->unit_id) {
+                        $activeUnitIds[(int) $item->unit_id] = true;
+                    }
+
                     $lap = $laporanBySpm->get($item->id);
                     $hasData = $lap && ((float) $lap->total_num != 0.0 || (float) $lap->total_den != 0.0);
 
@@ -380,7 +419,9 @@ class DashboardController extends Controller
                         $nilai = (float) $lap->total_den > 0
                             ? round(((float) $lap->total_num / (float) $lap->total_den) * 100, 2)
                             : 0.0;
-                        if ($this->isTargetTercapai($nilai, (float) $item->target, $item->arah_target)) {
+                        $tMin = isset($item->target_min) ? (float) $item->target_min : null;
+                        $tMax = isset($item->target_max) ? (float) $item->target_max : null;
+                        if ($this->isTargetTercapai($nilai, (float) $item->target, $item->arah_target, $tMin, $tMax)) {
                             $totalTercapai++;
                         } else {
                             $totalBelumTercapai++;
@@ -965,6 +1006,7 @@ class DashboardController extends Controller
         $tahun = (int) $request->input('tahun', $this->getTahunPeriodeAktif());
         $type  = $request->input('type', 'imn');
 
+        $spmUnitsList = [];
         if ($type === 'spm') {
             // 1. Get SPM Meta
             $indicator = DB::table('tbl_spm as s')
@@ -974,14 +1016,23 @@ class DashboardController extends Controller
                     's.unit_id',
                     's.nama_spm as nama_indikator',
                     's.target_spm as target_indikator',
+                    's.target_spm',
+                    's.target_min',
+                    's.target_max',
                     's.arah_target',
+                    's.mode_analisa',
                     'u.nama_unit'
                 )
                 ->where('s.id', $id)
                 ->first();
-            
+
             if ($indicator) {
-                // Mock category and labels for SPM to match modal expectation
+                $spmUnitsList = \App\Models\Spm::unitsMapBySpmIds([(int) $indicator->id])[(int) $indicator->id] ?? [];
+                if (!empty($spmUnitsList)) {
+                    $indicator->nama_unit = implode(', ', array_column($spmUnitsList, 'nama_unit'));
+                }
+                $indicator->is_multi_unit = count($spmUnitsList) > 1;
+                $indicator->units_list = $spmUnitsList;
                 $indicator->kategori_indikator = 'Standar Pelayanan Minimal';
                 $indicator->label_numerator = 'Numerator';
                 $indicator->label_denominator = 'Denominator';
@@ -1003,9 +1054,18 @@ class DashboardController extends Controller
         // Anti-IDOR: kunci akses ke unit milik user bila tidak memiliki capability lintas unit
         $user = Auth::user();
         if (!$user || !$user->hasPermission('cap_indikator_semua_unit')) {
-            $indUnitId = (int) ($indicator->unit_id ?? 0);
-            if (!$user || $indUnitId <= 0 || !$user->hasUnit($indUnitId)) {
-                abort(403, 'Anda tidak memiliki akses ke indikator unit lain.');
+            if ($type === 'spm') {
+                $allowedSpmUnitIds = !empty($spmUnitsList)
+                    ? array_column($spmUnitsList, 'id')
+                    : \App\Models\Spm::unitIdsForSpm((int) $indicator->id, (int) ($indicator->unit_id ?? 0));
+                if (!$user || empty(array_intersect($user->unitIds(), $allowedSpmUnitIds))) {
+                    abort(403, 'Anda tidak memiliki akses ke indikator unit lain.');
+                }
+            } else {
+                $indUnitId = (int) ($indicator->unit_id ?? 0);
+                if (!$user || $indUnitId <= 0 || !$user->hasUnit($indUnitId)) {
+                    abort(403, 'Anda tidak memiliki akses ke indikator unit lain.');
+                }
             }
         }
 
@@ -1014,7 +1074,7 @@ class DashboardController extends Controller
         $indicator->tipe_pengukuran = $isAbsolut ? 'absolut' : ($indicator->tipe_pengukuran ?? 'persentase');
         $indicator->is_absolut = $isAbsolut;
         $indicator->target_label = ($type === 'spm')
-            ? (($indicator->arah_target === 'lebih_kecil' ? '≤ ' : '≥ ') . \App\Models\tbl_indikator::formatNumberClean($indicator->target_indikator) . '%')
+            ? \App\Models\Spm::formatTargetRow($indicator)
             : \App\Models\tbl_indikator::formatTargetRow($indicator);
 
         if ($type === 'spm') {
@@ -1150,12 +1210,66 @@ class DashboardController extends Controller
             }
         }
 
+        $breakdownPerUnit = null;
+        if ($type === 'spm' && count($spmUnitsList) > 1) {
+            $unitRepRows = DB::table('tbl_spm_laporan_dan_analis')
+                ->where('spm_id', $id)
+                ->whereYear('tanggal_laporan', $tahun)
+                ->selectRaw('
+                    unit_id,
+                    EXTRACT(MONTH FROM tanggal_laporan)::int as bulan,
+                    SUM(numerator) as total_numerator,
+                    SUM(denominator) as total_denominator
+                ')
+                ->groupBy('unit_id', DB::raw('EXTRACT(MONTH FROM tanggal_laporan)::int'))
+                ->get();
+
+            $byUnitMonth = [];
+            foreach ($unitRepRows as $ur) {
+                $byUnitMonth[(int) $ur->unit_id][(int) $ur->bulan] = [
+                    'num' => (float) $ur->total_numerator,
+                    'den' => (float) $ur->total_denominator,
+                ];
+            }
+
+            $breakdownPerUnit = [];
+            foreach ($spmUnitsList as $uInfo) {
+                $uid = (int) $uInfo['id'];
+                $uMonths = [];
+                $totN = 0.0;
+                $totD = 0.0;
+                foreach (range(1, 12) as $m) {
+                    $cell = $byUnitMonth[$uid][$m] ?? null;
+                    if ($cell) {
+                        $totN += $cell['num'];
+                        $totD += $cell['den'];
+                    }
+                    $uMonths[] = [
+                        'bulan' => $m,
+                        'sudah_isi' => $cell !== null,
+                        'numerator' => $cell ? $cell['num'] : 0,
+                        'denominator' => $cell ? $cell['den'] : 0,
+                        'pencapaian' => ($cell && $cell['den'] > 0) ? round(($cell['num'] / $cell['den']) * 100, 2) : null,
+                    ];
+                }
+                $breakdownPerUnit[] = [
+                    'unit_id' => $uid,
+                    'nama_unit' => $uInfo['nama_unit'],
+                    'total_numerator' => $totN,
+                    'total_denominator' => $totD,
+                    'pencapaian_tahunan' => $totD > 0 ? round(($totN / $totD) * 100, 2) : null,
+                    'monthly' => $uMonths,
+                ];
+            }
+        }
+
         return response()->json([
             'meta' => $indicator,
             'monthly' => $monthlyData,
             'hasil' => $hasil, // For re-rendering chart if needed
             'pdsa' => $pdsaData,
             'can_access_pdsa' => $canAccessPdsa,
+            'breakdown_per_unit' => $breakdownPerUnit,
         ]);
     }
 }

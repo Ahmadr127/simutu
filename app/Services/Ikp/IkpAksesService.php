@@ -23,9 +23,17 @@ class IkpAksesService
         return $user->hasPermission('cap_ikp_semua_unit');
     }
 
+    /**
+     * Hak mengisi Tab 3 (Bagian C: Hasil Investigasi & Analisa Sederhana).
+     * Role tanpa cap_ikp_investigasi (seperti Staff) otomatis memakai mode Lapor Awal (Bagian A & B saja).
+     */
     public static function bisaInvestigasi(?User $user): bool
     {
-        return $user !== null;
+        if (!$user) {
+            return false;
+        }
+
+        return self::isTimMutu($user) || $user->hasPermission('cap_ikp_investigasi');
     }
 
     /**

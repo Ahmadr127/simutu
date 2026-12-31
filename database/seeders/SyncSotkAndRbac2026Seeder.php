@@ -193,9 +193,11 @@ class SyncSotkAndRbac2026Seeder extends Seeder
                         ->where('unit_id', $fromId)
                         ->update(['unit_id' => $toId, 'updated_at' => $now]);
 
-                    $stats['unit_spms_moved'] += DB::table('tbl_spm')
-                        ->where('unit_id', $fromId)
-                        ->update(['unit_id' => $toId, 'updated_at' => $now]);
+                    if (empty($mig['skip_spm'])) {
+                        $stats['unit_spms_moved'] += DB::table('tbl_spm')
+                            ->where('unit_id', $fromId)
+                            ->update(['unit_id' => $toId, 'updated_at' => $now]);
+                    }
 
                     $stats['unit_pdsas_moved'] += DB::table('tbl_pdsa_assignments')
                         ->where('unit_id', $fromId)

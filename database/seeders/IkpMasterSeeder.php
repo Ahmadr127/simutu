@@ -170,11 +170,12 @@ class IkpMasterSeeder extends Seeder
     {
         return [
             ['PENANGGUNG_BIAYA', 'PB-01', 'BPJS', 1, null, 'Asli', 'Screenshot'],
-            ['PENANGGUNG_BIAYA', 'PB-02', 'Umum / Mandiri', 2, null, 'Ditambahkan', 'Usulan (validasi PMKP)'],
-            ['PENANGGUNG_BIAYA', 'PB-03', 'Asuransi swasta', 3, null, 'Ditambahkan', 'Usulan (validasi PMKP)'],
-            ['PENANGGUNG_BIAYA', 'PB-04', 'Jaminan perusahaan', 4, null, 'Ditambahkan', 'Usulan (validasi PMKP)'],
-            ['PENANGGUNG_BIAYA', 'PB-05', 'Jaminan Pemda / Jamkesda', 5, null, 'Ditambahkan', 'Usulan (validasi PMKP)'],
+            ['PENANGGUNG_BIAYA', 'PB-02', 'Pribadi / Umum', 2, null, 'Diselaraskan', 'Formulir IKP RS Azra'],
+            ['PENANGGUNG_BIAYA', 'PB-03', 'Asuransi swasta', 3, null, 'Ditambahkan', 'Formulir IKP RS Azra'],
+            ['PENANGGUNG_BIAYA', 'PB-04', 'Perusahaan', 4, null, 'Diselaraskan', 'Formulir IKP RS Azra'],
+            ['PENANGGUNG_BIAYA', 'PB-05', 'JAMKESMAS / Jamkesda', 5, null, 'Diselaraskan', 'Formulir IKP RS Azra'],
             ['PENANGGUNG_BIAYA', 'PB-06', 'Lain-lain', 6, null, 'Ditambahkan', 'Usulan (validasi PMKP)'],
+            ['PENANGGUNG_BIAYA', 'PB-07', 'ASKES Pemerintah', 7, null, 'Ditambahkan', 'Formulir IKP RS Azra'],
             ['JENIS_KELAMIN', 'JK-01', 'Laki-laki', 1, null, 'Ditambahkan', 'Usulan (validasi PMKP)'],
             ['JENIS_KELAMIN', 'JK-02', 'Perempuan', 2, null, 'Asli', 'Screenshot'],
             ['JENIS_INSIDEN', 'JI-01', 'Kejadian Tidak Diharapkan / KTD (Adverse Event)', 1, 'Asli: Kejadian Tidak diharapkan / KTD (Adverse Event) | Insiden yang mengakibatkan cedera pada pasien', 'Dikoreksi', 'Screenshot'],

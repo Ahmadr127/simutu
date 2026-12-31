@@ -67,9 +67,11 @@ class StoreIkpRequest extends FormRequest
 
     public function rules(): array
     {
-        $isTimMutu = IkpAksesService::isTimMutu($this->user());
+        $user = $this->user();
+        $isTimMutu = IkpAksesService::isTimMutu($user);
+        $bisaInvestigasi = IkpAksesService::bisaInvestigasi($user);
         $status = $this->input('status_laporan', Ikp::STATUS_DILAPORKAN);
-        $wajibC = !$isTimMutu || $status === Ikp::STATUS_SELESAI;
+        $wajibC = (!$isTimMutu && $bisaInvestigasi) || $status === Ikp::STATUS_SELESAI;
 
         $allowedStatuses = $isTimMutu
             ? [Ikp::STATUS_DILAPORKAN, Ikp::STATUS_INVESTIGASI, Ikp::STATUS_DITUGASKAN, Ikp::STATUS_SELESAI]
@@ -79,7 +81,10 @@ class StoreIkpRequest extends FormRequest
             'status_laporan' => ['required', Rule::in($allowedStatuses)],
             'unit_id' => $isTimMutu ? ['nullable', 'integer', 'exists:tbl_unit,id'] : ['nullable'],
 
-            // Bagian A — Data Pasien (Wajib = Ya)
+            // Bagian A — Data Pasien (Wajib diisi; Nama Pasien menggunakan inisial demi kerahasiaan)
+            'nama_pasien' => ['required', 'string', 'max:150'],
+            'no_rm' => ['required', 'string', 'max:50'],
+            'ruang' => ['required', 'string', 'max:150'],
             'umur_hari' => ['required', 'integer', 'min:0', 'max:31'],
             'umur_bulan' => ['required', 'integer', 'min:0', 'max:11'],
             'umur_tahun' => ['required', 'integer', 'min:0', 'max:150'],
@@ -214,12 +219,15 @@ class StoreIkpRequest extends FormRequest
     public function attributes(): array
     {
         return [
+            'nama_pasien' => 'Nama Pasien',
+            'no_rm' => 'No. RM',
+            'ruang' => 'Ruang',
             'umur_hari' => 'Umur (Hari)',
             'umur_bulan' => 'Umur (Bulan)',
             'umur_tahun' => 'Umur (Tahun)',
             'penanggung_biaya_kode' => 'Penanggung Biaya Pasien',
             'jenis_kelamin_kode' => 'Jenis Kelamin',
-            'tgl_pelayanan' => 'Tanggal Mendapatkan Pelayanan',
+            'tgl_pelayanan' => 'Tanggal Masuk RS / Pelayanan',
             'tgl_waktu_insiden' => 'Tanggal dan Waktu Insiden',
             'insiden' => 'Insiden',
             'kronologis' => 'Kronologis Insiden',

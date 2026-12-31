@@ -128,13 +128,18 @@
 
                                 <tbody>
                                     @foreach ($roles as $role)
-                                        @php $isSystemRole = ((int) $role->id === 1); @endphp
+                                        @php
+                                            $isSuperAdminRole = !empty($role->is_superadmin_role) || ((int) $role->id === 1);
+                                            $isLockedRole = !empty($role->is_locked);
+                                        @endphp
                                         <tr>
                                             <td>{{ $loop->iteration }}</td>
                                             <td>
                                                 <span class="fw-semibold">{{ $role->nama_role }}</span>
-                                                @if ($isSystemRole)
+                                                @if ($isSuperAdminRole)
                                                     <span class="badge bg-info text-dark ms-1" style="font-size: 0.7rem;">Role Sistem</span>
+                                                @elseif (!empty($role->is_core_role))
+                                                    <span class="badge bg-light text-secondary border ms-1" style="font-size: 0.7rem;">Role Inti</span>
                                                 @endif
                                             </td>
                                             <td>{{ $role->deskripsi_role }}</td>
@@ -147,7 +152,7 @@
                                             </td>
 
                                             <td class="text-nowrap">
-                                                @if ($isSystemRole)
+                                                @if ($isSuperAdminRole)
                                                     <span class="small text-muted"><i class="bi bi-lock-fill me-1"></i>Terkunci</span>
                                                 @else
                                                     @if (auth()->user()->hasPermission('hak_akses'))
@@ -158,21 +163,28 @@
                                                         </a>
                                                     @endif
 
-                                                    <button type="button" class="btn btn-warning btn-sm"
-                                                        onclick='openEditModal(@json($role))'
-                                                        title="Edit Role">
-                                                        <i class="bi bi-pencil"></i>
-                                                    </button>
-
-                                                    <form action="{{ route('manajemen-role.destroy', $role->id) }}"
-                                                        method="POST" class="d-inline"
-                                                        data-confirm="Yakin ingin menghapus role ini?">
-                                                        @csrf
-                                                        @method('DELETE')
-                                                        <button class="btn btn-danger btn-sm">
-                                                            <i class="bi bi-trash"></i>
+                                                    @if ($isLockedRole)
+                                                        <span class="badge bg-light text-secondary border ms-1" style="font-size: 0.72rem;"
+                                                            title="Nama/penghapusan role inti sistem terkunci untuk non-Administrator">
+                                                            <i class="bi bi-lock-fill me-1"></i>Terkunci
+                                                        </span>
+                                                    @else
+                                                        <button type="button" class="btn btn-warning btn-sm"
+                                                            onclick='openEditModal(@json($role))'
+                                                            title="Edit Role">
+                                                            <i class="bi bi-pencil"></i>
                                                         </button>
-                                                    </form>
+
+                                                        <form action="{{ route('manajemen-role.destroy', $role->id) }}"
+                                                            method="POST" class="d-inline"
+                                                            data-confirm="Yakin ingin menghapus role ini?">
+                                                            @csrf
+                                                            @method('DELETE')
+                                                            <button class="btn btn-danger btn-sm">
+                                                                <i class="bi bi-trash"></i>
+                                                            </button>
+                                                        </form>
+                                                    @endif
                                                 @endif
                                             </td>
                                         </tr>

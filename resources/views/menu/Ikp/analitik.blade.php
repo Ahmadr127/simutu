@@ -306,7 +306,7 @@
             <div class="{{ $kpiColClass }}">
                 <div class="ikp-stat-card">
                     <div>
-                        <div class="ikp-stat-label">Respon Time &lt; 2x24 Jam</div>
+                        <div class="ikp-stat-label">Respon Time &le; 2x24 Jam</div>
                         <div class="ikp-stat-value" style="color: #007774;" id="statRtPersen">{{ $summary['persen_tepat_waktu'] }}%</div>
                         <div class="ikp-stat-sub" id="statRtRatio">{{ $summary['tepat_waktu'] }}/{{ $summary['total'] }} tepat waktu</div>
                     </div>

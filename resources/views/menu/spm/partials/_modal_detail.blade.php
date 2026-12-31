@@ -14,11 +14,15 @@
 
             <div class="modal-body">
                 <div class="row mb-3">
-                    <div class="col-md-6">
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold text-dark">Unit Pelapor</label>
+                        <p class="form-control-plaintext fw-semibold text-primary" id="detail_unit_name">-</p>
+                    </div>
+                    <div class="col-md-4">
                         <label class="form-label fw-semibold text-dark">Tanggal Laporan</label>
                         <p class="form-control-plaintext" id="detail_tanggal">-</p>
                     </div>
-                    <div class="col-md-6">
+                    <div class="col-md-4">
                         <label class="form-label fw-semibold text-dark">Tanggal Pengisian</label>
                         <p class="form-control-plaintext">
                             <span class="fs-6 text-muted" id="detail_tanggal_pengisian">-</span>
@@ -59,19 +63,19 @@
                             class="btn btn-sm btn-outline-primary">
                             <i class="bi bi-file-earmark-arrow-down"></i> Lihat File
                         </a>
+                        <span id="detail_file_empty" class="text-muted small d-none">Tidak ada lampiran file.</span>
                     </p>
                 </div>
             </div>
 
             <div class="modal-footer border-0">
+                <span id="detailReadOnlyBadge" class="badge bg-light text-secondary border px-2 py-1 me-auto d-none">
+                    <i class="bi bi-eye me-1"></i>Lihat Saja
+                </span>
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Tutup</button>
                 @if(empty($isPeriodeLocked))
-                    @if($isAdminMutu || (isset($isValidatorPage) && $isValidatorPage))
-                         <button type="button" class="btn btn-warning" onclick="openEditModal()">
-                            <i class="bi bi-pencil"></i> Edit
-                        </button>
-                    @elseif(isset($isAnalisPage) && $isAnalisPage)
-                         <button type="button" class="btn btn-warning" onclick="openEditModal()">
+                    @if($isAdminMutu || (isset($isValidatorPage) && $isValidatorPage) || (isset($isAnalisPage) && $isAnalisPage))
+                        <button type="button" id="btnEditDetailSpm" class="btn btn-warning" onclick="openEditModal()">
                             <i class="bi bi-pencil"></i> Edit
                         </button>
                     @endif

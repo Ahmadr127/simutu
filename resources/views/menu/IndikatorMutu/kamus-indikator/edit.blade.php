@@ -137,12 +137,50 @@
         <div class="card shadow-sm border-0">
             <div class="card-header bg-white border-bottom py-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
                 <div>
-                    <h5 class="card-title mb-0 fw-bold text-dark">Form Lengkapi / Edit Profil Indikator Mutu</h5>
+                    <div class="d-flex align-items-center flex-wrap gap-2">
+                        <h5 class="card-title mb-0 fw-bold text-dark">Form Lengkapi / Edit Profil Indikator Mutu</h5>
+                        @if (!$isInmProfil && !empty($profilLengkap))
+                            @if (!empty($data->profil_verified_at))
+                                @php
+                                    $editVerAt = \Carbon\Carbon::parse($data->profil_verified_at)->timezone('Asia/Jakarta')->format('d/m/Y H:i');
+                                @endphp
+                                <span class="badge" style="background: #dcfce7; color: #166534; border: 1px solid #bbf7d0; font-weight: 600; font-size: 0.72rem;"
+                                      title="Diverifikasi oleh {{ $data->profil_verifier_name ?? 'Manager' }} pada {{ $editVerAt }} WIB">
+                                    <i class="bi bi-patch-check-fill me-1"></i>Terverifikasi Manager ({{ $data->profil_verifier_name ?? 'Manager' }}, {{ $editVerAt }})
+                                </span>
+                            @elseif (empty($unitHasValidator))
+                                <span class="badge" style="background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; font-weight: 500; font-size: 0.72rem;">
+                                    Tanpa Verifikasi Manager
+                                </span>
+                            @else
+                                <span class="badge" style="background: #fef3c7; color: #92400e; border: 1px solid #fde68a; font-weight: 500; font-size: 0.72rem;">
+                                    Belum Diverifikasi Manager
+                                </span>
+                            @endif
+                        @endif
+                    </div>
                     <small class="text-muted">Perubahan dapat disimpan bertahap hingga seluruh elemen profil lengkap.</small>
                 </div>
-                <a href="{{ route('export.profile', $data->id) }}" target="_blank" class="btn btn-outline-primary btn-sm">
-                    <i class="bi bi-file-earmark-pdf me-1"></i> Pratinjau PDF Profil
-                </a>
+                <div class="d-flex align-items-center flex-wrap gap-2">
+                    @if (!empty($canVerifyProfil) && !empty($profilLengkap))
+                        <form action="{{ route('kamus-indikator.verify-profil', $data->indikator_id) }}" method="POST"
+                              class="d-inline"
+                              data-confirm="Verifikasi Profil Indikator ini sebagai Manager?"
+                              data-confirm-title="Verifikasi Profil Indikator"
+                              data-confirm-ok="Ya, Verifikasi">
+                            @csrf
+                            @if (!empty($targetPeriodeId))
+                                <input type="hidden" name="periode_id" value="{{ $targetPeriodeId }}">
+                            @endif
+                            <button type="submit" class="btn btn-success btn-sm fw-semibold">
+                                <i class="bi bi-patch-check-fill me-1"></i>{{ !empty($data->profil_verified_at) ? 'Verifikasi Ulang Profil' : 'Verifikasi Profil' }}
+                            </button>
+                        </form>
+                    @endif
+                    <a href="{{ route('export.profile', $data->id) }}" target="_blank" class="btn btn-outline-primary btn-sm">
+                        <i class="bi bi-file-earmark-pdf me-1"></i> Pratinjau PDF Profil
+                    </a>
+                </div>
             </div>
 
             <div class="card-body pt-4">

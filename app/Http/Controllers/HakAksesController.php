@@ -5,7 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\tbl_hak_akses;
 use App\Models\tbl_role;
 use App\Models\User;
+use App\Services\Ikp\IkpNotificationService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
@@ -76,6 +78,9 @@ class HakAksesController extends Controller
         }
 
         $isSuperAdmin = false;
+        $currentUserRoleId = (int) (Auth::user()?->role_id ?? 0);
+        $isEditingOwnRole = ($currentUserRoleId !== 1 && $currentUserRoleId > 0 && $selectedRole === $currentUserRoleId);
+
         $hakAkses = tbl_hak_akses::where('role_id', $selectedRole)
             ->pluck('menu_key')
             ->toArray();
@@ -86,6 +91,7 @@ class HakAksesController extends Controller
             'roles'            => $roles,
             'selectedRole'     => $selectedRole,
             'isSuperAdmin'     => $isSuperAdmin,
+            'isEditingOwnRole' => $isEditingOwnRole,
             'hakAkses'         => $hakAkses,
         ]);
     }
@@ -96,16 +102,9 @@ class HakAksesController extends Controller
         $roleId = (int) $roleId;
         $role = tbl_role::query()->findOrFail($roleId);
 
-        // Proteksi Superadmin permanen (role_id == 1)
-        if ($role->id === 1) {
-            if ($request->expectsJson()) {
-                return response()->json([
-                    'message' => 'Hak akses role Administrator bersifat penuh permanen dan tidak dapat diubah.',
-                ], 403);
-            }
-
-            return redirect()->back()
-                ->with('warning', 'Hak akses role Administrator bersifat penuh permanen dan tidak dapat diubah.');
+        // Proteksi Superadmin permanen (role_id == 1) — tolak ketat 403
+        if ((int) $role->id === 1) {
+            abort(403, 'Hak akses role Administrator bersifat penuh permanen dan tidak dapat diubah.');
         }
 
         $validKeys = $this->validKeys();
@@ -125,6 +124,16 @@ class HakAksesController extends Controller
             (array) $request->input('menus', [])
         )));
 
+        // Anti self lock-out: user non-Administrator tidak dapat mencabut izin 'hak_akses' dari rolenya sendiri
+        $currentUserRoleId = (int) (Auth::user()?->role_id ?? 0);
+        $selfLockoutProtected = false;
+        if ($currentUserRoleId !== 1 && $currentUserRoleId > 0 && $roleId === $currentUserRoleId) {
+            if (!in_array('hak_akses', $menuDipilih, true)) {
+                $menuDipilih[] = 'hak_akses';
+                $selfLockoutProtected = true;
+            }
+        }
+
         $now = now();
 
         DB::transaction(function () use ($roleId, $menuDipilih, $now) {
@@ -143,7 +152,13 @@ class HakAksesController extends Controller
         });
 
         User::clearRolePermissionsCache($roleId);
+        IkpNotificationService::clearTimMutuCache();
 
-        return redirect()->back()->with('success', "Hak akses role {$role->nama_role} berhasil diperbarui!");
+        $msg = "Hak akses role {$role->nama_role} berhasil diperbarui!";
+        if ($selfLockoutProtected) {
+            $msg .= ' (Izin Hak Akses pada role Anda sendiri tetap dipertahankan otomatis untuk mencegah lock-out.)';
+        }
+
+        return redirect()->back()->with('success', $msg);
     }
 }

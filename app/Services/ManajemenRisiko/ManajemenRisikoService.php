@@ -96,8 +96,8 @@ class ManajemenRisikoService
             ->selectRaw("
                 COUNT(*) AS total,
                 SUM(CASE WHEN status_verifikasi = ? THEN 1 ELSE 0 END) AS terpenuhi,
-                SUM(CASE WHEN status_verifikasi = ? THEN 1 ELSE 0 END) AS menunggu
-            ", [SpiAudit::STATUS_TERPENUHI, SpiAudit::STATUS_MENUNGGU])
+                SUM(CASE WHEN status_verifikasi IN (?, ?) THEN 1 ELSE 0 END) AS menunggu
+            ", [SpiAudit::STATUS_TERPENUHI, SpiAudit::STATUS_MENUNGGU, SpiAudit::STATUS_MENUNGGU_MANAGER])
             ->first();
         $spiTotal = $spiRow ? (int) $spiRow->total : 0;
         $spiTerpenuhi = $spiRow ? (int) $spiRow->terpenuhi : 0;

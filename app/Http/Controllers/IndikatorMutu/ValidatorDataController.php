@@ -334,6 +334,9 @@ class ValidatorDataController extends Controller
 
     public function store(Request $request)
     {
+        $user = auth()->user();
+        abort_unless($user && $user->hasPermission('laporan_validator'), 403, 'Anda tidak memiliki izin Validasi Indikator.');
+
         $indikatorFull = DB::table('tbl_indikator')
             ->where('id', $request->indikator_id)
             ->first();
@@ -342,7 +345,6 @@ class ValidatorDataController extends Controller
             return back()->with('error', 'Indikator tidak ditemukan');
         }
 
-        $user = auth()->user();
         $indikatorUnitId = (int) ($indikatorFull->unit_id ?? 0);
         if (!$user->hasPermission('cap_indikator_semua_unit') && ($indikatorUnitId <= 0 || !$user->hasUnit($indikatorUnitId))) {
             abort(403, 'Anda tidak memiliki akses untuk memvalidasi indikator unit lain.');
@@ -546,6 +548,9 @@ class ValidatorDataController extends Controller
 
     public function detail($id)
     {
+        $user = Auth::user();
+        abort_unless($user && $user->hasPermission('laporan_validator'), 403, 'Anda tidak memiliki izin Validasi Indikator.');
+
         $data = DB::table('tbl_laporan_validator as v')
             ->leftJoin('tbl_indikator as i', 'i.id', '=', 'v.indikator_id')
             ->where('v.id', $id)
@@ -556,7 +561,6 @@ class ValidatorDataController extends Controller
             return response()->json(['error' => 'Data tidak ditemukan'], 404);
         }
 
-        $user = Auth::user();
         $ownerUnitId = (int) ($data->unit_id ?: ($data->indikator_unit_id ?? 0));
         if (!$user || (!$user->hasPermission('cap_indikator_semua_unit') && ($ownerUnitId <= 0 || !$user->hasUnit($ownerUnitId)))) {
             return response()->json([
@@ -587,6 +591,9 @@ class ValidatorDataController extends Controller
 
     public function show($id)
     {
+        $user = Auth::user();
+        abort_unless($user && $user->hasPermission('laporan_validator'), 403, 'Anda tidak memiliki izin Validasi Indikator.');
+
         $data = DB::table('tbl_laporan_validator as v')
             ->leftJoin('tbl_indikator as i', 'i.id', '=', 'v.indikator_id')
             ->where('v.id', $id)
@@ -597,7 +604,6 @@ class ValidatorDataController extends Controller
             return response()->json(['error' => 'Data tidak ditemukan'], 404);
         }
 
-        $user = Auth::user();
         $ownerUnitId = (int) ($data->unit_id ?: ($data->indikator_unit_id ?? 0));
         if (!$user || (!$user->hasPermission('cap_indikator_semua_unit') && ($ownerUnitId <= 0 || !$user->hasUnit($ownerUnitId)))) {
             return response()->json([
@@ -613,6 +619,9 @@ class ValidatorDataController extends Controller
 
     public function update(Request $request, $id)
     {
+        $user = Auth::user();
+        abort_unless($user && $user->hasPermission('laporan_validator'), 403, 'Anda tidak memiliki izin Validasi Indikator.');
+
         $data = DB::table('tbl_laporan_validator')->where('id', $id)->first();
 
         if (!$data) {
@@ -627,7 +636,6 @@ class ValidatorDataController extends Controller
             return back()->with('error', 'Indikator tidak ditemukan');
         }
 
-        $user = Auth::user();
         $ownerUnitId = (int) ($data->unit_id ?: ($indikatorFull->unit_id ?? 0));
         if (!$user || (!$user->hasPermission('cap_indikator_semua_unit') && ($ownerUnitId <= 0 || !$user->hasUnit($ownerUnitId)))) {
             abort(403, 'Anda tidak memiliki akses untuk mengubah validasi indikator unit lain.');

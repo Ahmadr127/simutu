@@ -13,25 +13,46 @@ use Illuminate\Validation\Rule;
 class ManajemenUserController extends Controller
 {
     /**
-     * Daftar nama role terproteksi yang HANYA boleh ditetapkan/dikelola oleh Administrator (role_id === 1)
-     * agar isolasi SPI, Direktur, dan superadmin tidak dapat ditembus melalui Manajemen User.
+     * Daftar nama role terproteksi untuk pengelola user non-Administrator:
+     * - Role di bawah Manager Mutu (mis. Tim Mutu): tidak boleh mengelola Administrator, Direktur, Manager Mutu, SPI.
+     * - Manager Mutu: boleh mengelola user operasional termasuk Tim Mutu & SPI, tetap dikunci untuk Administrator & Direktur.
      */
-    public const PROTECTED_ROLE_NAMES = ['administrator', 'direktur', 'spi'];
+    public const PROTECTED_ROLE_NAMES = ['administrator', 'direktur', 'manager mutu', 'spi'];
+    public const MANAGER_MUTU_PROTECTED_ROLE_NAMES = ['administrator', 'direktur'];
 
     private function isSuperAdmin(): bool
     {
         return (int) (Auth::user()?->role_id ?? 0) === 1;
     }
 
+    private function isManagerMutu(): bool
+    {
+        if ($this->isSuperAdmin()) {
+            return false;
+        }
+
+        $roleName = strtolower(trim((string) (Auth::user()?->role?->nama_role ?? '')));
+
+        return $roleName === 'manager mutu';
+    }
+
     /**
-     * Ambil daftar ID role terproteksi secara dinamis berdasarkan LOWER(TRIM(nama_role)).
+     * Ambil daftar ID role terproteksi untuk user yang sedang login berdasarkan LOWER(TRIM(nama_role)).
      *
      * @return array<int, int>
      */
     private function protectedRoleIds(): array
     {
+        if ($this->isSuperAdmin()) {
+            return [];
+        }
+
+        $names = $this->isManagerMutu()
+            ? self::MANAGER_MUTU_PROTECTED_ROLE_NAMES
+            : self::PROTECTED_ROLE_NAMES;
+
         return DB::table('tbl_role')
-            ->whereIn(DB::raw('LOWER(TRIM(nama_role))'), self::PROTECTED_ROLE_NAMES)
+            ->whereIn(DB::raw('LOWER(TRIM(nama_role))'), $names)
             ->pluck('id')
             ->map(fn ($id) => (int) $id)
             ->values()
@@ -182,7 +203,7 @@ class ManajemenUserController extends Controller
         ], $this->validationMessages());
 
         if (!$this->isSuperAdmin() && in_array((int) $request->role_id, $this->protectedRoleIds(), true)) {
-            abort(403, 'Hanya Administrator yang berhak menetapkan role Administrator, Direktur, atau SPI.');
+            abort(403, 'Anda tidak memiliki wewenang untuk menetapkan role terproteksi tersebut.');
         }
 
         $unitIds = collect($request->input('unit_ids', []))
@@ -226,10 +247,19 @@ class ManajemenUserController extends Controller
         if (!$this->isSuperAdmin()) {
             $protectedIds = $this->protectedRoleIds();
             if (in_array((int) $user->role_id, $protectedIds, true)) {
-                abort(403, 'Akun dengan role Administrator, Direktur, atau SPI hanya dapat diubah oleh Administrator.');
+                abort(403, 'Akun dengan role terproteksi tersebut tidak dapat diubah oleh role Anda.');
             }
             if ($request->filled('role_id') && in_array((int) $request->role_id, $protectedIds, true)) {
-                abort(403, 'Hanya Administrator yang berhak menetapkan role Administrator, Direktur, atau SPI.');
+                abort(403, 'Anda tidak memiliki wewenang untuk menetapkan role terproteksi tersebut.');
+            }
+            // Anti self lock-out: non-Administrator tidak boleh mengubah role_id atau menonaktifkan akunnya sendiri
+            if ((int) $user->id === (int) Auth::id()) {
+                if (
+                    ($request->filled('role_id') && (int) $request->role_id !== (int) $user->role_id)
+                    || ($request->filled('status_user') && strtolower(trim((string) $request->status_user)) !== 'aktif')
+                ) {
+                    abort(403, 'Anda tidak dapat mengubah role atau menonaktifkan akun Anda sendiri.');
+                }
             }
         }
 
@@ -298,7 +328,7 @@ class ManajemenUserController extends Controller
         $userId = (int) $user->id;
 
         if (!$this->isSuperAdmin() && in_array((int) $user->role_id, $this->protectedRoleIds(), true)) {
-            abort(403, 'Akun dengan role Administrator, Direktur, atau SPI hanya dapat dihapus oleh Administrator.');
+            abort(403, 'Akun dengan role terproteksi tersebut tidak dapat dihapus oleh role Anda.');
         }
 
         if ((int) Auth::id() === $userId) {

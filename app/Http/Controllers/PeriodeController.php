@@ -549,7 +549,7 @@ class PeriodeController extends Controller
             ->orderBy('i.id', 'asc')
             ->get();
 
-        // Daftar seluruh Master SPM beserta status pada periode target
+        // Daftar seluruh Master SPM beserta status pada periode target (tanpa duplikasi untuk multi-unit)
         $spms = DB::table('tbl_spm as s')
             ->leftJoin('tbl_unit as u', 'u.id', '=', 's.unit_id')
             ->leftJoin('tbl_spm_periode as sp', function ($join) use ($id) {
@@ -562,6 +562,7 @@ class PeriodeController extends Controller
                 's.nama_spm',
                 's.unit_id',
                 's.sub_unit',
+                's.mode_analisa',
                 'u.nama_unit',
                 's.target_spm',
                 's.target_min',
@@ -570,8 +571,25 @@ class PeriodeController extends Controller
                 'sp.status as status_di_periode'
             )
             ->orderBy('u.nama_unit', 'asc')
+            ->orderByRaw('COALESCE(s.urutan, 999999) ASC')
             ->orderBy('s.id', 'asc')
             ->get();
+
+        $spmUnitsMap = \App\Models\Spm::unitsMapBySpmIds($spms->pluck('id')->all());
+        foreach ($spms as $spmItem) {
+            $uList = $spmUnitsMap[(int) $spmItem->id] ?? [];
+            if (empty($uList) && $spmItem->unit_id) {
+                $uList = [[
+                    'id' => (int) $spmItem->unit_id,
+                    'nama_unit' => (string) ($spmItem->nama_unit ?? '-'),
+                    'urutan' => 0,
+                ]];
+            }
+            $spmItem->units_list = $uList;
+            $spmItem->unit_ids = array_column($uList, 'id');
+            $spmItem->is_multi_unit = count($uList) > 1;
+            $spmItem->unit_label = !empty($uList) ? implode(', ', array_column($uList, 'nama_unit')) : ($spmItem->nama_unit ?? '-');
+        }
 
         // Daftar lengkap 6 kategori indikator baku sesuai urutan hierarki tampilan sistem
         $kategoriList = collect([

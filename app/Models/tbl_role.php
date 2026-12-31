@@ -16,7 +16,7 @@ class tbl_role extends Model
 
     /**
      * Ekspresi ORDER BY hierarki baku SIMUTU berbasis nama_role (bebas hardcode ID):
-     * Administrator -> Direktur -> Tim Mutu -> Manager -> Supervisor -> Koordinator -> SPI -> Penanggung Jawab -> Staff.
+     * Administrator -> Direktur -> Manager Mutu -> Tim Mutu -> Manager -> Supervisor -> Koordinator -> SPI -> Penanggung Jawab -> Staff.
      */
     public static function hierarchyOrderSql(string $column = 'nama_role'): string
     {
@@ -40,13 +40,14 @@ class tbl_role extends Model
         return "CASE LOWER(TRIM({$nameCol}))"
             . " WHEN 'administrator' THEN 1"
             . " WHEN 'direktur' THEN 2"
-            . " WHEN 'tim mutu' THEN 3"
-            . " WHEN 'manager' THEN 4"
-            . " WHEN 'supervisor' THEN 5"
-            . " WHEN 'koordinator' THEN 6"
-            . " WHEN 'spi' THEN 7"
-            . " WHEN 'penanggung jawab' THEN 8"
-            . " WHEN 'staff' THEN 9"
+            . " WHEN 'manager mutu' THEN 3"
+            . " WHEN 'tim mutu' THEN 4"
+            . " WHEN 'manager' THEN 5"
+            . " WHEN 'supervisor' THEN 6"
+            . " WHEN 'koordinator' THEN 7"
+            . " WHEN 'spi' THEN 8"
+            . " WHEN 'penanggung jawab' THEN 9"
+            . " WHEN 'staff' THEN 10"
             . " ELSE 99 END ASC, {$idCol} ASC";
     }
 }

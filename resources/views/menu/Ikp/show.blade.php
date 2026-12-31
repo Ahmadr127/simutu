@@ -212,6 +212,25 @@
         color: #ffffff !important;
         background: #007774 !important;
     }
+    .ikp-tabs .nav-link.ikp-tab-locked,
+    .ikp-tabs .nav-link:disabled {
+        color: #94a3b8 !important;
+        background: #f8fafc !important;
+        border: 1px dashed #cbd5e1 !important;
+        opacity: 0.8;
+        cursor: not-allowed !important;
+    }
+    .ikp-tab-locked-wrap {
+        display: inline-flex;
+        align-items: center;
+        cursor: not-allowed;
+    }
+    .ikp-tab-locked-wrap .nav-link:disabled {
+        pointer-events: none;
+    }
+    .tooltip {
+        pointer-events: none !important;
+    }
     .ikp-field-label {
         font-weight: 600;
         color: #1e293b;
@@ -532,6 +551,12 @@
                 </div>
 
                 <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+                    @if ($ikp->isLaporAwalBelumInvestigasi())
+                        <span class="ikp-pill" style="background: #fef3c7; color: #92400e; border: 1px solid #fde68a;"
+                              title="Laporan awal dari staf; Hasil Investigasi &amp; Analisa Sederhana menunggu dilengkapi Koordinator / Manager unit">
+                            <i class="bi bi-hourglass-split"></i> Lapor Awal — Menunggu Investigasi Unit
+                        </span>
+                    @endif
                     @if ($ikp->response_time_category)
                         <span class="ikp-pill" style="{{ $rtMeta['badge_style'] }}" title="{{ $rtMeta['title'] }}">
                             <i class="bi bi-clock"></i> Respon Time: {{ $rtMeta['label'] }}
@@ -595,7 +620,12 @@
             </div>
             <div class="ikp-meta-cell">
                 <div class="ikp-meta-label">Tanggal Dilaporkan</div>
-                <div class="ikp-meta-val">{{ $ikp->created_at?->format('d M Y, H:i') ?? '-' }}</div>
+                @php
+                    $dilaporkanAt = $ikp->waktu_submit ?? $ikp->created_at;
+                @endphp
+                <div class="ikp-meta-val">
+                    {{ $dilaporkanAt ? $dilaporkanAt->copy()->timezone('Asia/Jakarta')->format('d M Y, H:i') . ' WIB' : '-' }}
+                </div>
             </div>
         </div>
     </div>
@@ -603,6 +633,15 @@
     {{-- NAVIGASI 6 TAB (5 TAB UNTUK UNIT, TANPA JUST CULTURE) --}}
     @php
         $attCount = $ikp->attachments?->count() ?? 0;
+        $kunciTabLanjutan = $ikp->isLaporAwalBelumInvestigasi();
+        $hasTabDData = filled($ikp->skp_kode) || filled($ikp->rekomendasi_mutu) || filled($ikp->tindak_lanjut_mutu);
+        $hasTabEData = filled($ikp->just_culture_kategori) || filled($ikp->just_culture_kesimpulan) || !empty($ikp->just_culture_data);
+        $hasTabFData = $attCount > 0 || $ikp->status_laporan === \App\Models\Ikp\Ikp::STATUS_DITUGASKAN;
+
+        $lockTabD = $kunciTabLanjutan && !$hasTabDData;
+        $lockTabE = $kunciTabLanjutan && !$hasTabEData;
+        $lockTabF = $kunciTabLanjutan && !$hasTabFData;
+        $lockedTabTooltip = 'Lengkapi Bagian C (Hasil Investigasi & Analisa) terlebih dahulu';
     @endphp
     <ul class="nav nav-tabs ikp-tabs border-bottom-0" id="ikpShowTabNav" role="tablist">
         <li class="nav-item" role="presentation">
@@ -621,24 +660,48 @@
             </button>
         </li>
         <li class="nav-item" role="presentation">
-            <button class="nav-link" id="show-tab-d-btn" data-bs-toggle="tab" data-bs-target="#bagian-d" type="button" role="tab">
-                <i class="bi bi-journal-check me-1"></i> Rekomendasi &amp; Tindak Lanjut
-            </button>
+            @if ($lockTabD)
+                <span class="ikp-tab-locked-wrap" tabindex="0" data-bs-toggle="tooltip" data-bs-placement="top" data-bs-container="body" title="{{ $lockedTabTooltip }}">
+                    <button class="nav-link ikp-tab-locked" id="show-tab-d-btn" data-locked-target="#bagian-d" type="button" role="tab" disabled aria-disabled="true">
+                        <i class="bi bi-lock-fill me-1"></i> Rekomendasi &amp; Tindak Lanjut
+                    </button>
+                </span>
+            @else
+                <button class="nav-link" id="show-tab-d-btn" data-bs-toggle="tab" data-bs-target="#bagian-d" type="button" role="tab">
+                    <i class="bi bi-journal-check me-1"></i> Rekomendasi &amp; Tindak Lanjut
+                </button>
+            @endif
         </li>
         @if (!empty($canJustCulture) || $isTimMutu)
             <li class="nav-item" role="presentation">
-                <button class="nav-link" id="show-tab-e-btn" data-bs-toggle="tab" data-bs-target="#bagian-e" type="button" role="tab">
-                    <i class="bi bi-diagram-3 me-1"></i> Just Culture
-                </button>
+                @if ($lockTabE)
+                    <span class="ikp-tab-locked-wrap" tabindex="0" data-bs-toggle="tooltip" data-bs-placement="top" data-bs-container="body" title="{{ $lockedTabTooltip }}">
+                        <button class="nav-link ikp-tab-locked" id="show-tab-e-btn" data-locked-target="#bagian-e" type="button" role="tab" disabled aria-disabled="true">
+                            <i class="bi bi-lock-fill me-1"></i> Just Culture
+                        </button>
+                    </span>
+                @else
+                    <button class="nav-link" id="show-tab-e-btn" data-bs-toggle="tab" data-bs-target="#bagian-e" type="button" role="tab">
+                        <i class="bi bi-diagram-3 me-1"></i> Just Culture
+                    </button>
+                @endif
             </li>
         @endif
         <li class="nav-item" role="presentation">
-            <button class="nav-link" id="show-tab-f-btn" data-bs-toggle="tab" data-bs-target="#bagian-f" type="button" role="tab">
-                <i class="bi bi-paperclip me-1"></i> Bukti Tindak Lanjut
-                @if ($attCount > 0)
-                    <span class="badge rounded-pill bg-light text-dark ms-1" style="font-size: 0.7rem;">{{ $attCount }}</span>
-                @endif
-            </button>
+            @if ($lockTabF)
+                <span class="ikp-tab-locked-wrap" tabindex="0" data-bs-toggle="tooltip" data-bs-placement="top" data-bs-container="body" title="{{ $lockedTabTooltip }}">
+                    <button class="nav-link ikp-tab-locked" id="show-tab-f-btn" data-locked-target="#bagian-f" type="button" role="tab" disabled aria-disabled="true">
+                        <i class="bi bi-lock-fill me-1"></i> Bukti Tindak Lanjut
+                    </button>
+                </span>
+            @else
+                <button class="nav-link" id="show-tab-f-btn" data-bs-toggle="tab" data-bs-target="#bagian-f" type="button" role="tab">
+                    <i class="bi bi-paperclip me-1"></i> Bukti Tindak Lanjut
+                    @if ($attCount > 0)
+                        <span class="badge rounded-pill bg-light text-dark ms-1" style="font-size: 0.7rem;">{{ $attCount }}</span>
+                    @endif
+                </button>
+            @endif
         </li>
     </ul>
 
@@ -650,9 +713,30 @@
                     <h5 class="ikp-section-title">A. Data Pasien</h5>
                 </div>
                 <div class="ikp-detail-list">
+                    @if (filled($ikp->nama_pasien))
+                        <div class="ikp-detail-row">
+                            <div class="ikp-detail-label">Nama Pasien</div>
+                            <div class="ikp-detail-val fw-semibold">{{ $ikp->nama_pasien }}</div>
+                        </div>
+                    @endif
+                    <div class="ikp-detail-row">
+                        <div class="ikp-detail-label">No. RM</div>
+                        <div class="ikp-detail-val">{{ $ikp->no_rm ?: '-' }}</div>
+                    </div>
+                    <div class="ikp-detail-row">
+                        <div class="ikp-detail-label">Ruang</div>
+                        <div class="ikp-detail-val">{{ $ikp->ruang ?: '-' }}</div>
+                    </div>
                     <div class="ikp-detail-row">
                         <div class="ikp-detail-label">Umur Pasien</div>
-                        <div class="ikp-detail-val">{{ $umurStr }}</div>
+                        <div class="ikp-detail-val">
+                            <span>{{ $umurStr }}</span>
+                            @if ($ikp->kelompokUmurLabel())
+                                <span class="badge ms-2" style="background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; font-weight: 600; font-size: 0.74rem;">
+                                    {{ $ikp->kelompokUmurLabel() }}
+                                </span>
+                            @endif
+                        </div>
                     </div>
                     <div class="ikp-detail-row">
                         <div class="ikp-detail-label">Penanggung Biaya Pasien</div>
@@ -663,7 +747,7 @@
                         <div class="ikp-detail-val">{{ $ikp->jenisKelamin?->nama ?? '-' }}</div>
                     </div>
                     <div class="ikp-detail-row">
-                        <div class="ikp-detail-label">Tanggal Mendapatkan Pelayanan</div>
+                        <div class="ikp-detail-label">Tanggal Masuk RS / Pelayanan</div>
                         <div class="ikp-detail-val">{{ $ikp->tgl_pelayanan ? $ikp->tgl_pelayanan->format('d/m/Y') : '-' }}</div>
                     </div>
                 </div>
@@ -801,25 +885,39 @@
         {{-- TAB 3: BAGIAN C — HASIL INVESTIGASI & ANALISA --}}
         <div class="tab-pane fade" id="bagian-c" role="tabpanel">
             <div class="card ikp-card mb-4">
+        @php
+            $hasInvestigasi = $ikp->tipe_insiden_kode || $ikp->masalah || $ikp->penyebab_langsung
+                || $ikp->akar_masalah || $ikp->rekomendasi || $ikp->tipeHarm->isNotEmpty();
+            $bagianCKosong = !$hasInvestigasi || $ikp->isLaporAwalBelumInvestigasi();
+            $bisaLengkapiInvestigasi = empty($isPeriodeLocked)
+                && \App\Services\Ikp\IkpAksesService::bisaUbah(Auth::user(), $ikp)
+                && \App\Services\Ikp\IkpAksesService::bisaInvestigasi(Auth::user());
+        @endphp
+
         <div class="ikp-section-header">
             <h5 class="ikp-section-title">C. Hasil Investigasi dan Analisa</h5>
-            @if ($isTimMutu && !$ikp->tipe_insiden_kode)
+            @if (!$bagianCKosong && $bisaLengkapiInvestigasi)
                 <a href="{{ route('ikp.edit', $ikp) }}#bagian-c" class="btn btn-sm btn-primary">
-                    <i class="bi bi-search me-1"></i> Mulai Investigasi
+                    <i class="bi bi-pencil-square me-1"></i> Edit Investigasi
                 </a>
             @endif
         </div>
 
-        @php
-            $hasInvestigasi = $ikp->tipe_insiden_kode || $ikp->masalah || $ikp->penyebab_langsung
-                || $ikp->akar_masalah || $ikp->rekomendasi || $ikp->tipeHarm->isNotEmpty();
-        @endphp
-
-        @if (!$hasInvestigasi)
+        @if ($bagianCKosong)
             <div class="card-body">
-                <div class="text-center py-4 text-muted">
-                    <i class="bi bi-hourglass-split fs-3 d-block mb-2"></i>
-                    Hasil investigasi dan analisa belum diisi oleh Tim Mutu / Komite Keselamatan Pasien.
+                <div class="text-center py-5 px-3">
+                    <i class="bi bi-hourglass-split fs-2 text-muted d-block mb-2"></i>
+                    <div class="fw-semibold text-dark mb-1">
+                        Hasil investigasi dan analisa belum dilengkapi oleh Koordinator / Manager Unit.
+                    </div>
+                    <div class="small text-muted {{ $bisaLengkapiInvestigasi ? 'mb-3' : 'mb-0' }}">
+                        Tab Rekomendasi &amp; Tindak Lanjut, Just Culture, dan Bukti Tindak Lanjut akan terbuka setelah Bagian C dilengkapi.
+                    </div>
+                    @if ($bisaLengkapiInvestigasi)
+                        <a href="{{ route('ikp.edit', $ikp) }}#bagian-c" class="btn btn-sm btn-primary px-3">
+                            <i class="bi bi-search me-1"></i> Lengkapi Investigasi
+                        </a>
+                    @endif
                 </div>
             </div>
         @else
@@ -1051,11 +1149,41 @@ document.addEventListener('DOMContentLoaded', function () {
     const nav = document.getElementById('ikpShowTabNav');
     if (!nav || !window.bootstrap) return;
 
-    function activateByHash(hash) {
-        if (!hash) return;
-        const btn = nav.querySelector(`.nav-link[data-bs-target="${hash}"]`);
+    // Aktifkan tooltip Bootstrap pada tab yang terkunci
+    nav.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => {
+        if (window.bootstrap && window.bootstrap.Tooltip) {
+            bootstrap.Tooltip.getOrCreateInstance(el, {
+                container: 'body',
+                trigger: 'hover focus',
+                offset: [0, 8],
+            });
+        }
+    });
+
+    const hashAliasMap = {
+        '#rekomendasi': '#bagian-d',
+        '#just-culture': '#bagian-e',
+        '#bukti': '#bagian-f',
+    };
+
+    function activateByHash(rawHash) {
+        if (!rawHash) return;
+        const hash = hashAliasMap[rawHash.toLowerCase()] || rawHash;
+        const btn = nav.querySelector(`.nav-link[data-bs-target="${hash}"]:not(:disabled)`);
         if (btn) {
             bootstrap.Tab.getOrCreateInstance(btn).show();
+            return;
+        }
+        // Jika hash menunjuk tab lanjutan yang sedang terkunci, arahkan ke Tab C
+        const lockedBtn = nav.querySelector(`.nav-link[data-locked-target="${hash}"]`);
+        if (lockedBtn) {
+            const tabCBtn = document.getElementById('show-tab-c-btn');
+            if (tabCBtn) {
+                bootstrap.Tab.getOrCreateInstance(tabCBtn).show();
+                if (history.replaceState) {
+                    history.replaceState(null, '', '#bagian-c');
+                }
+            }
         }
     }
 
@@ -1063,7 +1191,7 @@ document.addEventListener('DOMContentLoaded', function () {
         activateByHash(window.location.hash);
     }
 
-    nav.querySelectorAll('.nav-link').forEach(btn => {
+    nav.querySelectorAll('.nav-link[data-bs-toggle="tab"]').forEach(btn => {
         btn.addEventListener('shown.bs.tab', function () {
             const target = this.getAttribute('data-bs-target');
             if (target && history.replaceState) {

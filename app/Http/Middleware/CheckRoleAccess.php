@@ -63,7 +63,14 @@ class CheckRoleAccess
         }
 
         if (!$allowed) {
-            return redirect()->route('unauthorized');
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json([
+                    'message' => 'Anda tidak memiliki izin untuk mengakses fitur ini.',
+                    'error_code' => 'ERR-ACC-403',
+                ], 403);
+            }
+
+            return response()->view('errors.unauthorized', [], 403);
         }
 
         return $next($request);

@@ -1434,8 +1434,8 @@
                                  role="button" tabindex="0"
                                  onclick="openIkpFiltered(event, { respon_time: 'tepat_waktu' })"
                                  onkeydown="if(event.key==='Enter'||event.key===' '){openIkpFiltered(event, { respon_time: 'tepat_waktu' })}"
-                                 title="< 1x24 Jam: {{ $rtLt24 }} | 1-2x24 Jam: {{ $rt2448 }} | > 2x24 Jam: {{ $rtGt48 }} (Klik untuk filter tepat waktu)">
-                                <div class="kpi-mini-label">Respon Time &lt; 2x24 Jam</div>
+                                 title="≤ 1x24 Jam: {{ $rtLt24 }} | 1-2x24 Jam: {{ $rt2448 }} | > 2x24 Jam: {{ $rtGt48 }} (Klik untuk filter tepat waktu)">
+                                <div class="kpi-mini-label">Respon Time &le; 2x24 Jam</div>
                                 <div class="d-flex align-items-baseline justify-content-between gap-1 flex-wrap">
                                     <div class="kpi-mini-value" style="color: #007774;" id="ikpResponTimePersen">{{ $rtPersen }}%</div>
                                     <span class="ikp-rt-ratio" id="ikpResponTimeRatio">
@@ -1446,7 +1446,7 @@
                                     <span class="px-1 py-0 rounded fw-semibold"
                                           style="background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;"
                                           onclick="openIkpFiltered(event, { respon_time: 'lt_24h' })"
-                                          title="Filter laporan < 1x24 jam">&lt;1x24j: {{ $rtLt24 }}</span>
+                                          title="Filter laporan ≤ 1x24 jam">&le;1x24j: {{ $rtLt24 }}</span>
                                     <span class="px-1 py-0 rounded fw-semibold"
                                           style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;"
                                           onclick="openIkpFiltered(event, { respon_time: '24_48h' })"
@@ -2046,12 +2046,12 @@ document.addEventListener('DOMContentLoaded', function () {
             if (ikpRtPersenEl) ikpRtPersenEl.textContent = `${rtPersen}%`;
             if (ikpRtRatioEl) ikpRtRatioEl.textContent = `${rtTepat}/${total} tepat waktu`;
             if (ikpRtBoxEl) {
-                ikpRtBoxEl.title = `< 1x24 Jam: ${rtLt24Val} | 1-2x24 Jam: ${rt2448Val} | > 2x24 Jam: ${rtGt48Val} (Klik untuk filter tepat waktu)`;
+                ikpRtBoxEl.title = `≤ 1x24 Jam: ${rtLt24Val} | 1-2x24 Jam: ${rt2448Val} | > 2x24 Jam: ${rtGt48Val} (Klik untuk filter tepat waktu)`;
             }
             const ikpRtBreakdownEl = document.getElementById('ikpResponTimeBreakdown');
             if (ikpRtBreakdownEl) {
                 ikpRtBreakdownEl.innerHTML =
-                    `<span class="px-1 py-0 rounded fw-semibold" style="background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;" onclick="openIkpFiltered(event, { respon_time: 'lt_24h' })" title="Filter laporan < 1x24 jam">&lt;1x24j: ${rtLt24Val}</span>` +
+                    `<span class="px-1 py-0 rounded fw-semibold" style="background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;" onclick="openIkpFiltered(event, { respon_time: 'lt_24h' })" title="Filter laporan ≤ 1x24 jam">&le;1x24j: ${rtLt24Val}</span>` +
                     `<span class="px-1 py-0 rounded fw-semibold" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;" onclick="openIkpFiltered(event, { respon_time: '24_48h' })" title="Filter laporan 1-2x24 jam">1–2x24j: ${rt2448Val}</span>` +
                     `<span class="px-1 py-0 rounded fw-semibold" style="background:#fef3c7;color:#b45309;border:1px solid #fde68a;" onclick="openIkpFiltered(event, { respon_time: 'gt_48h' })" title="Filter laporan terlambat > 2x24 jam">&gt;2x24j: ${rtGt48Val}</span>`;
             }

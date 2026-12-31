@@ -6,10 +6,46 @@ use App\Models\tbl_role;
 use App\Models\User;
 use App\Services\MasterCacheService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 class ManajemenRoleController extends Controller
 {
+    /**
+     * Daftar role inti sistem yang tidak boleh di-rename atau dihapus oleh non-Administrator
+     * (mencegah celah chaining bypass proteksi berbasis nama_role pada ManajemenUserController).
+     */
+    public const SYSTEM_CORE_ROLE_NAMES = ['administrator', 'manager mutu', 'direktur', 'spi'];
+
+    private function isSuperAdmin(): bool
+    {
+        return (int) (Auth::user()?->role_id ?? 0) === 1;
+    }
+
+    private function isCoreRoleName(string $namaRole): bool
+    {
+        return in_array(strtolower(trim($namaRole)), self::SYSTEM_CORE_ROLE_NAMES, true);
+    }
+
+    private function isProtectedForCurrentUser(object $role): bool
+    {
+        if ((int) $role->id === 1) {
+            return true;
+        }
+
+        if ($this->isSuperAdmin()) {
+            return false;
+        }
+
+        if ($this->isCoreRoleName((string) ($role->nama_role ?? ''))) {
+            return true;
+        }
+
+        $currentRoleId = (int) (Auth::user()?->role_id ?? 0);
+
+        return $currentRoleId > 0 && (int) $role->id === $currentRoleId;
+    }
+
     /**
      * Display a listing of the resource.
      */
@@ -26,6 +62,12 @@ class ManajemenRoleController extends Controller
             ->groupBy('tbl_role.id', 'tbl_role.nama_role', 'tbl_role.deskripsi_role')
             ->orderByRaw(tbl_role::hierarchyOrderSql('tbl_role.nama_role'))
             ->get();
+
+        foreach ($roles as $role) {
+            $role->is_superadmin_role = ((int) $role->id === 1);
+            $role->is_core_role = $this->isCoreRoleName((string) $role->nama_role);
+            $role->is_locked = $this->isProtectedForCurrentUser($role);
+        }
 
         $total_role = $roles->count();
         $role_aktif = $roles->where('total_user', '>', 0)->count();
@@ -50,6 +92,10 @@ class ManajemenRoleController extends Controller
         ]);
 
         $namaRole = trim((string) $request->nama_role);
+        if (!$this->isSuperAdmin() && $this->isCoreRoleName($namaRole)) {
+            abort(403, 'Nama role inti sistem tidak dapat digunakan.');
+        }
+
         $duplicate = DB::table('tbl_role')
             ->whereRaw('LOWER(TRIM(nama_role)) = ?', [strtolower($namaRole)])
             ->exists();
@@ -78,6 +124,13 @@ class ManajemenRoleController extends Controller
     public function edit($id)
     {
         $role = DB::table('tbl_role')->where('id', (int) $id)->first();
+        if (!$role) {
+            abort(404, 'Role tidak ditemukan.');
+        }
+        if ($this->isProtectedForCurrentUser($role)) {
+            abort(403, 'Role inti sistem atau role Anda sendiri tidak dapat diubah.');
+        }
+
         return response()->json($role);
     }
 
@@ -87,9 +140,17 @@ class ManajemenRoleController extends Controller
     public function update(Request $request, $id)
     {
         $id = (int) $id;
+        $role = DB::table('tbl_role')->where('id', $id)->first();
+        if (!$role) {
+            abort(404, 'Role tidak ditemukan.');
+        }
 
         if ($id === 1) {
-            return back()->with('error', 'Role sistem Administrator tidak dapat diubah.');
+            abort(403, 'Role sistem Administrator tidak dapat diubah.');
+        }
+
+        if ($this->isProtectedForCurrentUser($role)) {
+            abort(403, 'Role inti sistem (Administrator, Manager Mutu, Direktur, SPI) atau role Anda sendiri tidak dapat diubah.');
         }
 
         $request->validate([
@@ -98,6 +159,10 @@ class ManajemenRoleController extends Controller
         ]);
 
         $namaRole = trim((string) $request->nama_role);
+        if (!$this->isSuperAdmin() && $this->isCoreRoleName($namaRole)) {
+            abort(403, 'Tidak diizinkan mengubah nama role menjadi nama role inti sistem.');
+        }
+
         $duplicate = DB::table('tbl_role')
             ->where('id', '!=', $id)
             ->whereRaw('LOWER(TRIM(nama_role)) = ?', [strtolower($namaRole)])
@@ -126,9 +191,17 @@ class ManajemenRoleController extends Controller
     public function destroy($id)
     {
         $id = (int) $id;
+        $role = DB::table('tbl_role')->where('id', $id)->first();
+        if (!$role) {
+            abort(404, 'Role tidak ditemukan.');
+        }
 
         if ($id === 1) {
-            return back()->with('error', 'Role sistem Administrator tidak dapat dihapus.');
+            abort(403, 'Role sistem Administrator tidak dapat dihapus.');
+        }
+
+        if ($this->isProtectedForCurrentUser($role)) {
+            abort(403, 'Role inti sistem (Administrator, Manager Mutu, Direktur, SPI) atau role Anda sendiri tidak dapat dihapus.');
         }
 
         $cekUser = DB::table('users')->where('role_id', $id)->count();
